@@ -460,15 +460,8 @@ function openNodeWindow(savedWin: Workspace.WindowSaveState): ReturnType<typeof 
   def.run(inputs, output, patchedUi);
   Workspace.setRestoreWorkspaceId(null);
 
-  if (restoredHandle) {
-    const h = restoredHandle as ReturnType<typeof Workspace.openWindow>;
-    if (savedWin.minimized) {
-      h.minimize();
-      NodeGraph.onWindowVisible(h.id, false);
-    } else if (savedWin.workspaceId !== Workspace.getActiveWorkspaceId()) {
-      h.setWorkspaceHidden(true);
-      NodeGraph.onWindowVisible(h.id, false);
-    }
+  if (restoredHandle && savedWin.minimized) {
+    (restoredHandle as ReturnType<typeof Workspace.openWindow>).minimize();
   }
 
   return restoredHandle;

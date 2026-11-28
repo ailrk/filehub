@@ -52,7 +52,6 @@ export interface CableSaveState {
 export interface ProjectState {
   version: number;
   workspaces: WorkspaceSaveState[];
-  activeWorkspaceId: string;
   windows: WindowSaveState[];
   cables: CableSaveState[];
 }
@@ -100,7 +99,6 @@ const STORAGE_KEY = 'filehub-project';
 function serializeState(): ProjectState {
   return {
     version: PROJECT_STATE_VERSION,
-    activeWorkspaceId,
     workspaces: Array.from(workspaces.values()).map(ws => ({
       id: ws.id,
       name: ws.name,
@@ -135,8 +133,16 @@ function saveState(): void {
 
 export function beginBatchRestore(): void { _suppressSave = true; }
 export function setRestoreWorkspaceId(id: string | null): void { _forceWorkspaceId = id; }
-export function commitBatchRestore(): void { _suppressSave = false; saveState(); }
+export function commitBatchRestore(): void { _suppressSave = false; applyVisibility(); saveState(); }
 export function getActiveWorkspaceId(): string { return activeWorkspaceId; }
+
+function applyVisibility(): void {
+  for (const [id, mw] of windows) {
+    const onActive = mw.workspaceId === activeWorkspaceId;
+    mw.handle.setWorkspaceHidden(!onActive);
+    NodeGraph.onWindowVisible(id, onActive && !mw.minimized);
+  }
+}
 
 function loadState(): ProjectState | null {
   try {
@@ -150,14 +156,17 @@ function loadState(): ProjectState | null {
   }
 }
 
+const SESSION_WS_KEY = 'filehub-active-ws';
+
 function restoreState(state: ProjectState): void {
   for (const wsSave of state.workspaces) {
     const ws: Workspace = { id: wsSave.id, name: wsSave.name, hLinks: new Map() };
     for (const lnk of wsSave.hLinks) ws.hLinks.set(lnk.id, lnk);
     workspaces.set(ws.id, ws);
   }
-  activeWorkspaceId = workspaces.has(state.activeWorkspaceId)
-    ? state.activeWorkspaceId
+  const saved = sessionStorage.getItem(SESSION_WS_KEY);
+  activeWorkspaceId = (saved && workspaces.has(saved))
+    ? saved
     : state.workspaces[0]?.id ?? '';
 }
 
@@ -166,6 +175,7 @@ function restoreState(state: ProjectState): void {
 // ---------------------------------------------------------------------------
 
 export function init(): void {
+  NodeGraph.onCableChangedListener(saveState);
   const saved = loadState();
   if (saved && saved.workspaces.length > 0) {
     restoreState(saved);
@@ -175,6 +185,7 @@ export function init(): void {
   } else {
     const ws = addWorkspace('Workspace 1');
     activeWorkspaceId = ws.id;
+    sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
   }
 
   const taskbar = document.createElement('div');
@@ -215,19 +226,9 @@ function addWorkspace(name: string): Workspace {
 
 function switchWorkspace(toId: string): void {
   if (toId === activeWorkspaceId) return;
-  const prevId = activeWorkspaceId;
   activeWorkspaceId = toId;
-
-  for (const [id, mw] of windows) {
-    if (mw.workspaceId === prevId) {
-      if (!mw.minimized) mw.handle.setWorkspaceHidden(true)
-      NodeGraph.onWindowVisible(id, false)
-    } else if (mw.workspaceId === toId) {
-      if (!mw.minimized) mw.handle.setWorkspaceHidden(false)
-      NodeGraph.onWindowVisible(id, true)
-    }
-  }
-
+  sessionStorage.setItem(SESSION_WS_KEY, toId);
+  applyVisibility();
   focusedWindowId = null;
   refreshChips();
   renderWorkspaceLabel();

@@ -29,7 +29,6 @@ const STORAGE_KEY = 'filehub-project';
 function serializeState() {
     return {
         version: PROJECT_STATE_VERSION,
-        activeWorkspaceId,
         workspaces: Array.from(workspaces.values()).map(ws => ({
             id: ws.id,
             name: ws.name,
@@ -67,8 +66,15 @@ function saveState() {
 }
 export function beginBatchRestore() { _suppressSave = true; }
 export function setRestoreWorkspaceId(id) { _forceWorkspaceId = id; }
-export function commitBatchRestore() { _suppressSave = false; saveState(); }
+export function commitBatchRestore() { _suppressSave = false; applyVisibility(); saveState(); }
 export function getActiveWorkspaceId() { return activeWorkspaceId; }
+function applyVisibility() {
+    for (const [id, mw] of windows) {
+        const onActive = mw.workspaceId === activeWorkspaceId;
+        mw.handle.setWorkspaceHidden(!onActive);
+        NodeGraph.onWindowVisible(id, onActive && !mw.minimized);
+    }
+}
 function loadState() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -83,6 +89,7 @@ function loadState() {
         return null;
     }
 }
+const SESSION_WS_KEY = 'filehub-active-ws';
 function restoreState(state) {
     for (const wsSave of state.workspaces) {
         const ws = { id: wsSave.id, name: wsSave.name, hLinks: new Map() };
@@ -90,14 +97,16 @@ function restoreState(state) {
             ws.hLinks.set(lnk.id, lnk);
         workspaces.set(ws.id, ws);
     }
-    activeWorkspaceId = workspaces.has(state.activeWorkspaceId)
-        ? state.activeWorkspaceId
+    const saved = sessionStorage.getItem(SESSION_WS_KEY);
+    activeWorkspaceId = (saved && workspaces.has(saved))
+        ? saved
         : state.workspaces[0]?.id ?? '';
 }
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
 export function init() {
+    NodeGraph.onCableChangedListener(saveState);
     const saved = loadState();
     if (saved && saved.workspaces.length > 0) {
         restoreState(saved);
@@ -108,6 +117,7 @@ export function init() {
     else {
         const ws = addWorkspace('Workspace 1');
         activeWorkspaceId = ws.id;
+        sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
     }
     const taskbar = document.createElement('div');
     taskbar.id = 'filehub-taskbar';
@@ -141,20 +151,9 @@ function addWorkspace(name) {
 function switchWorkspace(toId) {
     if (toId === activeWorkspaceId)
         return;
-    const prevId = activeWorkspaceId;
     activeWorkspaceId = toId;
-    for (const [id, mw] of windows) {
-        if (mw.workspaceId === prevId) {
-            if (!mw.minimized)
-                mw.handle.setWorkspaceHidden(true);
-            NodeGraph.onWindowVisible(id, false);
-        }
-        else if (mw.workspaceId === toId) {
-            if (!mw.minimized)
-                mw.handle.setWorkspaceHidden(false);
-            NodeGraph.onWindowVisible(id, true);
-        }
-    }
+    sessionStorage.setItem(SESSION_WS_KEY, toId);
+    applyVisibility();
     focusedWindowId = null;
     refreshChips();
     renderWorkspaceLabel();

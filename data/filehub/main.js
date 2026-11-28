@@ -427,16 +427,8 @@ function openNodeWindow(savedWin) {
     };
     def.run(inputs, output, patchedUi);
     Workspace.setRestoreWorkspaceId(null);
-    if (restoredHandle) {
-        const h = restoredHandle;
-        if (savedWin.minimized) {
-            h.minimize();
-            NodeGraph.onWindowVisible(h.id, false);
-        }
-        else if (savedWin.workspaceId !== Workspace.getActiveWorkspaceId()) {
-            h.setWorkspaceHidden(true);
-            NodeGraph.onWindowVisible(h.id, false);
-        }
+    if (restoredHandle && savedWin.minimized) {
+        restoredHandle.minimize();
     }
     return restoredHandle;
 }

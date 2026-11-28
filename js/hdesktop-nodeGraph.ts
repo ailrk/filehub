@@ -63,6 +63,9 @@ interface Cable {
 const nodes  = new Map<string, NodeEntry>()
 const cables = new Map<string, Cable>()
 let   cableCounter = 0
+let   _cableChangedCb: (() => void) | null = null
+
+export function onCableChangedListener(cb: () => void): void { _cableChangedCb = cb }
 
 function registerNode(windowId: string, hasOutput: boolean): void {
   nodes.set(windowId, { inputHandlers: new Map(), hasOutput })
@@ -131,7 +134,8 @@ interface PortRecord {
   placed:     boolean
 }
 
-const portRegistry = new Map<string, PortRecord[]>()
+const portRegistry   = new Map<string, PortRecord[]>()
+const windowVisible  = new Map<string, boolean>()   // false = workspace-hidden
 
 function portRegisterWindow(
   windowId:  string,
@@ -165,6 +169,7 @@ function portRegisterWindow(
 function portUnregisterWindow(windowId: string): void {
   portRegistry.get(windowId)?.forEach(r => r.el.remove())
   portRegistry.delete(windowId)
+  windowVisible.delete(windowId)
 }
 
 function placeAll(windowId: string, winEl: HTMLElement): void {
@@ -178,7 +183,7 @@ function placeAll(windowId: string, winEl: HTMLElement): void {
   for (const r of recs) {
     r.el.style.zIndex = zIndex
     r.placed = true
-    r.el.style.visibility = ''
+    r.el.style.visibility = (windowVisible.get(windowId) !== false) ? '' : 'hidden'
     if (r.kind === 'output') {
       const cx = rect.right
       const cy = rect.top + TITLEBAR_H / 2
@@ -214,6 +219,7 @@ function getAllInputPorts(): { windowId: string; portName: string; el: HTMLEleme
 }
 
 function portSetWindowVisible(windowId: string, visible: boolean): void {
+  windowVisible.set(windowId, visible)
   portRegistry.get(windowId)?.forEach(r => {
     r.el.style.visibility = (visible && r.placed) ? '' : 'hidden'
   })
@@ -280,6 +286,7 @@ function addCable(cableId: string, fromWindowId: string, toWindowId: string, toP
     e.stopPropagation()
     disconnect(cableId)
     removeCable(cableId)
+    _cableChangedCb?.()
   })
   cableSvg.appendChild(path)
   cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, path })
@@ -353,6 +360,7 @@ function onCableUp(_e: MouseEvent): void {
   if (drag.snap) {
     const cableId = connect(drag.fromWindowId, drag.snap.windowId, drag.snap.portName)
     addCable(cableId, drag.fromWindowId, drag.snap.windowId, drag.snap.portName)
+    _cableChangedCb?.()
   }
 
   getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'))
