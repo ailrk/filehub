@@ -13,8 +13,9 @@ function bringToFront(el) {
     el.style.zIndex = String(_topZ);
     el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
 }
+import { uid } from './uid.js';
 export function createWindow(opts = {}) {
-    const id = opts.id ?? crypto.randomUUID();
+    const id = opts.id ?? uid();
     const win = document.createElement('div');
     win.className = 'filehub-window';
     /* --- title bar --- */

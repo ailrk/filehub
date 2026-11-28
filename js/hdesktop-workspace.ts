@@ -6,6 +6,7 @@
 
 import { createWindow, WindowHandle, WindowOptions } from './hdesktop-window.js';
 import * as NodeGraph from './hdesktop-nodeGraph.js';
+import { uid } from './uid.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -81,8 +82,6 @@ const windows    = new Map<string, ManagedWindow>();
 const chipEls    = new Map<string, HTMLElement>();
 let activeWorkspaceId = '';
 let focusedWindowId: string | null = null;
-let wsCounter = 1;
-let hlinkCounter = 1;
 const switchListeners: Array<() => void> = [];
 
 let chipContainer: HTMLElement | null = null;
@@ -154,14 +153,8 @@ function loadState(): ProjectState | null {
 function restoreState(state: ProjectState): void {
   for (const wsSave of state.workspaces) {
     const ws: Workspace = { id: wsSave.id, name: wsSave.name, hLinks: new Map() };
-    for (const lnk of wsSave.hLinks) {
-      ws.hLinks.set(lnk.id, lnk);
-      const lnum = parseInt(lnk.id.slice('hlink-'.length)) || 0;
-      if (lnum >= hlinkCounter) hlinkCounter = lnum + 1;
-    }
+    for (const lnk of wsSave.hLinks) ws.hLinks.set(lnk.id, lnk);
     workspaces.set(ws.id, ws);
-    const wnum = parseInt(ws.id.slice('ws-'.length)) || 0;
-    if (wnum >= wsCounter) wsCounter = wnum + 1;
   }
   activeWorkspaceId = workspaces.has(state.activeWorkspaceId)
     ? state.activeWorkspaceId
@@ -214,7 +207,7 @@ export function init(): void {
 // ---------------------------------------------------------------------------
 
 function addWorkspace(name: string): Workspace {
-  const id = 'ws-' + (wsCounter++);
+  const id = uid();
   const ws: Workspace = { id, name, hLinks: new Map() };
   workspaces.set(id, ws);
   return ws;
@@ -270,7 +263,7 @@ function toggleWsPopup(): void {
   newBtn.className = 'filehub-ws-popup-item filehub-ws-popup-new';
   newBtn.innerHTML = `<i class="bx bx-plus"></i> New workspace`;
   newBtn.addEventListener('click', () => {
-    const ws = addWorkspace('Workspace ' + wsCounter);
+    const ws = addWorkspace('Workspace ' + (workspaces.size + 1));
     switchWorkspace(ws.id);
   });
   wsPopup.appendChild(newBtn);
@@ -304,7 +297,7 @@ export function addHLink(
 ): HLink {
   const ws = workspaces.get(activeWorkspaceId);
   if (!ws) throw new Error('no active workspace');
-  const id = 'hlink-' + (hlinkCounter++);
+  const id = uid();
   const hLink: HLink = { id, targetId, path, clientPath, mime, icon, mtime, atime, size, label, x: 80, y: 80 };
   ws.hLinks.set(id, hLink);
   saveState();

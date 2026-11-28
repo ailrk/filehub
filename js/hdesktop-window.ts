@@ -40,8 +40,10 @@ export interface WindowOptions {
   y?:      number;
 }
 
+import { uid } from './uid.js';
+
 export function createWindow(opts: WindowOptions = {}): WindowHandle {
-  const id = opts.id ?? crypto.randomUUID();
+  const id = opts.id ?? uid();
   const win = document.createElement('div');
   win.className = 'filehub-window';
 
