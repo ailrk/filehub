@@ -4,6 +4,7 @@
  * Registered once on document — no re-registration after htmx swaps.
  */
 declare var htmx: any;
+import * as Client from './client.js';
 
 export function register() {
   document.addEventListener('dragstart',  onDragStart);
@@ -136,7 +137,7 @@ function uploadFiles(items: DataTransferItemList): void {
     if (files.length === 0) return;
     const form = new FormData();
     for (const f of files) form.append('file', f, f.name);
-    fetch('/upload', { method: 'POST', body: form })
+    Client.filehubFetch('/upload', { method: 'POST', body: form })
       .then(res => res.ok ? res.text() : Promise.reject(res.status))
       .then(html => {
         const doc      = new DOMParser().parseFromString(html, 'text/html');

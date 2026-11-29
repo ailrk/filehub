@@ -1,5 +1,6 @@
 import * as Balloon from './balloon.js';
 import * as Workspace from './hdesktop-workspace.js';
+import * as Client from './client.js';
 export type { WindowHandle } from './hdesktop-window.js';
 
 declare var htmx: any;
@@ -28,7 +29,7 @@ export function createPluginUI(pluginName: string): PluginUI {
     },
 
     fetch(path, opts = {}) {
-      return window.fetch(path, opts);
+      return Client.filehubFetch(path, opts);
     },
 
     selectedFiles() {

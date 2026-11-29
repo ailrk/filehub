@@ -1,3 +1,5 @@
+import * as Client from './client.js';
+
 export function register(): void {
   document.addEventListener('click', onSortClick);
 }
@@ -16,7 +18,7 @@ function onSortClick(e: MouseEvent): void {
   table.dataset.sortBy = nextSort;
   updateSortIcons(nextSort);
 
-  fetch(`/table/sort?by=${nextSort}`);
+  Client.filehubFetch(`/table/sort?by=${nextSort}`);
 }
 
 function nextSortKey(field: string, current: string): string {

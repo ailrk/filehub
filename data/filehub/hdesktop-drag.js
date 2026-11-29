@@ -1,3 +1,4 @@
+import * as Client from './client.js';
 export function register() {
     document.addEventListener('dragstart', onDragStart);
     document.addEventListener('drop', onDrop);
@@ -125,7 +126,7 @@ function uploadFiles(items) {
         const form = new FormData();
         for (const f of files)
             form.append('file', f, f.name);
-        fetch('/upload', { method: 'POST', body: form })
+        Client.filehubFetch('/upload', { method: 'POST', body: form })
             .then(res => res.ok ? res.text() : Promise.reject(res.status))
             .then(html => {
             const doc = new DOMParser().parseFromString(html, 'text/html');

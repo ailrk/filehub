@@ -25,29 +25,11 @@ import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, 
 import { Display } from './def.js';
 import { createPluginUI } from './hdesktop-pluginUI.js';
 import { i18n } from './i18n.js';
+import * as Client from './client.js';
 
 const balloonWaitTime = 2000;
 let viewer: Viewer | null = null;
 let display: Display = Cookie.getCookie('display')! as Display;
-const SESSION_TARGET_KEY = 'filehub-current-target';
-
-function readCurrentTargetId(): string | null {
-  const el = document.querySelector<HTMLElement>('.target-tab.current-target');
-  if (!el) return null;
-  const hxGet = el.getAttribute('hx-get');
-  if (!hxGet) return null;
-  try {
-    const url = new URL(hxGet, window.location.origin);
-    return url.searchParams.get('target');
-  } catch {
-    return null;
-  }
-}
-
-function syncCurrentTarget(): void {
-  const id = readCurrentTargetId();
-  if (id) sessionStorage.setItem(SESSION_TARGET_KEY, id);
-}
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
 // Fall back to DOM: control-panel-btn only exists in the mobile template.
 if (display === 'Desktop' && document.getElementById('control-panel-btn')) {
@@ -58,20 +40,7 @@ const taskLabels: Map<number, string> = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
   Modal.register();
-  syncCurrentTarget();
-
-  document.body.addEventListener('filehub:targetChanged', syncCurrentTarget);
-
-  document.body.addEventListener('htmx:configRequest', (e: any) => {
-    const path: string = e.detail.path ?? '';
-    if (!path.includes('target=')) {
-      const targetId = sessionStorage.getItem(SESSION_TARGET_KEY);
-      if (targetId) {
-        const sep = path.includes('?') ? '&' : '?';
-        e.detail.path = path + sep + 'target=' + encodeURIComponent(targetId);
-      }
-    }
-  });
+  Client.init();
 
   document.addEventListener('click', onActionClick);
 
@@ -165,7 +134,7 @@ if ('serviceWorker' in navigator && window.top === window.self) {
 
 
 window.addEventListener('beforeunload', async () => {
-  await fetch('/init', {
+  await Client.filehubFetch('/init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ res: window.innerWidth + 'x' + window.innerHeight }),
@@ -212,14 +181,14 @@ async function handleToggleTheme(btn: HTMLElement): Promise<void> {
   if (icon) icon.className = next === 'dark' ? 'bx bxs-sun' : 'bx bxs-moon';
   const t = i18n();
   btn.dataset.tooltip = next === 'dark' ? t.control_panel_light : t.control_panel_dark;
-  await fetch('/theme/toggle');
+  await Client.filehubFetch('/theme/toggle');
   document.dispatchEvent(new Event('filehub:themeChanged'));
 }
 
 
 function handleToggleSidebar(): void {
   document.getElementById('index')?.classList.toggle('sidebar-collapsed');
-  fetch('/sidebar/toggle');
+  Client.filehubFetch('/sidebar/toggle');
 }
 
 
@@ -243,7 +212,7 @@ function openViewerOnClick(e: MouseEvent) {
   if (!el) return;
   const path = (el.closest<HTMLElement>('[data-path]') ?? el).dataset.path ?? '';
   if (!path) return;
-  const targetId = sessionStorage.getItem(SESSION_TARGET_KEY) ?? undefined;
+  const targetId = Client.getCurrentTargetId() ?? undefined;
   viewer = new Viewer(path, undefined, undefined, targetId);
   viewer.show();
 }
@@ -267,7 +236,7 @@ function openBlankOnClick(e: MouseEvent) {
   if (!el) return;
   const path = (el.closest<HTMLElement>('[data-path]') ?? el).dataset.path ?? '';
   if (path) {
-    const targetId = sessionStorage.getItem(SESSION_TARGET_KEY);
+    const targetId = Client.getCurrentTargetId();
     const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
     window.open(`/serve?file=${path}${targetParam}`, '_blank');
   }
@@ -420,17 +389,17 @@ function updatePluginToolbarActions() {
         const urlTemplate = entry.action.value;
         const needsShare = urlTemplate.includes('{share_url}');
         const enc = encodeURIComponent(filePath);
-        const targetId = sessionStorage.getItem(SESSION_TARGET_KEY) ?? '';
+        const targetId = Client.getCurrentTargetId() ?? '';
         const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
         const downloadUrl = `${window.location.origin}/download?file=${enc}`;
         if (needsShare) {
-          const lookupRes = await fetch(`/share/for-file?file=${enc}${targetParam}`);
+          const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}${targetParam}`);
           let hash: string;
           if (lookupRes.ok) {
             hash = await lookupRes.text();
           } else {
             if (!confirm(`"${fileName}" is not shared. Create a public share link?`)) return;
-            const createRes = await fetch(`/share/auto?file=${enc}${targetParam}`, { method: 'POST' });
+            const createRes = await Client.filehubFetch(`/share/auto?file=${enc}${targetParam}`, { method: 'POST' });
             if (!createRes.ok) { alert('Failed to create share link.'); return; }
             hash = await createRes.text();
           }

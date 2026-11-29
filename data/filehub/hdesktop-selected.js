@@ -1,3 +1,4 @@
+import * as Client from './client.js';
 /*
  * Desktop multi-select:
  *   • Ctrl-click to cherry-pick individual items
@@ -136,7 +137,7 @@ function onClick(e) {
         });
         document.querySelectorAll('[data-cancel-hide]').forEach(el => el.remove());
         document.querySelectorAll('.target-tab-selected-counter').forEach(el => el.remove());
-        fetch('/cancel', { method: 'POST' });
+        Client.filehubFetch('/cancel', { method: 'POST' });
     }
 }
 function confirmSelected() {
@@ -150,7 +151,7 @@ async function selectRequest() {
     for (const id of selectedIds)
         params.append('selected', id);
     try {
-        const res = await fetch('/table/select', {
+        const res = await Client.filehubFetch('/table/select', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: params.toString(),

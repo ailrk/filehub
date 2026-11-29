@@ -1,3 +1,4 @@
+import * as Client from './client.js';
 export function register() {
     document.addEventListener('click', onSortClick);
 }
@@ -14,7 +15,7 @@ function onSortClick(e) {
     sortTable(table, field, nextSort.endsWith('Down'));
     table.dataset.sortBy = nextSort;
     updateSortIcons(nextSort);
-    fetch(`/table/sort?by=${nextSort}`);
+    Client.filehubFetch(`/table/sort?by=${nextSort}`);
 }
 function nextSortKey(field, current) {
     if (field === 'name')

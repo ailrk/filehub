@@ -1,5 +1,6 @@
 import * as Balloon from './balloon.js';
 import * as Workspace from './hdesktop-workspace.js';
+import * as Client from './client.js';
 export function createPluginUI(pluginName) {
     return {
         window(opts = {}) {
@@ -13,7 +14,7 @@ export function createPluginUI(pluginName) {
             });
         },
         fetch(path, opts = {}) {
-            return window.fetch(path, opts);
+            return Client.filehubFetch(path, opts);
         },
         selectedFiles() {
             return Array.from(document.querySelectorAll('#table .table-item.selected[data-path]')).map(el => el.dataset.path);

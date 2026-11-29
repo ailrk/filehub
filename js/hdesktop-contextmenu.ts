@@ -7,6 +7,7 @@ interface FilehubPlugin   { name: string; contextMenu: ContextMenuEntry[]; toolb
 declare var filehubPlugins: FilehubPlugin[] | undefined;
 
 import { i18n } from './i18n.js';
+import * as Client from './client.js';
 import * as Modal from './modal.js';
 import * as Home from './hdesktop-home.js';
 import * as Workspace from './hdesktop-workspace.js';
@@ -352,7 +353,7 @@ async function openWithShare(filePath: string, fileName: string, fileMime: strin
   const enc = encodeURIComponent(filePath);
 
   // Check if a no-passcode share link already exists for this file.
-  const lookupRes = await fetch(`/share/for-file?file=${enc}`);
+  const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}`);
   let hash: string;
 
   if (lookupRes.ok) {
@@ -360,7 +361,7 @@ async function openWithShare(filePath: string, fileName: string, fileMime: strin
   } else {
     // No existing link — ask the user before creating one.
     if (!confirm(`"${fileName}" is not shared. Create a public share link to open it in this app?`)) return;
-    const createRes = await fetch(`/share/auto?file=${enc}`, { method: 'POST' });
+    const createRes = await Client.filehubFetch(`/share/auto?file=${enc}`, { method: 'POST' });
     if (!createRes.ok) { alert('Failed to create share link.'); return; }
     hash = await createRes.text();
   }
