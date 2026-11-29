@@ -517,6 +517,11 @@ body.has-taskbar #index {
   height: calc(100vh - var(--taskbar-h));
 }
 
+.filehub-workspace-layer {
+  /* Grouping container for position:fixed windows — contributes no layout. */
+  display: contents;
+}
+
 #filehub-taskbar {
   position: fixed;
   bottom: 0;

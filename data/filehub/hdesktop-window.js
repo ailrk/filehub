@@ -96,6 +96,7 @@ export function createWindow(opts = {}) {
         const onUp = () => {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
+            win.dispatchEvent(new CustomEvent('filehub:windowdragend'));
         };
         document.addEventListener('mousemove', onMove);
         document.addEventListener('mouseup', onUp);
@@ -110,7 +111,7 @@ export function createWindow(opts = {}) {
             if (opts.height)
                 win.style.height = opts.height + 'px';
             win.style.visibility = 'hidden';
-            document.body.appendChild(win);
+            (opts.container ?? document.body).appendChild(win);
             if (opts.x != null && opts.y != null) {
                 win.style.left = opts.x + 'px';
                 win.style.top = opts.y + 'px';
@@ -125,6 +126,7 @@ export function createWindow(opts = {}) {
             bringToFront(win);
             handle.onFocus?.();
             win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+            win.dispatchEvent(new CustomEvent('filehub:windowshown'));
             // zoomIn animation uses transform:scale which skews getBoundingClientRect;
             // fire again after animation so ports get the correct final rect.
             win.addEventListener('animationend', () => {
@@ -154,10 +156,6 @@ export function createWindow(opts = {}) {
             bringToFront(win);
             handle.onFocus?.();
             win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-        },
-        setWorkspaceHidden(hidden) {
-            win.style.visibility = hidden ? 'hidden' : '';
-            win.style.pointerEvents = hidden ? 'none' : '';
         },
     };
     return handle;

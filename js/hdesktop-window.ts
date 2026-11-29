@@ -28,16 +28,16 @@ export interface WindowHandle {
   close(): void;
   minimize(): void;
   restore(): void;
-  setWorkspaceHidden(hidden: boolean): void;
 }
 
 export interface WindowOptions {
-  id?:     string;
-  title?:  string;
-  width?:  number;
-  height?: number;
-  x?:      number;
-  y?:      number;
+  id?:        string;
+  title?:     string;
+  width?:     number;
+  height?:    number;
+  x?:         number;
+  y?:         number;
+  container?: HTMLElement;
 }
 
 import { uid } from './uid.js';
@@ -138,6 +138,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup',   onUp);
+      win.dispatchEvent(new CustomEvent('filehub:windowdragend'));
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup',   onUp);
@@ -153,7 +154,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       if (opts.height) win.style.height = opts.height + 'px';
 
       win.style.visibility = 'hidden';
-      document.body.appendChild(win);
+      (opts.container ?? document.body).appendChild(win);
       if (opts.x != null && opts.y != null) {
         win.style.left = opts.x + 'px';
         win.style.top  = opts.y + 'px';
@@ -168,6 +169,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       bringToFront(win);
       handle.onFocus?.();
       win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+      win.dispatchEvent(new CustomEvent('filehub:windowshown'));
       // zoomIn animation uses transform:scale which skews getBoundingClientRect;
       // fire again after animation so ports get the correct final rect.
       win.addEventListener('animationend', () => {
@@ -200,11 +202,6 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       bringToFront(win);
       handle.onFocus?.();
       win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-    },
-
-    setWorkspaceHidden(hidden: boolean) {
-      win.style.visibility = hidden ? 'hidden' : '';
-      win.style.pointerEvents = hidden ? 'none' : '';
     },
   };
 

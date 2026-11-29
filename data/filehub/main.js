@@ -42,6 +42,14 @@ document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('click', openPluginScriptOnClick);
         Workspace.init();
         NodeGraph.init();
+        Workspace.onExternalStateChange(applyExternalState);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible')
+                return;
+            const stored = Workspace.peekStoredState();
+            if (stored)
+                applyExternalState(stored);
+        });
         const homeCanvas = document.getElementById('home-canvas');
         if (homeCanvas)
             Home.mount(homeCanvas);
@@ -485,6 +493,12 @@ export function reconcileWindows(newWindows, newCables) {
         }
     }
     Workspace.commitBatchRestore();
+}
+function applyExternalState(state) {
+    Workspace.applyExternalData(state);
+    reconcileWindows(state.windows, state.cables);
+    if (Home.isMounted())
+        Home.refresh();
 }
 function restoreNodeWindows() {
     const restore = Workspace.takePendingRestore();

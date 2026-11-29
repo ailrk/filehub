@@ -76,9 +76,10 @@ interface Workspace {
 // State
 // ---------------------------------------------------------------------------
 
-const workspaces = new Map<string, Workspace>();
-const windows    = new Map<string, ManagedWindow>();
-const chipEls    = new Map<string, HTMLElement>();
+const workspaces      = new Map<string, Workspace>();
+const workspaceLayers = new Map<string, HTMLElement>();
+const windows         = new Map<string, ManagedWindow>();
+const chipEls         = new Map<string, HTMLElement>();
 let activeWorkspaceId = '';
 let focusedWindowId: string | null = null;
 const switchListeners: Array<() => void> = [];
@@ -89,12 +90,24 @@ let wsPopup: HTMLElement | null = null;
 let _pendingRestore: { windows: WindowSaveState[]; cables: CableSaveState[] } | null = null;
 let _suppressSave = false;
 let _forceWorkspaceId: string | null = null;
+let _lastSavedHash = 0;
+const _channel = new BroadcastChannel('filehub-state');
+const _stateChangeListeners: Array<(s: ProjectState) => void> = [];
 
 // ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
 
 const STORAGE_KEY = 'filehub-project';
+
+function fnv1a(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
 
 function serializeState(): ProjectState {
   return {
@@ -127,7 +140,13 @@ function serializeState(): ProjectState {
 function saveState(): void {
   if (_suppressSave) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState()));
+    const state = serializeState();
+    const json  = JSON.stringify(state);
+    const hash  = fnv1a(json);
+    if (hash === _lastSavedHash) return;
+    _lastSavedHash = hash;
+    localStorage.setItem(STORAGE_KEY, json);
+    _channel.postMessage(state);
   } catch {}
 }
 
@@ -136,11 +155,22 @@ export function setRestoreWorkspaceId(id: string | null): void { _forceWorkspace
 export function commitBatchRestore(): void { _suppressSave = false; applyVisibility(); saveState(); }
 export function getActiveWorkspaceId(): string { return activeWorkspaceId; }
 
+function ensureWorkspaceLayer(wsId: string): HTMLElement {
+  const existing = workspaceLayers.get(wsId);
+  if (existing) return existing;
+  const layer = document.createElement('div');
+  layer.className = 'filehub-workspace-layer';
+  document.body.appendChild(layer);
+  workspaceLayers.set(wsId, layer);
+  return layer;
+}
+
 function applyVisibility(): void {
+  for (const [wsId, layer] of workspaceLayers) {
+    layer.style.display = wsId === activeWorkspaceId ? '' : 'none';
+  }
   for (const [id, mw] of windows) {
-    const onActive = mw.workspaceId === activeWorkspaceId;
-    mw.handle.setWorkspaceHidden(!onActive);
-    NodeGraph.onWindowVisible(id, onActive && !mw.minimized);
+    NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId && !mw.minimized);
   }
 }
 
@@ -150,6 +180,7 @@ function loadState(): ProjectState | null {
     if (!raw) return null;
     const state = JSON.parse(raw) as ProjectState;
     if (state.version !== PROJECT_STATE_VERSION) return null;
+    _lastSavedHash = fnv1a(raw);
     return state;
   } catch {
     return null;
@@ -164,9 +195,9 @@ function restoreState(state: ProjectState): void {
     for (const lnk of wsSave.hLinks) ws.hLinks.set(lnk.id, lnk);
     workspaces.set(ws.id, ws);
   }
-  const saved = sessionStorage.getItem(SESSION_WS_KEY);
-  activeWorkspaceId = (saved && workspaces.has(saved))
-    ? saved
+  const fromSession = sessionStorage.getItem(SESSION_WS_KEY);
+  activeWorkspaceId = (fromSession && workspaces.has(fromSession))
+    ? fromSession
     : state.workspaces[0]?.id ?? '';
 }
 
@@ -205,12 +236,24 @@ export function init(): void {
   document.body.appendChild(taskbar);
   document.body.classList.add('has-taskbar');
 
+  for (const ws of workspaces.values()) ensureWorkspaceLayer(ws.id);
+  applyVisibility();
+
   document.addEventListener('click', (e) => {
     if (wsPopup && !wsPopup.contains(e.target as Node) &&
         !workspaceBtnEl!.contains(e.target as Node)) {
       closeWsPopup();
     }
   });
+
+  _channel.onmessage = (e: MessageEvent<ProjectState>) => {
+    const json = JSON.stringify(e.data);
+    const hash = fnv1a(json);
+    if (hash === _lastSavedHash) return;
+    _lastSavedHash = hash;
+    try { localStorage.setItem(STORAGE_KEY, json); } catch {}
+    for (const cb of _stateChangeListeners) cb(e.data);
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +264,7 @@ function addWorkspace(name: string): Workspace {
   const id = uid();
   const ws: Workspace = { id, name, hLinks: new Map() };
   workspaces.set(id, ws);
+  if (chipContainer) ensureWorkspaceLayer(id);  // DOM ready after init
   return ws;
 }
 
@@ -334,6 +378,26 @@ export function takePendingRestore(): { windows: WindowSaveState[]; cables: Cabl
   return v;
 }
 
+export function onExternalStateChange(cb: (s: ProjectState) => void): void {
+  _stateChangeListeners.push(cb);
+}
+
+export function peekStoredState(): ProjectState | null {
+  return loadState();
+}
+
+export function applyExternalData(state: ProjectState): void {
+  workspaces.clear();
+  for (const wsSave of state.workspaces) {
+    const ws: Workspace = {
+      id: wsSave.id,
+      name: wsSave.name,
+      hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h }])),
+    };
+    workspaces.set(ws.id, ws);
+  }
+}
+
 export interface WindowInfo {
   pluginName:  string;
   title:       string;
@@ -393,9 +457,10 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     return createWindow(opts);
   }
 
-  const handle = createWindow(opts);
-  const id = handle.id;
   const workspaceId = _forceWorkspaceId ?? activeWorkspaceId;
+  const layer = ensureWorkspaceLayer(workspaceId);
+  const handle = createWindow({ ...opts, container: layer });
+  const id = handle.id;
 
   const mw: ManagedWindow = {
     handle,
@@ -430,12 +495,13 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     saveState();
   };
 
+  handle.root.addEventListener('filehub:windowdragend', () => saveState());
   handle.root.addEventListener('mouseup', () => saveState(), true);
+  handle.root.addEventListener('filehub:windowshown', () => saveState(), { once: true });
 
   if (workspaceId === activeWorkspaceId) {
     createChip(mw, id);
   }
-  saveState();
 
   return handle;
 }
@@ -475,6 +541,7 @@ function createChip(mw: ManagedWindow, id: string): void {
     if (mw.minimized) {
       mw.minimized = false;
       mw.handle.restore();         // fires onFocus → updateAllChips
+      saveState();
     } else if (focusedWindowId === id) {
       mw.handle.minimize();        // fires onMinimize → updateChip
     } else {
