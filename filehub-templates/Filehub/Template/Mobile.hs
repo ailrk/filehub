@@ -34,6 +34,7 @@ import Control.Monad.Reader (asks, MonadReader (..))
 import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
 import Lucid.Htmx (hxGet, hxPost, hxTrigger, hxEncoding, Trigger (..), hxConfirm, hxDelete, HtmxEvent (..), hxOn)
 import Filehub.Template.Htmx (asHtmx)
+import Target.Types (TargetId)
 
 
 index :: Html ()
@@ -202,7 +203,7 @@ languagePanel :: Html ()
 languagePanel =
   div_ [ id_ "locale", class_ "panel " ] do
     let item :: Locale -> Html () -> Html ()
-        item loc label = div_ (asHtmx @"changeLocale" hxGet (Just loc)
+        item loc label = div_ (asHtmx @"changeLocale" hxGet (Nothing, Just loc)
                               [ class_ "dropdown-item" ]) do span_ label
     item EN "English"
     item ZH_CN "简体中文"
@@ -282,7 +283,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
       Phrase { control_panel_upload } <- phrase <$> asks (.locale)
       let fileInputId = "file-input"
       pure do
-        input_ (asHtmx @"upload" hxPost ()
+        input_ (asHtmx @"upload" hxPost (Nothing :: Maybe TargetId)
                [ type_ "file"
                , name_ "file"
                , id_ fileInputId
@@ -307,7 +308,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
             NoSelection   -> []
             Selected x xs -> x:xs
       pure do
-        button_ (asHtmx @"copy" hxGet clientPaths
+        button_ (asHtmx @"copy" hxGet (Nothing, clientPaths)
                 [ class_ "action-btn"
                 , term "data-cancel-hide" ""
                 ]) do
@@ -324,7 +325,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
             NoSelection   -> []
             Selected x xs -> x:xs
       pure do
-        button_ (asHtmx @"cut" hxGet clientPaths
+        button_ (asHtmx @"cut" hxGet (Nothing, clientPaths)
                 [ class_ "action-btn"
                 , term "data-cancel-hide" ""
                 ]) do
@@ -337,7 +338,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
     pasteBtn = do
       Phrase { control_panel_paste } <- phrase <$> asks (.locale)
       pure do
-        button_ (asHtmx @"paste" hxPost ()
+        button_ (asHtmx @"paste" hxPost (Nothing :: Maybe TargetId)
                 [ class_ "action-btn"
                 , term "data-cancel-hide" ""
                 ]) do
@@ -351,7 +352,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
       selected <- asks (.selected)
       Phrase { control_panel_delete, confirm_delete_all } <- phrase <$> asks (.locale)
       pure do
-        button_ (asHtmx @"delete" hxDelete ((Selected.toList selected), True)
+        button_ (asHtmx @"delete" hxDelete (Nothing, Selected.toList selected, True)
                 [ class_ "action-btn urgent "
                 , hxConfirm confirm_delete_all
                 ]) do
@@ -364,7 +365,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
     cancelBtn = do
       Phrase { control_panel_cancel } <- phrase <$> asks (.locale)
       pure do
-        button_ (asHtmx @"cancel" hxPost ()
+        button_ (asHtmx @"cancel" hxPost (Nothing :: Maybe TargetId)
                 [ class_ "action-btn"
                 , term "data-cancel-hide" ""
                 ]) do
@@ -460,7 +461,7 @@ selectedCounter :: Int -> Template (Html ())
 selectedCounter n = do
   Phrase { contextmenu_selected } <- phrase <$> asks (.locale)
   pure do
-    div_ (asHtmx @"cancel" hxPost ()
+    div_ (asHtmx @"cancel" hxPost (Nothing :: Maybe TargetId)
          [ id_ selectedCounterId
          , class_ "field "
          ]) do
@@ -480,7 +481,7 @@ editorModal (ClientPath path, filename) content = do
 
   pure do
     div_ [ id_ editorModalId ] do
-      form_ (asHtmx @"updateFile" hxPost ()
+      form_ (asHtmx @"updateFile" hxPost (Nothing :: Maybe TargetId)
             [ hxConfirm (txt_replace "{}" (txt_pack filename) confirm_save_edit)
             , hxOn AfterRequest "document.getElementById('editor-modal').remove()"
             ]) do

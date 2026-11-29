@@ -1,19 +1,17 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
 module Filehub.Session.Handle
-  ( getCurrentTarget
-  , getTarget
+  ( getTarget
   , getDisplay
   , getRoot
   , targetRoot
   , getTargetViews
   , getControlPanelState
-  , setCurrentTarget
-  , modifyCurrentTarget
+  , firstTargetId
   , makeStorageDummy
   , makeStorage
   , makeStorageForTarget
-  , makeStorageCurrentTarget
+  , makeStorageForTargetId
   , makeStorageAt
   , fromClientPathChecked
   )
@@ -22,7 +20,6 @@ module Filehub.Session.Handle
 import Filehub.Prelude
 import Conduit (yield)
 import Control.Applicative (asum)
-import Control.Concurrent.STM (throwSTM)
 import Control.Handle.Storage (Storage(..))
 import Control.Monad.Reader (MonadReader (..))
 import Data.ClientPath (AbsPath (..), Root (..), ClientPath, withinRoot)
@@ -45,6 +42,7 @@ import Target.File (Target(..), FileSys)
 import Target.S3 (S3)
 import Target.Types (handleTarget, targetHandler, AnyTarget (..), HasTargetId (..), TargetId)
 import UnliftIO (throwIO, writeTVar, STM, readTVar, TVar, atomically, newTVar, newTVarIO, tryIO)
+import Control.Concurrent.STM (throwSTM)
 import UnliftIO.Directory (doesDirectoryExist)
 import Filehub.Session.Pool (withSession, modifySession)
 import Filehub.Session.Selected (AllSelected (..))
@@ -78,12 +76,6 @@ getTarget env s t = do
         Nothing -> throwSTM (FilehubError InvalidSession "Invalid session")
 
 
-getCurrentTarget :: Env -> Session -> STM TargetView
-getCurrentTarget env s = do
-  targetId <- readTVar s.currentTargetId
-  getTarget env s targetId
-
-
 getDisplay :: Session -> STM Display
 getDisplay s = do
   case s.resolution of
@@ -97,9 +89,9 @@ getDisplay s = do
     Nothing -> pure NoDisplay
 
 
-getRoot :: Env -> Session -> STM Root
-getRoot env s = do
-  (TargetView (AnyTarget tgt) _) <- getCurrentTarget env s
+getRoot :: Env -> Session -> TargetId -> STM Root
+getRoot env s targetId = do
+  (TargetView (AnyTarget tgt) _) <- getTarget env s targetId
   fromMaybe (pure $ Root (AbsPath "")) . asum $
     [ cast tgt <&> \(x :: Target FileSys) -> pure x.root
     , cast tgt <&> \(_ :: Target S3) -> pure (Root (AbsPath ""))
@@ -134,26 +126,9 @@ getTargetViews env s = do
   pure tvs
 
 
-setCurrentTarget :: Env -> Session -> TargetId -> STM ()
-setCurrentTarget env s tid = do
-  TargetView target _ <- getCurrentTarget env s
-  targets             <- readTVar env.targets
-  if getTargetId target == tid
-     then pure ()
-     else do
-       case lookup tid targets of
-         Just _ -> writeTVar s.currentTargetId tid
-         Nothing -> do
-           throwSTM (FilehubError InvalidSession "Invalid session")
-
-
-modifyCurrentTarget :: SessionId -> (TargetSessionData -> TargetSessionData) -> Filehub ()
-modifyCurrentTarget sessionId f = do
-  env <- ask
-  modifySession sessionId \s -> do
-    TargetView target _ <- getCurrentTarget env s
-    let targetId = getTargetId target
-    pure $ (s { targets =  map_adjust f targetId s.targets } :: Session)
+-- | The first target in the session, used as a fallback when no target is provided.
+firstTargetId :: Session -> TargetId
+firstTargetId s = fst . head . map_toList $ s.targets
 
 
 makeStorageDummy :: [(AbsPath, FileWithContent)] -> Storage Filehub
@@ -361,11 +336,10 @@ makeStorageForTarget sessionId target = do
   makeStorage =<< withSession sessionId \s -> getTarget env s target
 
 
-makeStorageCurrentTarget :: SessionId -> Filehub (Storage Filehub)
-makeStorageCurrentTarget sessionId = do
+makeStorageForTargetId :: SessionId -> TargetId -> Filehub (Storage Filehub)
+makeStorageForTargetId sessionId targetId = do
   env <- ask
-  TargetView target td <- withSession sessionId \s -> do
-    getCurrentTarget env s
+  TargetView target td <- withSession sessionId \s -> getTarget env s targetId
   makeStorage' target td.currentDir
 
 

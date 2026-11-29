@@ -13,7 +13,7 @@ import Data.ClientPath (AbsPath(..))
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Server.Util (withQueryParam)
 import Filehub.Template (makeTemplateContext, runTemplate, TemplateContext(..))
-import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageCurrentTarget, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession)
+import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId)
 import Target.Types (TargetId, AnyTarget(..))
 import Filehub.Session.Selected qualified as Selected
 import Filehub.Sort (sortFiles)
@@ -26,13 +26,13 @@ import Filehub.Monad (Filehub)
 import Control.Monad.Reader (MonadReader (..))
 
 
-index :: SessionId -> Filehub (Html ())
-index sessionId = do
+index :: SessionId -> TargetId -> Filehub (Html ())
+index sessionId targetId = do
   env         <- ask
-  ctx         <- makeTemplateContext sessionId
-  sideBar'    <- sideBar sessionId
-  view'       <- view sessionId
-  toolBar'    <- toolBar sessionId
+  ctx         <- makeTemplateContext sessionId targetId
+  sideBar'    <- sideBar sessionId targetId
+  view'       <- view sessionId targetId
+  toolBar'    <- toolBar sessionId targetId
   targetViews <- withSession sessionId \s -> getTargetViews env s
 
   AllSelected {count} <- atomically do
@@ -41,17 +41,20 @@ index sessionId = do
   pure $ runTemplate ctx (Template.Mobile.index sideBar' toolBar' view' count)
 
 
-toolBar :: SessionId -> Filehub (Html ())
-toolBar sessionId = do
-  ctx <- makeTemplateContext sessionId
+toolBar :: SessionId -> TargetId -> Filehub (Html ())
+toolBar sessionId targetId = do
+  ctx <- makeTemplateContext sessionId targetId
   pure $ runTemplate ctx (Template.Mobile.toolBar)
 
 
-editorModal :: SessionId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
-editorModal sessionId mClientPath mTargetId = do
+editorModal :: SessionId -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
+editorModal sessionId mTargetId mClientPath mFileTargetId = do
   env <- ask
-  ctx <- makeTemplateContext sessionId
-  (root, storage) <- case mTargetId of
+  navTargetId <- case mTargetId of
+    Just tid -> pure tid
+    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
+  ctx <- makeTemplateContext sessionId navTargetId
+  (root, storage) <- case mFileTargetId of
     Just tid -> do
       targets <- readTVarIO env.targets
       case lookup tid targets of
@@ -59,11 +62,12 @@ editorModal sessionId mClientPath mTargetId = do
           s <- makeStorageForTarget sessionId anyTarget
           pure (targetRoot anyTarget, s)
         Nothing -> do
-          s <- makeStorageCurrentTarget sessionId
-          pure (ctx.root, s)
+          r <- withSession sessionId \s -> getRoot env s navTargetId
+          s <- makeStorageForTargetId sessionId navTargetId
+          pure (r, s)
     Nothing -> do
-      r <- withSession sessionId (getRoot env)
-      s <- makeStorageCurrentTarget sessionId
+      r <- withSession sessionId \s -> getRoot env s navTargetId
+      s <- makeStorageForTargetId sessionId navTargetId
       pure (r, s)
   clientPath   <- withQueryParam mClientPath
   p            <- fromClientPathChecked root clientPath
@@ -73,10 +77,10 @@ editorModal sessionId mClientPath mTargetId = do
   pure $ runTemplate ctx (Template.Mobile.editorModal (clientPath, filename) content)
 
 
-view :: SessionId -> Filehub (Html ())
-view sessionId = do
-  storage <- makeStorageCurrentTarget sessionId
-  ctx@TemplateContext{ sortedBy = order } <- makeTemplateContext sessionId
+view :: SessionId -> TargetId -> Filehub (Html ())
+view sessionId targetId = do
+  storage <- makeStorageForTargetId sessionId targetId
+  ctx@TemplateContext{ sortedBy = order } <- makeTemplateContext sessionId targetId
   table <- do
     files   <- sortFiles order <$> storage.lsCwd
     pure $ runTemplate ctx (Template.Mobile.table files)

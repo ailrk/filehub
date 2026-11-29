@@ -46,19 +46,17 @@ module Filehub.Session
   , ControlPanelState(..)
   , Pool(..)
   , AllSelected(..)
-  , getCurrentTarget
   , getTarget
   , getDisplay
   , getRoot
   , targetRoot
   , getTargetViews
-  , setCurrentTarget
-  , modifyCurrentTarget
   , getControlPanelState
+  , firstTargetId
   , makeStorageDummy
   , makeStorage
   , makeStorageForTarget
-  , makeStorageCurrentTarget
+  , makeStorageForTargetId
   , makeStorageAt
   , fromClientPathChecked
   , withSession

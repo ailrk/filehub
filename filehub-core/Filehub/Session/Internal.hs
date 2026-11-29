@@ -40,7 +40,6 @@ createSession = do
   expireDate      <- createExpireDate
   notifications   <- liftIO (newTBQueueIO 16)
   pendingTasks    <- newTVarIO set_empty
-  currentTargetId <- newTVarIO . fst . head $ ts
   targets         <- createTargets ts
   pure Session
     { sessionId         = sessionId
@@ -49,9 +48,8 @@ createSession = do
     , resolution        = Nothing
     , deviceType        = UserAgent.Unknown
     , expireDate        = expireDate
-    , targets           = targets -- targetToSessionData <$> map_fromList targets
+    , targets           = targets
     , copyState         = NoCopyPaste
-    , currentTargetId   = currentTargetId
     , sidebarCollapsed  = False
     , layout            = ThumbnailLayout
     , theme             = theme

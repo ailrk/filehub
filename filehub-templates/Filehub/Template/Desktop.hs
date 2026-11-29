@@ -39,8 +39,11 @@ import Filehub.Theme (Theme (..))
 import Lucid
 import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm, HtmxEvent (..), hxOn)
 import Network.Mime.Extended (isMime)
+import Servant (toUrlPiece)
 import Servant.Extended (linkToText)
 import System.FilePath (takeFileName)
+import Target.Types (TargetId)
+import Target.Types qualified as Target
 
 
 ------------------------------------
@@ -132,7 +135,7 @@ uploadBtn = do
   Phrase { control_panel_upload } <- phrase <$> asks (.locale)
   pure do
     let fileInputId = "file-input"
-    input_ (asHtmx @"upload" hxPost ()
+    input_ (asHtmx @"upload" hxPost (Nothing :: Maybe TargetId)
            [ type_ "file"
            , name_ "file"
            , id_ fileInputId
@@ -158,7 +161,7 @@ copyBtn = do
         NoSelection   -> []
         Selected x xs -> x:xs
   pure do
-    button_ (asHtmx @"copy" hxGet clientPaths
+    button_ (asHtmx @"copy" hxGet (Nothing, clientPaths)
             [ class_ "btn btn-control tooltip"
             , type_ "submit"
             , term "data-cancel-hide" ""
@@ -176,7 +179,7 @@ cutBtn = do
         NoSelection   -> []
         Selected x xs -> x:xs
   pure do
-    button_ (asHtmx @"cut" hxGet clientPaths
+    button_ (asHtmx @"cut" hxGet (Nothing, clientPaths)
             [ class_ "btn btn-control tooltip"
             , type_ "submit"
             , term "data-cancel-hide" ""
@@ -190,7 +193,7 @@ pasteBtn :: Template (Html ())
 pasteBtn = do
   Phrase { control_panel_paste } <- phrase <$> asks (.locale)
   pure do
-    button_ (asHtmx @"paste" hxPost ()
+    button_ (asHtmx @"paste" hxPost (Nothing :: Maybe TargetId)
             [ class_ "btn btn-control tooltip"
             , type_ "submit"
             , term "data-cancel-hide" ""
@@ -207,7 +210,7 @@ deleteBtn = do
     , confirm_delete_all
     } <- phrase <$> asks (.locale)
   pure do
-    button_ (asHtmx @"delete" hxDelete ([], True)
+    button_ (asHtmx @"delete" hxDelete (Nothing, [], True)
             [ class_ "btn btn-control urgent tooltip"
             , type_ "submit"
             , term "data-cancel-hide" ""
@@ -222,7 +225,7 @@ cancelBtn :: Template (Html ())
 cancelBtn = do
   Phrase { control_panel_cancel } <- phrase <$> asks (.locale)
   pure do
-    button_ (asHtmx @"cancel" hxPost ()
+    button_ (asHtmx @"cancel" hxPost (Nothing :: Maybe TargetId)
             [ class_ "btn btn-control tooltip"
             , type_ "submit"
             , term "data-cancel-hide" ""
@@ -281,14 +284,14 @@ layoutBtn =  do
   pure do
     case layout of
       ListLayout -> do
-        button_ (asHtmx @"selectLayout" hxGet (Just ThumbnailLayout)
+        button_ (asHtmx @"selectLayout" hxGet (Nothing, Just ThumbnailLayout)
                 [ class_ "btn btn-control tooltip"
                 , type_ "submit"
                 , term "data-tooltip" control_panel_grid
                 ]) do
           i_ [ class_ "bx bxs-grid-alt" ] mempty
       ThumbnailLayout -> do
-        button_ (asHtmx @"selectLayout" hxGet (Just ListLayout)
+        button_ (asHtmx @"selectLayout" hxGet (Nothing, Just ListLayout)
                 [ class_ "btn btn-control tooltip"
                 , type_ "submit"
                 , term "data-tooltip" control_panel_list
@@ -342,7 +345,7 @@ localeBtn =
         i_ [ class_ "bx bx-world" ] mempty
     div_ [ class_ "dropdown-content " ] do
       let item :: Locale -> Html () -> Html ()
-          item loc label = div_ (asHtmx @"changeLocale" hxGet (Just loc)
+          item loc label = div_ (asHtmx @"changeLocale" hxGet (Nothing, Just loc)
                                 [ class_ "dropdown-item" ]) do span_ label
       item EN    "English"
       item ZH_CN "简体中文"
@@ -375,7 +378,7 @@ editorModal (ClientPath path, filename) content = do
 
   pure do
     modal [ id_ editorModalId ] do
-      form_ (asHtmx @"updateFile" hxPost ()
+      form_ (asHtmx @"updateFile" hxPost (Nothing :: Maybe TargetId)
             [ hxConfirm (txt_replace "{}" (txt_pack filename) confirm_save_edit)
             , hxOn AfterRequest "this.closest('.modal').dispatchEvent(new Event('Close'))"
             ]) do
@@ -546,10 +549,10 @@ thumbnail file = do
       atimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.atime
       sizeStr  = txt_pack (show (fromMaybe 0 file.size))
       mimeStr  = txt_decode file.mimetype
-
+      targetId = Target.getTargetId target
   pure $
     (div_ do
-      previewElement clientPath file
+      previewElement clientPath file targetId
       fileNameElement file target False `with` [ class_ "thumbnail-name" ])
     `with`
       ( [ term "data-path" (txt_pack (coerce clientPath))
@@ -576,11 +579,11 @@ thumbnail file = do
     `with` Template.open plugins root clientPath file
 
 
-previewElement :: ClientPath -> FileInfo -> Html ()
-previewElement (ClientPath cp) file = do
+previewElement :: ClientPath -> FileInfo -> TargetId -> Html ()
+previewElement (ClientPath cp) file targetId = do
   div_ [ class_ "thumbnail-preview " ] do
     div_ [  class_ "image-wrapper " ] do
-      let serveUrl = "/serve?file=" <> txt_pack cp
+      let serveUrl = "/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId
       if
          | file.mimetype `isMime` "image" ->
            img_ [ src_ serveUrl

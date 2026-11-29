@@ -43,9 +43,9 @@ import Lucid.Htmx (HxSwapOOB(..), HxOn (..), Trigger (..))
 import Control.Monad.Reader (ask)
 
 
-entry :: SessionId -> FileInfo -> Filehub (Html ())
-entry sessionId file = do
-  ctx <- makeTemplateContext sessionId
+entry :: SessionId -> TargetId -> FileInfo -> Filehub (Html ())
+entry sessionId targetId file = do
+  ctx <- makeTemplateContext sessionId targetId
   withSession sessionId \s -> do
     display <- getDisplay s
     pure $ runTemplate ctx
@@ -57,9 +57,9 @@ entry sessionId file = do
                        ThumbnailLayout -> Template.Desktop.thumbnail file
 
 
-entries :: SessionId -> [FileInfo] -> Filehub (Html ())
-entries sessionId files = do
-  ctx <- makeTemplateContext sessionId
+entries :: SessionId -> TargetId -> [FileInfo] -> Filehub (Html ())
+entries sessionId targetId files = do
+  ctx <- makeTemplateContext sessionId targetId
   withSession sessionId \s -> do
     display <- getDisplay s
 
@@ -72,28 +72,28 @@ entries sessionId files = do
                        ThumbnailLayout -> Template.Desktop.entries files
 
 
-index :: SessionId -> Filehub (Html ())
-index sessionId = do
+index :: SessionId -> TargetId -> Filehub (Html ())
+index sessionId targetId = do
   display <- withSession sessionId getDisplay
   case display of
     NoDisplay -> pure Template.bootstrap
-    Desktop   -> Server.Desktop.index sessionId
-    Mobile    -> Server.Mobile.index sessionId
+    Desktop   -> Server.Desktop.index sessionId targetId
+    Mobile    -> Server.Mobile.index sessionId targetId
 
 
-view :: SessionId -> Filehub (Html ())
-view sessionId = do
+view :: SessionId -> TargetId -> Filehub (Html ())
+view sessionId targetId = do
   display <- withSession sessionId getDisplay
   case display of
-    Desktop   -> Server.Desktop.view sessionId
-    Mobile    -> Server.Mobile.view sessionId
-    NoDisplay -> Server.Mobile.view sessionId
+    Desktop   -> Server.Desktop.view sessionId targetId
+    Mobile    -> Server.Mobile.view sessionId targetId
+    NoDisplay -> Server.Mobile.view sessionId targetId
 
 
-controlPanel :: SessionId -> Filehub (Html ())
-controlPanel sessionId = do
+controlPanel :: SessionId -> TargetId -> Filehub (Html ())
+controlPanel sessionId targetId = do
   display <- withSession sessionId getDisplay
-  ctx     <- makeTemplateContext sessionId
+  ctx     <- makeTemplateContext sessionId targetId
   pure $
     case display of
       Desktop -> runTemplate ctx Template.Desktop.controlPanel
@@ -101,24 +101,24 @@ controlPanel sessionId = do
       _       -> runTemplate ctx Template.Mobile.controlPanel
 
 
-sideBar :: SessionId -> Filehub (Html ())
-sideBar = Server.Common.sideBar
+sideBar :: SessionId -> TargetId -> Filehub (Html ())
+sideBar sessionId targetId = Server.Common.sideBar sessionId targetId
 
 
-toolBar :: SessionId -> Filehub (Html ())
-toolBar sessionId = do
+toolBar :: SessionId -> TargetId -> Filehub (Html ())
+toolBar sessionId targetId = do
   display <- withSession sessionId getDisplay
   case display of
-    Desktop -> Server.Desktop.toolBar sessionId
-    _       -> Server.Mobile.toolBar sessionId
+    Desktop -> Server.Desktop.toolBar sessionId targetId
+    _       -> Server.Mobile.toolBar sessionId targetId
 
 
-editorModal :: SessionId -> ConfirmLogin -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
-editorModal sessionId _ mClientPath mTargetId = do
+editorModal :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
+editorModal sessionId _ mTargetId mClientPath mFileTargetId = do
   display <- withSession sessionId getDisplay
   case display of
-    Mobile    -> Server.Mobile.editorModal sessionId mClientPath mTargetId
-    Desktop   -> Server.Desktop.editorModal sessionId mClientPath mTargetId
+    Mobile    -> Server.Mobile.editorModal sessionId mTargetId mClientPath mFileTargetId
+    Desktop   -> Server.Desktop.editorModal sessionId mTargetId mClientPath mFileTargetId
     NoDisplay -> error "impossible"
 
 
@@ -132,33 +132,33 @@ data UIPartialUpdate
   | UpdatePlugins
 
 
-runUIPartialUpdate1 :: SessionId -> UIPartialUpdate -> Filehub (Html ())
-runUIPartialUpdate1 sessionId = \case
+runUIPartialUpdate1 :: SessionId -> TargetId -> UIPartialUpdate -> Filehub (Html ())
+runUIPartialUpdate1 sessionId targetId = \case
   UpdateControlPanel -> do
-    controlPanel' <- controlPanel sessionId
+    controlPanel' <- controlPanel sessionId targetId
     pure (controlPanel' `with` [ hxSwapOOB True ])
 
   UpdateSideBar -> do
-    sideBar' <- sideBar sessionId
+    sideBar' <- sideBar sessionId targetId
     pure (sideBar' `with` [ hxSwapOOB True ])
 
   UpdateToolBar -> do
-    toolBar' <- toolBar sessionId
+    toolBar' <- toolBar sessionId targetId
     pure (toolBar' `with` [ hxSwapOOB True ])
 
   UpdateEntries files -> do
-    rs <- traverse (\f -> (`with` [hxSwapOOB True]) <$> entry sessionId f) files
+    rs <- traverse (\f -> (`with` [hxSwapOOB True]) <$> entry sessionId targetId f) files
     pure (mconcat rs)
 
-  UpdateEntry target file -> do
-    entry'  <- entry sessionId file
+  UpdateEntry tgt file -> do
+    entry'  <- entry sessionId targetId file
     pure do
-      div_  [ hxSwapOOB target ] do
+      div_  [ hxSwapOOB tgt ] do
         entry' `with` [ hxOn Load "this.focus();"
                       , tabindex_ "-1" ]
 
   UpdateView -> do
-    view' <- view sessionId
+    view' <- view sessionId targetId
     pure (view' `with` [ hxSwapOOB True ])
 
   UpdatePlugins -> do
@@ -167,7 +167,7 @@ runUIPartialUpdate1 sessionId = \case
     pure (Server.Desktop.pluginsDataEl ps env.pluginJsFiles `with` [ hxSwapOOB True ])
 
 
-runUIPartialUpdate :: SessionId -> [UIPartialUpdate] -> Filehub (Html ())
-runUIPartialUpdate sessionId ups = do
-  rs <- traverse (runUIPartialUpdate1 sessionId) ups
+runUIPartialUpdate :: SessionId -> TargetId -> [UIPartialUpdate] -> Filehub (Html ())
+runUIPartialUpdate sessionId targetId ups = do
+  rs <- traverse (runUIPartialUpdate1 sessionId targetId) ups
   pure (mconcat rs)

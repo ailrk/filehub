@@ -56,7 +56,7 @@ import Target.Home (Home)
 import Target.Dummy (DummyTarget)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3, Target(..))
-import Target.Types (targetHandler, handleTarget, AnyTarget)
+import Target.Types (targetHandler, handleTarget, AnyTarget, TargetId)
 import Target.Types qualified as Target
 import Data.Ord (comparing, Down (..))
 import Text.Fuzzy qualified as Fuzzy
@@ -139,7 +139,7 @@ pathBreadcrumb = do
           & filter (\(AbsPath path) -> length (splitPath path) >= length (splitPath (coerce root)))
           & fmap (\path ->
             let clientPath@(ClientPath cp) = (ClientPath.toClientPath root path)
-                mkLi                       = li_ (asHtmx @"cd" hxGet (Just clientPath)
+                mkLi                       = li_ (asHtmx @"cd" hxGet (Nothing, Just clientPath)
                                               [ term "data-path" (txt_pack cp)
                                               , class_ "dir "
                                               , term "hx-indicator" "#global-spinner"
@@ -175,7 +175,7 @@ searchBar = do
 
   pure do
     div_ [ id_ searchBarId ] do
-      input_ (asHtmx @"search" hxPost ()
+      input_ (asHtmx @"search" hxPost (Nothing :: Maybe TargetId)
         [ class_ "form-control "
         , type_ "input"
         , name_ "search"
@@ -343,7 +343,7 @@ open plugins root clientPath file =
     BrokenLink -> []
     _          ->
       case file.content of
-        Dir        -> asHtmx @"cd" hxGet (Just clientPath) [term "hx-indicator" "#global-spinner"]
+        Dir        -> asHtmx @"cd" hxGet (Nothing, Just clientPath) [term "hx-indicator" "#global-spinner"]
         Regular
           | Just entry <- findPluginViewer file.mimetype ->
                case entry.action of
@@ -364,7 +364,7 @@ open plugins root clientPath file =
           | file.mimetype `isMime` "image" ->
                [ term "data-action" "open-viewer" ]
           | file.mimetype `isMime` "text" ->
-               asHtmx @"editorModal" hxGet (Just clientPath, Nothing) [ term "hx-indicator" "#global-spinner" ]
+               asHtmx @"editorModal" hxGet (Nothing, Just clientPath, Nothing) [ term "hx-indicator" "#global-spinner" ]
           | otherwise -> []
   where
     allViewers = concatMap (.viewer) plugins

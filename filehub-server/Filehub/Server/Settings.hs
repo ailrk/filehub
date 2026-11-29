@@ -23,7 +23,7 @@ import Filehub.Monad (Filehub)
 import Filehub.Plugin.Toml qualified as Plugin.Toml
 import Filehub.Plugin.Types (StaticPlugin(..))
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
-import Filehub.Session (withSession_, Pool(..), Selected(..))
+import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId)
 import Filehub.Types
 import Lucid (Html)
 import Servant (Headers, Header, addHeader, err400, errBody)
@@ -106,7 +106,8 @@ settingsAddPlugin sessionId _ form = do
           liftIO env.persistDynConfig
           allPlugins' <- readTVarIO env.plugins
           dynPlugins' <- readTVarIO env.dynamicPlugins
-          oob <- runUIPartialUpdate sessionId [UpdateView, UpdatePlugins]
+          targetId <- withSession sessionId \s -> pure (firstTargetId s)
+          oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
           pure $ Template.pluginsPanel allPlugins' (dynNames dynPlugins') <> oob
 
 
@@ -127,7 +128,8 @@ settingsUpdatePlugin oldName sessionId _ form = do
             modifyTVar env.dynamicPlugins (pluginReplace oldName p)
             modifyTVar env.plugins        (pluginReplace oldName p)
           liftIO env.persistDynConfig
-          oob <- runUIPartialUpdate sessionId [UpdateView, UpdatePlugins]
+          targetId <- withSession sessionId \s -> pure (firstTargetId s)
+          oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
           pure $ Template.pluginItem p <> oob
 
 
@@ -140,7 +142,8 @@ settingsDeletePlugin name sessionId _ = do
   liftIO env.persistDynConfig
   allPlugins <- readTVarIO env.plugins
   dynPlugins <- readTVarIO env.dynamicPlugins
-  oob <- runUIPartialUpdate sessionId [UpdateView, UpdatePlugins]
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
   pure $ Template.pluginsPanel allPlugins (dynNames dynPlugins) <> oob
 
 
@@ -194,7 +197,8 @@ settingsAddTarget sessionId _ form = do
   liftIO env.persistDynConfig
 
   allTargets <- readTVarIO env.targets
-  sideBarOOB <- runUIPartialUpdate sessionId [UpdateSideBar]
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
   pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
 
 
@@ -209,7 +213,8 @@ settingsDeleteTarget tid sessionId _ = do
   liftIO env.persistDynConfig
 
   allTargets <- readTVarIO env.targets
-  sideBarOOB <- runUIPartialUpdate sessionId [UpdateSideBar]
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
   pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
 
 

@@ -50,7 +50,7 @@ import Filehub.Server.UI qualified
 import Filehub.Server.UI.Platform.Desktop qualified as Server.Desktop
 import Filehub.Server.UI.Platform.Mobile qualified as Server.Mobile
 import Filehub.Server.Util (withQueryParam)
-import Filehub.Session (SessionId(..), TargetView (..), getDisplay, getCurrentTarget, setCurrentTarget, withSession_, withSession, extendSession)
+import Filehub.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession)
 import Filehub.Session.Pool qualified as Session.Pool
 import Filehub.Template.Common qualified as Template
 import Filehub.Types (Display (..), Resolution, FilehubEvent (..))
@@ -72,7 +72,6 @@ import Prelude hiding (readFile)
 import Servant (Context (..), Header, Headers, addHeader, err400, err500, serveWithContextT, errBody)
 import Servant.Server.Generic (AsServerT)
 import Target.Types (TargetId)
-import Target.Types qualified as Target
 import Web.Cookie (SetCookie (..), defaultSetCookie)
 import Control.Monad.Reader (MonadReader(..))
 import Network.HTTP.Headers.Extended (parseHeader')
@@ -167,7 +166,8 @@ initialize sessionId res = do
     , ()
     )
   clear sessionId
-  index sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  index sessionId targetId
 
 
 -- | The main entrance of the application.
@@ -183,7 +183,6 @@ initialize sessionId res = do
 -- start a full reload from the bootstrap stage.
 home :: SessionId -> ConfirmLogin -> Maybe TargetId -> Filehub (Html ())
 home sessionId _ mTargetId = do
-  env     <- ask
   display <- withSession sessionId getDisplay
   m <- Filehub.Server.Static.manifest
   let background
@@ -191,18 +190,18 @@ home sessionId _ mTargetId = do
         . flip parseMaybe m
         . withObject "manifest"
         $ (.: "theme_color")
-  case mTargetId of
-    Just targetId -> withSession sessionId \s -> setCurrentTarget env s targetId
-    Nothing       -> pure ()
+  targetId <- case mTargetId of
+    Just tid -> pure tid
+    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
   clear sessionId
   case display of
     NoDisplay -> pure Template.bootstrap
     Desktop -> do
-      html <- Server.Desktop.index sessionId
+      html <- Server.Desktop.index sessionId targetId
       pure $ Template.withDefault display background do
         html
     Mobile -> do
-      html <- Server.Mobile.index sessionId
+      html <- Server.Mobile.index sessionId targetId
       pure $ Template.withDefault display background do
         html
 
@@ -210,27 +209,13 @@ home sessionId _ mTargetId = do
 changeTarget :: SessionId -> ConfirmLogin -> Maybe TargetId
              -> Filehub (Headers '[Header "HX-Trigger-After-Swap" FilehubEvent] (Html ()))
 changeTarget sessionId _ mTargetId = do
-  env           <- ask
   clear sessionId
-  savedTargetId <- do
-    TargetView saved _ <- withSession sessionId (getCurrentTarget env)
-    pure $ Target.getTargetId saved
-
-  let restore = withSession sessionId \s -> do
-                  setCurrentTarget env s savedTargetId
-
   targetId <- withQueryParam mTargetId
-
-  withSession sessionId \s -> do
-    setCurrentTarget env s targetId
-
   html <- withRunInIO \unlift -> do
-    unlift (index sessionId)
+    unlift (index sessionId targetId)
       `catch` \(e :: SomeException) -> unlift do
-        restore
         logAttention "[5ngtzx] Change target failed" (show e)
         throwIO (HTTPError (err500 { errBody = [i|Invalid target|]}))
-
   pure $ addHeader TargetChanged html
 
 

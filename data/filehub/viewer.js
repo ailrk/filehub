@@ -63,10 +63,12 @@ class Viewer {
     footer;
     serveUrlOverride;
     mimeOverride;
-    constructor(initialPath, serveUrlOverride, mimeOverride) {
+    targetId;
+    constructor(initialPath, serveUrlOverride, mimeOverride, targetId) {
         this.currentPath = initialPath;
         this.serveUrlOverride = serveUrlOverride;
         this.mimeOverride = mimeOverride;
+        this.targetId = targetId;
         this.id = getUniqueID();
         const template = document.createElement('div');
         template.innerHTML = TEMPLATE;
@@ -90,7 +92,8 @@ class Viewer {
         const idx = items.findIndex(el => el.dataset.path === this.currentPath);
         const el = items[idx];
         const mime = this.mimeOverride ?? el?.dataset.mime ?? '';
-        const url = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}`;
+        const targetParam = this.targetId ? `&target=${encodeURIComponent(this.targetId)}` : '';
+        const url = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}${targetParam}`;
         if (!el && !this.serveUrlOverride)
             return;
         let content = document.createElement('div');
@@ -142,7 +145,7 @@ class Viewer {
                 const item = items[j];
                 if ((item.dataset.mime ?? '').startsWith('image')) {
                     const preImg = new Image();
-                    preImg.src = `/serve?file=${item.dataset.path ?? ''}`;
+                    preImg.src = `/serve?file=${item.dataset.path ?? ''}${targetParam}`;
                 }
             }
         }

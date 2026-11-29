@@ -86,11 +86,13 @@ class Viewer {
 
   serveUrlOverride?: string;
   mimeOverride?: string;
+  targetId?: string;
 
-  constructor(initialPath: string, serveUrlOverride?: string, mimeOverride?: string) {
+  constructor(initialPath: string, serveUrlOverride?: string, mimeOverride?: string, targetId?: string) {
     this.currentPath = initialPath;
     this.serveUrlOverride = serveUrlOverride;
     this.mimeOverride = mimeOverride;
+    this.targetId = targetId;
     this.id = getUniqueID();
 
     const template = document.createElement('div');
@@ -119,7 +121,8 @@ class Viewer {
     const el = items[idx];
 
     const mime = this.mimeOverride ?? el?.dataset.mime ?? '';
-    const url  = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}`;
+    const targetParam = this.targetId ? `&target=${encodeURIComponent(this.targetId)}` : '';
+    const url  = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}${targetParam}`;
 
     if (!el && !this.serveUrlOverride) return;
 
@@ -177,7 +180,7 @@ class Viewer {
         const item = items[j];
         if ((item.dataset.mime ?? '').startsWith('image')) {
           const preImg = new Image();
-          preImg.src = `/serve?file=${item.dataset.path ?? ''}`;
+          preImg.src = `/serve?file=${item.dataset.path ?? ''}${targetParam}`;
         }
       }
     }

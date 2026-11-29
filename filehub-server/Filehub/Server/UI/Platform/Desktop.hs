@@ -16,7 +16,7 @@ import Filehub.Monad (Filehub)
 import Filehub.Types (Env(..))
 import Control.Monad.Reader (MonadReader(..))
 import Filehub.Plugin.Types (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), UrlTemplate(..), EntryAction(..))
-import Filehub.Session (makeStorageCurrentTarget, makeStorageForTarget, targetRoot, Storage(..), fromClientPathChecked)
+import Filehub.Session (makeStorageForTargetId, makeStorageForTarget, targetRoot, Storage(..), fromClientPathChecked, firstTargetId, withSession)
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
 import Filehub.Server.Util (withQueryParam)
@@ -31,11 +31,15 @@ import Target.Home (Home)
 import Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..))
 
 
-editorModal :: SessionId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
-editorModal sessionId mClientPath mTargetId = do
-  ctx          <- makeTemplateContext sessionId
-  env          <- ask
-  (root, storage) <- case mTargetId of
+editorModal :: SessionId -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
+editorModal sessionId mTargetId mClientPath mFileTargetId = do
+  env  <- ask
+  -- mTargetId = nav target (for template context); mFileTargetId = file's storage target
+  navTargetId <- case mTargetId of
+    Just tid -> pure tid
+    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
+  ctx  <- makeTemplateContext sessionId navTargetId
+  (root, storage) <- case mFileTargetId of
     Just tid -> do
       targets <- readTVarIO env.targets
       case lookup tid targets of
@@ -43,10 +47,10 @@ editorModal sessionId mClientPath mTargetId = do
           s <- makeStorageForTarget sessionId anyTarget
           pure (targetRoot anyTarget, s)
         Nothing -> do
-          s <- makeStorageCurrentTarget sessionId
+          s <- makeStorageForTargetId sessionId navTargetId
           pure (ctx.root, s)
     Nothing -> do
-      s <- makeStorageCurrentTarget sessionId
+      s <- makeStorageForTargetId sessionId navTargetId
       pure (ctx.root, s)
   clientPath   <- withQueryParam mClientPath
   p            <- fromClientPathChecked root clientPath
@@ -56,12 +60,12 @@ editorModal sessionId mClientPath mTargetId = do
   pure $ runTemplate ctx (Template.Desktop.editorModal (clientPath, filename) content)
 
 
-index :: SessionId -> Filehub (Html ())
-index sessionId = do
-  ctx@TemplateContext { currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId
-  sideBar'      <- sideBar sessionId
-  view'         <- view sessionId
-  toolBar'      <- toolBar sessionId
+index :: SessionId -> TargetId -> Filehub (Html ())
+index sessionId targetId = do
+  ctx@TemplateContext { currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId targetId
+  sideBar'      <- sideBar sessionId targetId
+  view'         <- view sessionId targetId
+  toolBar'      <- toolBar sessionId targetId
   controlPanel' <- case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> mempty ] of
     Just empty -> pure empty
     Nothing    -> pure $ runTemplate ctx Template.Desktop.controlPanel
@@ -155,13 +159,13 @@ pluginsDataEl ps jsFiles =
     mapM_ (\src -> script_ [type_ "text/javascript"] ("(function(){\n" <> src <> "\n})();")) jsFiles
 
 
-view :: SessionId -> Filehub (Html ())
-view sessionId = do
-  ctx@TemplateContext { sortedBy = order, currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId
+view :: SessionId -> TargetId -> Filehub (Html ())
+view sessionId targetId = do
+  ctx@TemplateContext { sortedBy = order, currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId targetId
   case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> homeCanvas ] of
     Just canvas -> pure $ Template.Desktop.view canvas
     Nothing -> do
-      storage <- makeStorageCurrentTarget sessionId
+      storage <- makeStorageForTargetId sessionId targetId
       table <- do
         files <- sortFiles order <$> storage.lsCwd
         pure $ runTemplate ctx (Template.Desktop.table files)
@@ -171,9 +175,9 @@ view sessionId = do
     homeCanvas = div_ [ id_ "home-canvas", class_ "home-canvas" ] mempty
 
 
-toolBar :: SessionId -> Filehub (Html ())
-toolBar sessionId = do
-  ctx@TemplateContext { currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId
+toolBar :: SessionId -> TargetId -> Filehub (Html ())
+toolBar sessionId targetId = do
+  ctx@TemplateContext { currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId targetId
   case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> mempty ] of
     Just empty -> pure empty
     Nothing    -> pure $ runTemplate ctx Template.Desktop.toolBar

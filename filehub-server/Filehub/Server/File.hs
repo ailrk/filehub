@@ -40,8 +40,7 @@ import Filehub.Server.UI qualified as UI
 import Filehub.Server.Util (withQueryParam)
 import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
-import Target.Types qualified
-import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, TargetView (..), getCurrentTarget, makeStorageCurrentTarget, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..))
+import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), firstTargetId)
 import Target.Types (TargetId)
 import Filehub.Session.Copy qualified as Copy
 import Filehub.Sort qualified as Sort
@@ -64,56 +63,57 @@ import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import Log (logAttention_)
 
 
-cd :: SessionId -> ConfirmLogin -> Maybe ClientPath -> Filehub (Headers '[ Header "HX-Trigger-After-Swap" FilehubEvent ] (Html ()))
-cd sessionId _ mClientPath = do
-  root       <- withSession sessionId . getRoot =<< ask
-  storage    <- makeStorageCurrentTarget sessionId
+cd :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Filehub (Headers '[ Header "HX-Trigger-After-Swap" FilehubEvent ] (Html ()))
+cd sessionId _ mTargetId mClientPath = do
+  env        <- ask
+  targetId   <- withQueryParam mTargetId
+  root       <- withSession sessionId \s -> getRoot env s targetId
+  storage    <- makeStorageForTargetId sessionId targetId
   clientPath <- withQueryParam mClientPath
   path <- fromClientPathChecked root clientPath
   storage.cd path
-  addHeader DirChanged <$> runUIPartialUpdate sessionId
+  addHeader DirChanged <$> runUIPartialUpdate sessionId targetId
     [ UpdateToolBar
     , UpdateView
     ]
 
 
-rename :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> RenameFile
+rename :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> RenameFile
   -> Filehub (Headers '[ Header "HX-Trigger" FilehubEvent ] (Html ()))
-rename sessionId _ _ (RenameFile old new) = do
-  env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
-  root    <- withSession sessionId . getRoot $ env
-  targetId <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    pure (Target.Types.getTargetId t)
+rename sessionId _ _ mTargetId (RenameFile old new) = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  root     <- withSession sessionId \s -> getRoot env s targetId
   let newPath = ClientPath . URI.Encode.encode $ new
   withHistory sessionId (OpRename targetId old newPath) do
     oldPath <- fromClientPathChecked root old
     storage.rename oldPath new
-  addHeader FileRenamed <$> runUIPartialUpdate sessionId [ UpdateView ]
+  addHeader FileRenamed <$> runUIPartialUpdate sessionId targetId [ UpdateView ]
 
 
-updateFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> UpdatedFile -> Filehub (Html ())
-updateFile sessionId _ _ (UpdatedFile clientPath content) = do
-  storage <- makeStorageCurrentTarget sessionId
-  root    <- withSession sessionId . getRoot =<< ask
-  path  <- fromClientPathChecked root clientPath
+updateFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> UpdatedFile -> Filehub (Html ())
+updateFile sessionId _ _ mTargetId (UpdatedFile clientPath content) = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  root     <- withSession sessionId \s -> getRoot env s targetId
+  path     <- fromClientPathChecked root clientPath
   storage.write $ defaultFileWithContent
     { path     = path
     , content  = FileContentRaw (txt_encode content)
     }
-  UI.view sessionId
+  UI.view sessionId targetId
 
 
-newFile' :: SessionId -> Text -> (AbsPath -> Filehub FileInfo) -> Filehub (Html ())
-newFile' sessionId name create = do
+newFile' :: SessionId -> TargetId -> Text -> (AbsPath -> Filehub FileInfo) -> Filehub (Html ())
+newFile' sessionId targetId name create = do
   env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
+  storage <- makeStorageForTargetId sessionId targetId
 
   (dir, order, root) <- withSession sessionId \s -> do
-    TargetView _ td
-         <- getCurrentTarget env s
-    root  <- getRoot env s
+    TargetView _ td <- getTarget env s targetId
+    root  <- getRoot env s targetId
     dir   <- readTVar td.currentDir
     order <- readTVar td.sortedFileBy
 
@@ -135,7 +135,7 @@ newFile' sessionId name create = do
            in [ UpdateEntry [i|afterend:\#tr-#{hashPath}|] file ]
         Nothing -> [ UpdateView ]
 
-  runUIPartialUpdate sessionId updates
+  runUIPartialUpdate sessionId targetId updates
 
   where
     getPrev target list =
@@ -144,104 +144,97 @@ newFile' sessionId name create = do
           _                               -> Nothing
 
 
-newFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> NewFile -> Filehub (Html ())
-newFile sessionId _ _ (NewFile name) = do
-  env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
-  (targetId, root, dir) <- withSession sessionId \s -> do
-    TargetView t td <- getCurrentTarget env s
-    root            <- getRoot env s
+newFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> NewFile -> Filehub (Html ())
+newFile sessionId _ _ mTargetId (NewFile name) = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  (root, dir) <- withSession sessionId \s -> do
+    TargetView _ td <- getTarget env s targetId
+    root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
-    pure (Target.Types.getTargetId t, root, dir)
+    pure (root, dir)
   let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack name))
   withHistory sessionId (OpNewFile targetId clientPath) do
-    newFile' sessionId name storage.new
+    newFile' sessionId targetId name storage.new
 
 
-newFolder :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> NewFolder -> Filehub (Html ())
-newFolder sessionId _ _ (NewFolder name) = do
-  env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
-  (targetId, root, dir) <- withSession sessionId \s -> do
-    TargetView t td <- getCurrentTarget env s
-    root            <- getRoot env s
+newFolder :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> NewFolder -> Filehub (Html ())
+newFolder sessionId _ _ mTargetId (NewFolder name) = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  (root, dir) <- withSession sessionId \s -> do
+    TargetView _ td <- getTarget env s targetId
+    root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
-    pure (Target.Types.getTargetId t, root, dir)
+    pure (root, dir)
   let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack name))
   withHistory sessionId (OpNewFolder targetId clientPath) do
-    newFile' sessionId name storage.newFolder
+    newFile' sessionId targetId name storage.newFolder
 
 
-copy :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> [ClientPath] -> Filehub (Html ())
-copy sessionId _ _ clientPaths = do
-  env <- ask
-  Copy.selectFiles sessionId clientPaths
-  (targetId, count) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    let n = case s.copyState of
-              Paste sels -> sum (map (length . snd) sels)
-              _          -> 0
-    pure (Target.Types.getTargetId t, n)
+copy :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> [ClientPath] -> Filehub (Html ())
+copy sessionId _ _ mTargetId clientPaths = do
+  targetId <- withQueryParam mTargetId
+  Copy.selectFiles sessionId targetId clientPaths
+  count <- withSession sessionId \s -> do
+    pure $ case s.copyState of
+      Paste sels -> sum (map (length . snd) sels)
+      _          -> 0
   recordHistory sessionId (OpCopy targetId count) True
-  UI.controlPanel sessionId
+  UI.controlPanel sessionId targetId
 
 
-copy1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe ClientPath -> Filehub (Html ())
-copy1 sessionId _ _ mClientPath = do
-  env        <- ask
+copy1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe ClientPath -> Filehub (Html ())
+copy1 sessionId _ _ mTargetId mClientPath = do
+  targetId   <- withQueryParam mTargetId
   clientPath <- withQueryParam mClientPath
-  Copy.selectFiles sessionId [clientPath]
-  (targetId, count) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    let n = case s.copyState of
-              Paste sels -> sum (map (length . snd) sels)
-              _          -> 0
-    pure (Target.Types.getTargetId t, n)
+  Copy.selectFiles sessionId targetId [clientPath]
+  count <- withSession sessionId \s -> do
+    pure $ case s.copyState of
+      Paste sels -> sum (map (length . snd) sels)
+      _          -> 0
   recordHistory sessionId (OpCopy targetId count) True
-  UI.controlPanel sessionId
+  UI.controlPanel sessionId targetId
 
 
-cut :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> [ClientPath] -> Filehub (Html ())
-cut sessionId _ _ clientPaths = do
-  env <- ask
-  Copy.cutFiles sessionId clientPaths
-  (targetId, count) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    let n = case s.copyState of
-              Cut sels -> sum (map (length . snd) sels)
-              _        -> 0
-    pure (Target.Types.getTargetId t, n)
+cut :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> [ClientPath] -> Filehub (Html ())
+cut sessionId _ _ mTargetId clientPaths = do
+  targetId <- withQueryParam mTargetId
+  Copy.cutFiles sessionId targetId clientPaths
+  count <- withSession sessionId \s -> do
+    pure $ case s.copyState of
+      Cut sels -> sum (map (length . snd) sels)
+      _        -> 0
   recordHistory sessionId (OpCopy targetId count) True
-  UI.controlPanel sessionId
+  UI.controlPanel sessionId targetId
 
 
-cut1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe ClientPath -> Filehub (Html ())
-cut1 sessionId _ _ mClientPath = do
-  env        <- ask
+cut1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe ClientPath -> Filehub (Html ())
+cut1 sessionId _ _ mTargetId mClientPath = do
+  targetId   <- withQueryParam mTargetId
   clientPath <- withQueryParam mClientPath
-  Copy.cutFiles sessionId [clientPath]
-  (targetId, count) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    let n = case s.copyState of
-              Cut sels -> sum (map (length . snd) sels)
-              _        -> 0
-    pure (Target.Types.getTargetId t, n)
+  Copy.cutFiles sessionId targetId [clientPath]
+  count <- withSession sessionId \s -> do
+    pure $ case s.copyState of
+      Cut sels -> sum (map (length . snd) sels)
+      _        -> 0
   recordHistory sessionId (OpCopy targetId count) True
-  UI.controlPanel sessionId
+  UI.controlPanel sessionId targetId
 
 
-move :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> MoveFile
+move :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> MoveFile
      -> Filehub (Headers '[ Header "HX-Trigger" FilehubEvent ] (Html ()))
-move sessionId _ _ (MoveFile src tgt) = do
-  env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
+move sessionId _ _ mTargetId (MoveFile src tgt) = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
 
-  (notifications, root, targetId) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    root           <- getRoot env s
+  (notifications, root) <- withSession sessionId \s -> do
+    root <- getRoot env s targetId
     pure ( s.notifications
          , root
-         , Target.Types.getTargetId t
          )
 
   taskId <- newTaskId
@@ -302,7 +295,7 @@ move sessionId _ _ (MoveFile src tgt) = do
 
       recordHistory sessionId (OpMove targetId src tgt) True
 
-      htmx <- runUIPartialUpdate sessionId [UpdateView]
+      htmx <- runUIPartialUpdate sessionId targetId [UpdateView]
 
       atomically do
         writeTBQueue notifications TaskCompleted
@@ -312,7 +305,7 @@ move sessionId _ _ (MoveFile src tgt) = do
 
   UI.clear sessionId
 
-  htmx <- runUIPartialUpdate sessionId
+  htmx <- runUIPartialUpdate sessionId targetId
     [ UpdateSideBar
     , UpdateControlPanel
     ]
@@ -322,12 +315,13 @@ move sessionId _ _ (MoveFile src tgt) = do
   addHeader FileMoved <$> pure htmx
 
 
-download :: SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> [ClientPath]
+download :: SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Maybe TargetId -> [ClientPath]
          -> Filehub (Headers '[ Header "Content-Disposition" String ] (ConduitT () ByteString (ResourceT IO) ()))
-download sessionId _ _ clientPaths = do
-  env     <- ask
-  storage <- makeStorageCurrentTarget sessionId
-  root    <- withSession sessionId (getRoot env)
+download sessionId _ _ mTargetId clientPaths = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  root     <- withSession sessionId \s -> getRoot env s targetId
 
   case clientPaths of
     [clientPath@(ClientPath path)] -> do
@@ -373,18 +367,19 @@ download sessionId _ _ clientPaths = do
       pure $ addHeader (printf "attachement; filename=%s.zip" tag) conduit
 
 
-upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload -> MultipartData Mem
+upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload -> Maybe TargetId -> MultipartData Mem
        -> Filehub (Html ())
-upload sessionId _ _ _ multipart = do
+upload sessionId _ _ _ mTargetId multipart = do
   env           <- ask
+  targetId      <- withQueryParam mTargetId
   taskId        <- newTaskId
   withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
   notifications <- withSession sessionId (pure . (.notifications))
-  (targetId, root, dir) <- withSession sessionId \s -> do
-    TargetView t td <- getCurrentTarget env s
-    root            <- getRoot env s
+  (root, dir) <- withSession sessionId \s -> do
+    TargetView _ td <- getTarget env s targetId
+    root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
-    pure (Target.Types.getTargetId t, root, dir)
+    pure (root, dir)
   let taskCount =  fromIntegral $ length multipart.files
 
   uploadCounter <- newTVarIO @_ @Integer 0
@@ -399,7 +394,7 @@ upload sessionId _ _ _ multipart = do
         , htmxResponse = Nothing
         }
 
-    storage   <- makeStorageCurrentTarget sessionId
+    storage   <- makeStorageForTargetId sessionId targetId
     forConcurrently_ multipart.files \filedata -> do
       storage.upload filedata
       let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
@@ -413,7 +408,7 @@ upload sessionId _ _ _ multipart = do
           , htmxResponse = Nothing
           }
 
-    htmx <- runUIPartialUpdate sessionId [UpdateView, UpdateSideBar]
+    htmx <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
 
     atomically do
       writeTBQueue notifications UploadProgressed
@@ -426,7 +421,7 @@ upload sessionId _ _ _ multipart = do
         , htmxResponse = Just htmx
         }
 
-  htmx <- UI.index sessionId
+  htmx <- UI.index sessionId targetId
   putMVar lk ()
 
   pure htmx
@@ -449,12 +444,14 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
             s <- makeStorageForTarget sessionId target
             pure (targetRoot target, s)
           Nothing -> do
-            r <- withSession sessionId (getRoot env)
-            s <- makeStorageCurrentTarget sessionId
+            fallbackId <- withSession sessionId \s -> pure (firstTargetId s)
+            r <- withSession sessionId \s -> getRoot env s fallbackId
+            s <- makeStorageForTargetId sessionId fallbackId
             pure (r, s)
       Nothing -> do
-        r <- withSession sessionId (getRoot env)
-        s <- makeStorageCurrentTarget sessionId
+        fallbackId <- withSession sessionId \s -> pure (firstTargetId s)
+        r <- withSession sessionId \s -> getRoot env s fallbackId
+        s <- makeStorageForTargetId sessionId fallbackId
         pure (r, s)
 
     clientPath <- do

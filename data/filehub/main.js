@@ -19,6 +19,27 @@ import { i18n } from './i18n.js';
 const balloonWaitTime = 2000;
 let viewer = null;
 let display = Cookie.getCookie('display');
+const SESSION_TARGET_KEY = 'filehub-current-target';
+function readCurrentTargetId() {
+    const el = document.querySelector('.target-tab.current-target');
+    if (!el)
+        return null;
+    const hxGet = el.getAttribute('hx-get');
+    if (!hxGet)
+        return null;
+    try {
+        const url = new URL(hxGet, window.location.origin);
+        return url.searchParams.get('target');
+    }
+    catch {
+        return null;
+    }
+}
+function syncCurrentTarget() {
+    const id = readCurrentTargetId();
+    if (id)
+        sessionStorage.setItem(SESSION_TARGET_KEY, id);
+}
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
 // Fall back to DOM: control-panel-btn only exists in the mobile template.
 if (display === 'Desktop' && document.getElementById('control-panel-btn')) {
@@ -28,6 +49,18 @@ let evtSource;
 const taskLabels = new Map();
 document.addEventListener('DOMContentLoaded', () => {
     Modal.register();
+    syncCurrentTarget();
+    document.body.addEventListener('filehub:targetChanged', syncCurrentTarget);
+    document.body.addEventListener('htmx:configRequest', (e) => {
+        const path = e.detail.path ?? '';
+        if (!path.includes('target=')) {
+            const targetId = sessionStorage.getItem(SESSION_TARGET_KEY);
+            if (targetId) {
+                const sep = path.includes('?') ? '&' : '?';
+                e.detail.path = path + sep + 'target=' + encodeURIComponent(targetId);
+            }
+        }
+    });
     document.addEventListener('click', onActionClick);
     if (display === 'Desktop') {
         DesktopContextmenu.register();
@@ -188,7 +221,8 @@ function openViewerOnClick(e) {
     const path = (el.closest('[data-path]') ?? el).dataset.path ?? '';
     if (!path)
         return;
-    viewer = new Viewer(path);
+    const targetId = sessionStorage.getItem(SESSION_TARGET_KEY) ?? undefined;
+    viewer = new Viewer(path, undefined, undefined, targetId);
     viewer.show();
 }
 function openPluginScriptOnClick(e) {
@@ -209,8 +243,11 @@ function openBlankOnClick(e) {
     if (!el)
         return;
     const path = (el.closest('[data-path]') ?? el).dataset.path ?? '';
-    if (path)
-        window.open(`/serve?file=${path}`, '_blank');
+    if (path) {
+        const targetId = sessionStorage.getItem(SESSION_TARGET_KEY);
+        const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
+        window.open(`/serve?file=${path}${targetParam}`, '_blank');
+    }
 }
 function initVideoHover() {
     document.querySelectorAll('video.thumbnail-video').forEach(video => {
@@ -347,9 +384,11 @@ function updatePluginToolbarActions() {
                 const urlTemplate = entry.action.value;
                 const needsShare = urlTemplate.includes('{share_url}');
                 const enc = encodeURIComponent(filePath);
+                const targetId = sessionStorage.getItem(SESSION_TARGET_KEY) ?? '';
+                const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
                 const downloadUrl = `${window.location.origin}/download?file=${enc}`;
                 if (needsShare) {
-                    const lookupRes = await fetch(`/share/for-file?file=${enc}`);
+                    const lookupRes = await fetch(`/share/for-file?file=${enc}${targetParam}`);
                     let hash;
                     if (lookupRes.ok) {
                         hash = await lookupRes.text();
@@ -357,7 +396,7 @@ function updatePluginToolbarActions() {
                     else {
                         if (!confirm(`"${fileName}" is not shared. Create a public share link?`))
                             return;
-                        const createRes = await fetch(`/share/auto?file=${enc}`, { method: 'POST' });
+                        const createRes = await fetch(`/share/auto?file=${enc}${targetParam}`, { method: 'POST' });
                         if (!createRes.ok) {
                             alert('Failed to create share link.');
                             return;

@@ -14,7 +14,7 @@ import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
 import Filehub.Orphan ()
 import Filehub.Server.UI qualified as UI
-import Filehub.Session (SessionId(..), Session(..), TargetView(..), getRoot, getTargetViews, makeStorageCurrentTarget, makeStorageForTarget, getCurrentTarget, AllSelected(..), Selected(..), Storage(..), withSession)
+import Filehub.Session (SessionId(..), Session(..), TargetView(..), getRoot, getTarget, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession)
 import Target.Types (AnyTarget(..), getTargetId)
 import Filehub.Session.Selected qualified as Selected
 import Lucid hiding (for_)
@@ -22,13 +22,13 @@ import Lucid.Htmx (HxSwapOOB(..), Swap (..))
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader)
 import UnliftIO.STM (writeTBQueue, newTQueueIO, writeTQueue)
-import Filehub.Server.Util (throttle)
 import Control.Concurrent.STM (flushTQueue)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar, finally, onException)
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
+import Filehub.Server.Util (throttle, withQueryParam)
 import Target.File (Target(..), FileSys)
 import Target.S3 (S3)
-import Target.Types (handleTarget, targetHandler)
+import Target.Types (TargetId, handleTarget, targetHandler)
 
 
 -- | Delete files.
@@ -38,24 +38,22 @@ import Target.Types (handleTarget, targetHandler)
 -- /listen, and on complete it will send a htmx response that the frontend can
 -- use to update the UI.
 delete :: SessionId -> ConfirmLogin -> ConfirmReadOnly
-       -> [ClientPath] -> Bool
+       -> Maybe TargetId -> [ClientPath] -> Bool
        -> Filehub (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
-delete sessionId _ _ clientPaths deleteSelected = do
+delete sessionId _ _ mTargetId clientPaths deleteSelected = do
   taskId    <- newTaskId
   env       <- ask
+  targetId  <- withQueryParam mTargetId
   withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
   ( notifications
     , root
     , AllSelected { count , allSelected }
-    , targetId
     ) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
-    root            <- getRoot env s
-    allSelected     <- Selected.getAllSelected =<< getTargetViews env s
+    root        <- getRoot env s targetId
+    allSelected <- Selected.getAllSelected =<< getTargetViews env s
     pure ( s.notifications
          , root
          , allSelected
-         , getTargetId t
          )
 
   -- States
@@ -90,7 +88,7 @@ delete sessionId _ _ clientPaths deleteSelected = do
       doDelete = do
         -- Delete from parameters
         do
-           storage <- makeStorageCurrentTarget sessionId
+           storage <- makeStorageForTargetId sessionId targetId
            forConcurrently_ clientPaths \clientPath -> do
              let ClientPathView { path } = asClientPathView root clientPath
              storage.delete path
@@ -154,7 +152,7 @@ delete sessionId _ _ clientPaths deleteSelected = do
           NoSelection   -> pure ()
           Selected x xs -> recordHistory sessionId (OpDelete (getTargetId anyTarget) (x:xs)) True
 
-    htmxUpdate <- runUIPartialUpdate sessionId [UpdateView, UpdateSideBar]
+    htmxUpdate <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
     atomically do
       writeTBQueue notifications $ TaskCompleted
         { taskId       = taskId
@@ -166,16 +164,16 @@ delete sessionId _ _ clientPaths deleteSelected = do
   AllSelected { count = newCount } <- withSession sessionId \s -> do
       Selected.getAllSelected =<< getTargetViews env s
 
-  htmx <- mkHtmx sessionId
+  htmx <- mkHtmx sessionId targetId
   putMVar lk ()
 
   addHeader newCount <$> pure htmx
 
 
-mkHtmx :: SessionId -> Filehub (Html ())
-mkHtmx sessionId = do
-  controlPanel' <- UI.controlPanel sessionId
-  sideBar'      <- UI.sideBar sessionId
+mkHtmx :: SessionId -> TargetId -> Filehub (Html ())
+mkHtmx sessionId targetId = do
+  controlPanel' <- UI.controlPanel sessionId targetId
+  sideBar'      <- UI.sideBar sessionId targetId
   pure do
     controlPanel' `with` [ hxSwapOOB True ]
     sideBar' `with` [ hxSwapOOB True ]

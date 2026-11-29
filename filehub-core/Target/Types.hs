@@ -13,6 +13,7 @@ module Target.Types
   , handleTarget
   , execTarget
   , targetIdBuilder
+  , toText
   )
   where
 
@@ -46,6 +47,10 @@ instance FromHttpApiData TargetId where
 
 targetIdBuilder :: TargetId -> Builder
 targetIdBuilder (TargetId targetId) =  BB.byteString . UUID.toASCIIBytes $ targetId
+
+
+toText :: TargetId -> Text
+toText (TargetId uuid) = UUID.toText uuid
 
 
 class HasTargetId t where

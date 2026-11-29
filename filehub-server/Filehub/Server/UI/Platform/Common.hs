@@ -8,7 +8,7 @@ import Filehub.Prelude
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (getDiskUsage, DiskUsage(..))
 import Filehub.Monad (Filehub)
-import Filehub.Session (SessionId, TargetView(..), getTargetViews, getCurrentTarget, withSession, TargetSessionData(..), Selected(..))
+import Filehub.Session (SessionId, TargetView(..), getTargetViews, getTarget, withSession, TargetSessionData(..), Selected(..))
 import Filehub.Storage.S3 qualified as S3
 import Filehub.Template (runTemplate, makeTemplateContext)
 import Filehub.Template.Common qualified as Template
@@ -17,17 +17,17 @@ import Control.Monad.Reader (ask)
 import UnliftIO (tryAny)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
-import Target.Types (targetHandler, handleTarget)
+import Target.Types (TargetId, targetHandler, handleTarget)
 
 
-sideBar :: SessionId -> Filehub (Html ())
-sideBar sessionId = do
+sideBar :: SessionId -> TargetId -> Filehub (Html ())
+sideBar sessionId targetId = do
   env <- ask
   join $ withSession sessionId \s -> do
     targetViews   <- getTargetViews env s
-    currentTarget <- getCurrentTarget env s
+    currentTarget <- getTarget env s targetId
     pure do
-      ctx      <- makeTemplateContext sessionId
+      ctx      <- makeTemplateContext sessionId targetId
       targets' <- forConcurrently targetViews \(TargetView target td) -> do
         selected' <- readTVarIO td.selected
         let selCount = case selected' of

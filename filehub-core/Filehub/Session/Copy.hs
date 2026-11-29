@@ -14,8 +14,8 @@ import Data.ClientPath qualified as ClientPath
 import Filehub.Monad (Filehub)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
-import Target.Types (handleTarget, targetHandler)
-import Filehub.Session (Session(..), SessionId, CopyState(..), TargetView(..), makeStorage, getTarget, getCurrentTarget, fromClientPathChecked, modifySession, withSession_, withSession)
+import Target.Types (handleTarget, targetHandler, TargetId)
+import Filehub.Session (Session(..), SessionId, CopyState(..), TargetView(..), makeStorage, getTarget, fromClientPathChecked, modifySession, withSession_, withSession)
 import Control.Monad.Reader (MonadReader(ask))
 
 
@@ -23,11 +23,11 @@ clearCopyState :: SessionId -> Filehub ()
 clearCopyState sessionId = modifySession sessionId \s -> pure s { copyState = NoCopyPaste }
 
 
-selectFiles :: SessionId -> [ClientPath] -> Filehub ()
-selectFiles sessionId clientPaths = do
+selectFiles :: SessionId -> TargetId -> [ClientPath] -> Filehub ()
+selectFiles sessionId targetId clientPaths = do
   env <- ask
   (target, root) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
+    TargetView t _ <- getTarget env s targetId
     let targetRoot = fromMaybe (Root (AbsPath "")) $ handleTarget t
           [ targetHandler @FileSys \(FileBackend { root }) -> root
           , targetHandler @S3      \_ -> Root (AbsPath "")
@@ -41,11 +41,11 @@ selectFiles sessionId clientPaths = do
     pure (s { copyState = Paste [(target, files)] }, ())
 
 
-cutFiles :: SessionId -> [ClientPath] -> Filehub ()
-cutFiles sessionId clientPaths = do
+cutFiles :: SessionId -> TargetId -> [ClientPath] -> Filehub ()
+cutFiles sessionId targetId clientPaths = do
   env <- ask
   (target, root) <- withSession sessionId \s -> do
-    TargetView t _ <- getCurrentTarget env s
+    TargetView t _ <- getTarget env s targetId
     let targetRoot = fromMaybe (Root (AbsPath "")) $ handleTarget t
           [ targetHandler @FileSys \(FileBackend { root }) -> root
           , targetHandler @S3      \_ -> Root (AbsPath "")

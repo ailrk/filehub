@@ -16,7 +16,7 @@ import Filehub.Handler (ConfirmLogin, ConfirmRateLimitLogin(..))
 import Filehub.Locale (Locale (..))
 import Filehub.Monad
 import Filehub.Orphan ()
-import Filehub.Session (SessionId(..), Session(..), withSession, modifySession)
+import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId)
 import Filehub.Session.Pool qualified as Session.Pool
 import Filehub.Template (runTemplate, TemplateContext(..), makeTemplateContext)
 import Filehub.Template.Login qualified as Template.Login
@@ -34,7 +34,8 @@ import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteStrict)
 -- | Return the login page
 loginPage :: SessionId -> Maybe Text -> Maybe Text -> Filehub (Html ())
 loginPage sessionId cookie Nothing = do
-  ctx@TemplateContext { noLogin } <- makeTemplateContext sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx@TemplateContext { noLogin } <- makeTemplateContext sessionId targetId
   if noLogin
      then go
      else do
@@ -50,7 +51,8 @@ loginPage sessionId cookie Nothing = do
     parseHeader' x = either (const Nothing) Just (parseHeader x)
 
 loginPage sessionId _ (Just _) = do
-  ctx <- makeTemplateContext sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx <- makeTemplateContext sessionId targetId
   pure $ runTemplate ctx Template.Login.login
 
 
@@ -60,7 +62,8 @@ loginToggleTheme sessionId = do
   case theme of
     Theme.Light -> modifySession sessionId \s -> pure $ s { theme = Theme.Dark }
     Theme.Dark  -> modifySession sessionId \s -> pure $ s { theme = Theme.Light }
-  ctx <- makeTemplateContext sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx <- makeTemplateContext sessionId targetId
   let html = runTemplate ctx Template.Login.login'
   pure $ addHeader ThemeChanged html
 
@@ -69,7 +72,8 @@ loginChangeLocale :: SessionId -> Maybe Locale -> Filehub (Headers '[ Header "HX
 loginChangeLocale _ Nothing = throwIO (FilehubError LocaleError "Invalid locale")
 loginChangeLocale sessionId (Just locale) = do
   modifySession sessionId \s -> pure $ s { locale = locale }
-  ctx <- makeTemplateContext sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx <- makeTemplateContext sessionId targetId
   let html = runTemplate ctx Template.Login.login'
   pure $ addHeader LocaleChanged html
 
@@ -80,7 +84,8 @@ loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> LoginForm
                                      , Header "HX-Redirect" Text
                                      ] (Html ()))
 loginAuthSimple sessionId _ form@(LoginForm username _) =  do
-  ctx <- makeTemplateContext sessionId
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx <- makeTemplateContext sessionId targetId
   let failed = runTemplate ctx (Template.Login.loginFailed Nothing)
   mSession <- Auth.Simple.authenticateSession sessionId form
   case mSession of

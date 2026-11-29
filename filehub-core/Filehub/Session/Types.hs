@@ -46,7 +46,6 @@ data Session = Session
   , expireDate        :: UTCTime
   , targets           :: Map TargetId TargetSessionData
   , copyState         :: CopyState
-  , currentTargetId   :: TVar TargetId
   , sidebarCollapsed  :: Bool
   , layout            :: Layout
   , theme             :: Theme

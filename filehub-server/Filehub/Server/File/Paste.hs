@@ -14,9 +14,9 @@ import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
 import Filehub.Server.UI qualified as UI
-import Filehub.Server.Util (throttle)
+import Filehub.Server.Util (throttle, withQueryParam)
 import Data.ClientPath qualified as ClientPath
-import Filehub.Session (Session(..), SessionId(..), TargetView(..), makeStorageForTarget, targetRoot, getCurrentTarget, getTargetViews, getTarget, makeStorage, withSession, withSession_, AllSelected(..), CopyState(..), Storage(..))
+import Filehub.Session (Session(..), SessionId(..), TargetView(..), makeStorageForTarget, targetRoot, getTarget, getTargetViews, makeStorage, withSession, withSession_, AllSelected(..), CopyState(..), Storage(..))
 import Filehub.Session.Copy qualified as Copy
 import Filehub.Session.Selected qualified as Selected
 import Filehub.Types (TargetSessionData (..))
@@ -26,7 +26,7 @@ import Lucid.Htmx (HxSwapOOB(..))
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader)
 import System.FilePath (takeFileName, (</>))
-import Target.Types (AnyTarget, getTargetId)
+import Target.Types (AnyTarget, getTargetId, TargetId)
 import UnliftIO (throwIO, newEmptyMVar, takeMVar, putMVar, finally, readTVarIO, catch, SomeException)
 import UnliftIO.Async (pooledForConcurrentlyN_)
 import UnliftIO.STM (writeTBQueue)
@@ -92,23 +92,22 @@ createPasteTasks sessionId fromDir to selections = fmap mconcat go
         pure $ catMaybes tasks
 
 
-paste :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Filehub (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
-paste sessionId _ _ = do
-  env    <- ask
-  taskId <- newTaskId
-  nCores <- getNumCapabilities
+paste :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Filehub (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
+paste sessionId _ _ mTargetId = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  taskId   <- newTaskId
+  nCores   <- getNumCapabilities
   withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
 
   ( notifications
     , state
     , TargetView pasteTo sdata
     ) <- withSession sessionId \s -> do
-
-    currentTarget <- getCurrentTarget env s
-
+    pasteTarget <- getTarget env s targetId
     pure ( s.notifications
          , s.copyState
-         , currentTarget
+         , pasteTarget
          )
 
   -- States
@@ -170,8 +169,8 @@ paste sessionId _ _ = do
         tasks       <- createPasteTasks sessionId currentDir' pasteTo selections
         doPaste tasks (countTasks tasks)
 
-        view'    <- UI.view sessionId
-        sideBar' <- UI.sideBar sessionId
+        view'    <- UI.view sessionId targetId
+        sideBar' <- UI.sideBar sessionId targetId
 
         let root      = targetRoot pasteTo
             hashPaths = [ show (fromIntegral @_ @Word (hash cp))
@@ -203,13 +202,10 @@ paste sessionId _ _ = do
           dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
       recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
-      withSession sessionId \s -> do
-        TargetView currentTarget _ <- getCurrentTarget env s
+      atomically $
         writeTBQueue notifications $ TaskCompleted
           { taskId       = taskId
-          , htmxResponse = if currentTarget == pasteTo
-                              then response
-                              else Nothing
+          , htmxResponse = response
           }
 
     Cut selections -> forkFilehub_ env do
@@ -234,13 +230,10 @@ paste sessionId _ _ = do
           dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
       recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
-      withSession sessionId \s -> do
-        TargetView currentTarget _ <- getCurrentTarget env s
+      atomically $
         writeTBQueue notifications $ TaskCompleted
           { taskId       = taskId
-          , htmxResponse = if currentTarget == pasteTo
-                              then response
-                              else Nothing
+          , htmxResponse = response
           }
 
     _ -> do
@@ -253,16 +246,16 @@ paste sessionId _ _ = do
   AllSelected { count } <- withSession sessionId \s -> do
     Selected.getAllSelected =<< getTargetViews env s
 
-  htmx <- mkHtmx sessionId
+  htmx <- mkHtmx sessionId targetId
   _    <- putMVar lk ()
 
   addHeader count <$> pure htmx
 
 
-mkHtmx :: SessionId -> Filehub (Html ())
-mkHtmx sessionId = do
-  controlPanel' <- UI.controlPanel sessionId
-  sideBar'      <- UI.sideBar sessionId
+mkHtmx :: SessionId -> TargetId -> Filehub (Html ())
+mkHtmx sessionId targetId = do
+  controlPanel' <- UI.controlPanel sessionId targetId
+  sideBar'      <- UI.sideBar sessionId targetId
   pure do
     controlPanel' `with` [ hxSwapOOB True ]
     sideBar' `with` [ hxSwapOOB True ]

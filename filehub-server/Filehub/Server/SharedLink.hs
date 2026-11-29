@@ -16,7 +16,6 @@ module Filehub.Server.SharedLink
   ) where
 
 import Filehub.Prelude
-import Control.Concurrent.STM (throwSTM)
 import Control.Monad.Reader (MonadReader(..))
 import Data.ClientPath (ClientPath(..), AbsPath(..))
 import Data.Text.Encoding qualified as T
@@ -33,7 +32,9 @@ import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
-import Filehub.Session (SessionId(..), Session(..), makeStorageAt, targetRoot, fromClientPathChecked, withSession, modifySession)
+import Filehub.Session (SessionId(..), Session(..), makeStorageAt, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot)
+import Filehub.Server.Util (withQueryParam)
+import Target.Types (TargetId)
 import Filehub.SharedLink
 import Filehub.Sort (sortFiles, SortFileBy(..))
 import Filehub.Template.SharedView qualified as Template.Shared
@@ -275,16 +276,14 @@ performIssue sessionId hash = do
 
 
 -- | Create a new shared link for a file/directory.
-share :: SessionId -> ConfirmLogin -> ShareRequest -> Filehub (Html ())
-share sessionId _ req = do
-  env  <- ask
+share :: SessionId -> ConfirmLogin -> Maybe TargetId -> ShareRequest -> Filehub (Html ())
+share sessionId _ mTargetId req = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
   let pool = env.sharedLinkPool
   targets <- atomically (readTVar env.targets)
 
-  currentTargetId <- withSession sessionId \s ->
-    readTVar s.currentTargetId
-
-  case lookup currentTargetId targets of
+  case lookup targetId targets of
     Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
     Just target -> do
       let root = targetRoot target
@@ -293,9 +292,9 @@ share sessionId _ req = do
       file    <- storage.get absPath
       linkType <- mkLinkType req
       let mPasscode = SharedLinkPasscode <$> req.passcode
-      link <- createSharedLink file currentTargetId linkType req.readonly mPasscode
+      link <- createSharedLink file targetId linkType req.readonly mPasscode
       addSharedLink link pool
-      recordHistory sessionId (OpShare currentTargetId req.file link.hash) True
+      recordHistory sessionId (OpShare targetId req.file link.hash) True
       pure (Template.Shared.shareCreatedModal link.hash)
   where
     mkLinkType ShareRequest { linkType, expiryHours } = case linkType of
@@ -308,23 +307,19 @@ share sessionId _ req = do
 
 
 -- | Return the hash of an active no-passcode share link for the given file, or 404.
-shareForFile :: SessionId -> ConfirmLogin -> Maybe ClientPath -> Filehub Text
-shareForFile sessionId _ mClientPath = do
+shareForFile :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Filehub Text
+shareForFile sessionId _ mTargetId mClientPath = do
   clientPath <- case mClientPath of
     Nothing -> throwIO (HTTPError err400 { errBody = "No file specified" })
     Just cp -> pure cp
-  env <- ask
-  currentTargetId <- withSession sessionId \s -> readTVar s.currentTargetId
-  root <- atomically $ do
-    targets <- readTVar env.targets
-    case lookup currentTargetId targets of
-      Nothing -> throwSTM (HTTPError err404 { errBody = "Target not found" })
-      Just tgt -> pure (targetRoot tgt)
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  root <- withSession sessionId \s -> getRoot env s targetId
   absPath <- fromClientPathChecked root clientPath
   now <- liftIO time_now
   all_ <- getAllSharedLinks env.sharedLinkPool
   let active l = not l.revoked
-              && l.targetId == currentTargetId
+              && l.targetId == targetId
               && l.file.path == absPath
               && isNothing l.passcode
               && case l.linkType of { Expiry t -> t > now; _ -> True }
@@ -334,28 +329,28 @@ shareForFile sessionId _ mClientPath = do
 
 
 -- | Return existing or create new indefinite readonly no-passcode share link; returns hash.
-shareAuto :: SessionId -> ConfirmLogin -> Maybe ClientPath -> Filehub Text
-shareAuto sessionId confirmLogin mClientPath = do
+shareAuto :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Filehub Text
+shareAuto sessionId confirmLogin mTargetId mClientPath = do
   clientPath <- case mClientPath of
     Nothing -> throwIO (HTTPError err400 { errBody = "No file specified" })
     Just cp -> pure cp
-  result <- tryAny (shareForFile sessionId confirmLogin mClientPath)
+  result <- tryAny (shareForFile sessionId confirmLogin mTargetId mClientPath)
   case result of
     Right h -> pure h
     Left _  -> do
-      env <- ask
-      currentTargetId <- withSession sessionId \s -> readTVar s.currentTargetId
+      env      <- ask
+      targetId <- withQueryParam mTargetId
       targets <- atomically (readTVar env.targets)
-      case lookup currentTargetId targets of
+      case lookup targetId targets of
         Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
         Just target -> do
           let root = targetRoot target
           absPath <- fromClientPathChecked root clientPath
           storage <- makeStorageAt target absPath
           file    <- storage.get absPath
-          link    <- createSharedLink file currentTargetId Indefinite True Nothing
+          link    <- createSharedLink file targetId Indefinite True Nothing
           addSharedLink link env.sharedLinkPool
-          recordHistory sessionId (OpShare currentTargetId clientPath link.hash) True
+          recordHistory sessionId (OpShare targetId clientPath link.hash) True
           let SharedLinkHash h = link.hash
           pure h
 

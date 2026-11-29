@@ -16,7 +16,8 @@ import Filehub.Env qualified as Env
 import Filehub.Locale (Locale)
 import Filehub.Monad (Filehub)
 import Filehub.Plugin.Types (StaticPlugin)
-import Filehub.Session (Session(..), SessionId, TargetView(..), getRoot, getCurrentTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
+import Filehub.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
+import Target.Types (TargetId)
 import Filehub.Sort (SortFileBy)
 import Filehub.Theme (Theme)
 import Filehub.Types (Display(..), Env)
@@ -58,8 +59,8 @@ runTemplate ctx = flip runReader ctx
 type Template = ReaderT TemplateContext Identity
 
 
-makeTemplateContext :: SessionId -> Filehub TemplateContext
-makeTemplateContext sessionId = do
+makeTemplateContext :: SessionId -> TargetId -> Filehub TemplateContext
+makeTemplateContext sessionId targetId = do
   env <- ask
   readOnly          <- asks (.readOnly)
   noLogin           <- Env.hasNoLogin <$> ask @Env
@@ -70,8 +71,8 @@ makeTemplateContext sessionId = do
 
   withSession sessionId \s -> do
     display       <- getDisplay s
-    root          <- getRoot env s
-    currentTarget <- getCurrentTarget env s
+    root          <- getRoot env s targetId
+    currentTarget <- getTarget env s targetId
     targetViews   <- getTargetViews env s
     allSelected   <- getAllSelected targetViews
     state         <- getControlPanelState allSelected s
