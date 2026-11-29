@@ -1,8 +1,11 @@
-function getCookie(name: string) {
+function getCookie(name: string): string | undefined {
   const value = `; ${document.cookie}`;
   const parts: string[] = value.split(`; ${name}=`);
-  if (parts.length === 2)
-    return parts.pop()!.split(';').shift();
+  if (parts.length === 2) {
+    const raw = parts.pop()!.split(';').shift();
+    return raw !== undefined ? decodeURIComponent(raw) : undefined;
+  }
+  return undefined;
 }
 
 
