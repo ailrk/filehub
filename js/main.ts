@@ -546,10 +546,40 @@ export function reconcileWindows(
   Workspace.commitBatchRestore();
 }
 
+function activeHLinksChanged(state: Workspace.ProjectState): boolean {
+  const wsId = Workspace.getActiveWorkspaceId();
+  const incoming = state.workspaces.find(ws => ws.id === wsId);
+  if (!incoming) return false;
+  const local = Workspace.getHLinks();
+  if (incoming.hLinks.length !== local.length) return true;
+  const localTs = new Map(local.map(h => [h.id, h.updatedAt]));
+  return incoming.hLinks.some(h => (h.updatedAt ?? 0) > (localTs.get(h.id) ?? 0));
+}
+
+function windowsOrCablesChanged(state: Workspace.ProjectState): boolean {
+  const currentIds = new Set(Workspace.getWindowIds());
+  const incomingIds = new Set(state.windows.map(w => w.id));
+  if (currentIds.size !== incomingIds.size) return true;
+  for (const id of incomingIds) if (!currentIds.has(id)) return true;
+  for (const w of state.windows) {
+    const info = Workspace.getWindowInfo(w.id);
+    if (!info || (w.updatedAt ?? 0) > info.updatedAt) return true;
+  }
+  const currentCables = new Set(
+    NodeGraph.getCablesState().map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`)
+  );
+  if (currentCables.size !== state.cables.length) return true;
+  return state.cables.some(c => !currentCables.has(`${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`));
+}
+
 function applyExternalState(state: Workspace.ProjectState): void {
+  const needsHomeRefresh    = activeHLinksChanged(state);
+  const needsWinReconcile   = windowsOrCablesChanged(state);
+
   Workspace.applyExternalData(state);
-  reconcileWindows(state.windows, state.cables);
-  if (Home.isMounted()) Home.refresh();
+
+  if (needsWinReconcile) reconcileWindows(state.windows, state.cables);
+  if (needsHomeRefresh && Home.isMounted()) Home.refresh();
 }
 
 function restoreNodeWindows(): void {
