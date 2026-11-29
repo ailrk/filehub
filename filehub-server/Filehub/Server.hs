@@ -73,7 +73,6 @@ import Servant (Context (..), Header, Headers, addHeader, err400, err500, serveW
 import Servant.Server.Generic (AsServerT)
 import Target.Types (TargetId)
 import Web.Cookie (SetCookie (..), defaultSetCookie)
-import Control.Monad.Reader (MonadReader(..))
 import Network.HTTP.Headers.Extended (parseHeader')
 
 

@@ -23,7 +23,6 @@ import Filehub.Session.Internal qualified as Session
 import Filehub.Session.Types (Session(..), SessionId)
 import Filehub.Session.Types qualified as Session
 import Filehub.Types (Env(..))
-import UnliftIO (newTVarIO, modifyTVar, atomically, STM, readTVar)
 
 
 new :: MonadIO m => m Session.Pool

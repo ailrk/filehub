@@ -34,7 +34,6 @@ import Data.ClientPath qualified as ClientPath
 import Data.ClientPath (validateAbsPath)
 import Data.Conduit.Binary qualified as Conduit
 import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
-import Data.Kind (Type)
 import Data.List (sort)
 import Filehub.Error (FilehubError(..), Error' (..))
 import Filehub.Monad (Filehub)

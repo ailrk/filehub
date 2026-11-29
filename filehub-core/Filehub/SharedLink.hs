@@ -26,8 +26,6 @@ import Crypto.Hash.SHA256 qualified as SHA256
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo)
 import Target.Types (TargetId)
-import Data.Map (Map)
-import Data.Map.Strict qualified as Map
 import Data.UUID (UUID)
 import Data.UUID.V4 qualified as UUID
 import Data.Vector (Vector)

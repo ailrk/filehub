@@ -8,7 +8,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as BC
 import Data.CaseInsensitive qualified as CI
 import Data.List (intersperse)
-import Data.Set (Set)
 import Data.Set qualified as Set
 import Network.HTTP.Types (HeaderName)
 import Network.HTTP.Types.Header (hSetCookie)

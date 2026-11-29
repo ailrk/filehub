@@ -22,16 +22,13 @@ import Amazonka (send, runResourceT, toBody, ResponseBody (..), RequestBody)
 import Amazonka.Data qualified as Amazonka
 import Amazonka.S3 (Object(..), CommonPrefix, CompletedMultipartUpload (CompletedMultipartUpload'), BucketName (..), ObjectKey (..))
 import Amazonka.S3 qualified as Amazonka
-import Amazonka.S3.CompleteMultipartUpload (CompleteMultipartUpload(..))
 import Amazonka.S3.CopyObject (CopyObjectResponse(..))
 import Amazonka.S3.CreateMultipartUpload (CreateMultipartUpload(..), CreateMultipartUploadResponse(..))
-import Amazonka.S3.GetObject (GetObject(..))
 import Amazonka.S3.Lens qualified as Amazonka
 import Amazonka.S3.PutObject (PutObject(..))
 import Amazonka.S3.UploadPart (UploadPartResponse(..))
 import Cache.Key (CacheKey, SomeCacheKey (..))
 import Data.Functor.Const (Const(..))
-import Data.Functor.Identity (Identity(..))
 import Data.Zip qualified as Zip
 import Conduit (ResourceT, MonadTrans (..), sinkLazy)
 import Conduit qualified
@@ -43,7 +40,6 @@ import Data.ByteString.Builder qualified as Builder
 import Data.ClientPath (AbsPath (..))
 import Data.Conduit ( ConduitT, (.|), await, runConduit, yield )
 import Data.File (File (..), FileType (..), FileInfo, FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
-import Data.Kind (Type)
 import Data.List (sort, uncons)
 import Data.List.NonEmpty qualified as NonEmpty
 import Filehub.Error (Error'(InvalidPath, CopyError), FilehubError(FilehubError))

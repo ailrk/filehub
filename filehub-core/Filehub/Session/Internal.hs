@@ -16,7 +16,6 @@ import Filehub.UserAgent qualified as UserAgent
 import Target.File (FileSys)
 import Target.File (Target(..))
 import Target.Types (AnyTarget (..), TargetId, execTarget, targetHandler, IsTarget (..))
-import UnliftIO (atomically, writeTVar)
 import UnliftIO.STM (newTBQueueIO)
 
 

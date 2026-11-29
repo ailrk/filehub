@@ -19,7 +19,6 @@ module Filehub.Session.Handle
 
 import Filehub.Prelude
 import Conduit (yield)
-import Control.Applicative (asum)
 import Control.Handle.Storage (Storage(..))
 import Control.Monad.Reader (MonadReader (..))
 import Data.ClientPath (AbsPath (..), Root (..), ClientPath, withinRoot)
@@ -41,10 +40,9 @@ import Target.Home (Home)
 import Target.File (Target(..), FileSys)
 import Target.S3 (S3)
 import Target.Types (handleTarget, targetHandler, AnyTarget (..), HasTargetId (..), TargetId)
-import UnliftIO (throwIO, writeTVar, STM, readTVar, TVar, atomically, newTVar, newTVarIO, tryIO)
 import Control.Concurrent.STM (throwSTM)
 import UnliftIO.Directory (doesDirectoryExist)
-import Filehub.Session.Pool (withSession, modifySession)
+import Filehub.Session.Pool (withSession)
 import Filehub.Session.Selected (AllSelected (..))
 
 

@@ -39,7 +39,6 @@ import Filehub.Theme (Theme (..))
 import Lucid
 import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm, HtmxEvent (..), hxOn)
 import Network.Mime.Extended (isMime)
-import Servant (toUrlPiece)
 import Servant.Extended (linkToText)
 import System.FilePath (takeFileName)
 import Target.Types (TargetId)

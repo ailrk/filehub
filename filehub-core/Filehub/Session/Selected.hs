@@ -22,7 +22,6 @@ import Prelude hiding (elem)
 import Prelude qualified
 import Target.Types (AnyTarget)
 import Filehub.Session.Pool (withSession)
-import UnliftIO (STM, readTVar, modifyTVar)
 
 
 toList :: Selected -> [ClientPath]

@@ -10,7 +10,6 @@ module Filehub.Session.Copy
 import Filehub.Prelude
 import Control.Handle.Storage (Storage(..))
 import Data.ClientPath (Root(..), AbsPath(..), ClientPath(..))
-import Data.ClientPath qualified as ClientPath
 import Filehub.Monad (Filehub)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
