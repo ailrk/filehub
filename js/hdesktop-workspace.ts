@@ -20,6 +20,7 @@ export interface WindowSaveState {
   minimized: boolean;
   x: number; y: number;
   width: number; height: number;
+  updatedAt: number;
 }
 
 export interface HLink {
@@ -35,18 +36,21 @@ export interface HLink {
   label: string | null;
   x: number;
   y: number;
+  updatedAt: number;
 }
 
 export interface WorkspaceSaveState {
   id: string;
   name: string;
   hLinks: HLink[];
+  updatedAt: number;
 }
 
 export interface CableSaveState {
   fromWindowId: string;
   toWindowId:   string;
-  toPortName: string;
+  toPortName:   string;
+  updatedAt:    number;
 }
 
 export interface ProjectState {
@@ -64,12 +68,14 @@ interface ManagedWindow {
   title: string;
   workspaceId: string;
   minimized: boolean;
+  updatedAt: number;
 }
 
 interface Workspace {
   id: string;
   name: string;
   hLinks: Map<string, HLink>;
+  updatedAt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,6 +121,7 @@ function serializeState(): ProjectState {
     workspaces: Array.from(workspaces.values()).map(ws => ({
       id: ws.id,
       name: ws.name,
+      updatedAt: ws.updatedAt,
       hLinks: Array.from(ws.hLinks.values()),
     })),
     windows: Array.from(windows.entries()).flatMap(([id, mw]) => {
@@ -126,6 +133,7 @@ function serializeState(): ProjectState {
           title: mw.title,
           workspaceId: mw.workspaceId,
           minimized: mw.minimized,
+          updatedAt: mw.updatedAt,
           x:      parseInt(root.style.left)   || 0,
           y:      parseInt(root.style.top)    || 0,
           width:  parseInt(root.style.width)  || 400,
@@ -191,8 +199,12 @@ const SESSION_WS_KEY = 'filehub-active-ws';
 
 function restoreState(state: ProjectState): void {
   for (const wsSave of state.workspaces) {
-    const ws: Workspace = { id: wsSave.id, name: wsSave.name, hLinks: new Map() };
-    for (const lnk of wsSave.hLinks) ws.hLinks.set(lnk.id, lnk);
+    const ws: Workspace = {
+      id: wsSave.id,
+      name: wsSave.name,
+      updatedAt: wsSave.updatedAt ?? 0,
+      hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
+    };
     workspaces.set(ws.id, ws);
   }
   const fromSession = sessionStorage.getItem(SESSION_WS_KEY);
@@ -262,7 +274,7 @@ export function init(): void {
 
 function addWorkspace(name: string): Workspace {
   const id = uid();
-  const ws: Workspace = { id, name, hLinks: new Map() };
+  const ws: Workspace = { id, name, updatedAt: Date.now(), hLinks: new Map() };
   workspaces.set(id, ws);
   if (chipContainer) ensureWorkspaceLayer(id);  // DOM ready after init
   return ws;
@@ -343,7 +355,7 @@ export function addHLink(
   const ws = workspaces.get(activeWorkspaceId);
   if (!ws) throw new Error('no active workspace');
   const id = uid();
-  const hLink: HLink = { id, targetId, path, clientPath, mime, icon, mtime, atime, size, label, x: 80, y: 80 };
+  const hLink: HLink = { id, targetId, path, clientPath, mime, icon, mtime, atime, size, label, x: 80, y: 80, updatedAt: Date.now() };
   ws.hLinks.set(id, hLink);
   saveState();
   return hLink;
@@ -356,12 +368,12 @@ export function removeHLink(id: string): void {
 
 export function moveHLink(id: string, x: number, y: number): void {
   const hLink = workspaces.get(activeWorkspaceId)?.hLinks.get(id);
-  if (hLink) { hLink.x = x; hLink.y = y; saveState(); }
+  if (hLink) { hLink.x = x; hLink.y = y; hLink.updatedAt = Date.now(); saveState(); }
 }
 
 export function relabelHLink(id: string, label: string | null): void {
   const hLink = workspaces.get(activeWorkspaceId)?.hLinks.get(id);
-  if (hLink) { hLink.label = label; saveState(); }
+  if (hLink) { hLink.label = label; hLink.updatedAt = Date.now(); saveState(); }
 }
 
 export function getHLinks(): HLink[] {
@@ -387,14 +399,28 @@ export function peekStoredState(): ProjectState | null {
 }
 
 export function applyExternalData(state: ProjectState): void {
-  workspaces.clear();
   for (const wsSave of state.workspaces) {
-    const ws: Workspace = {
-      id: wsSave.id,
-      name: wsSave.name,
-      hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h }])),
-    };
-    workspaces.set(ws.id, ws);
+    const incomingTs = wsSave.updatedAt ?? 0;
+    const existing = workspaces.get(wsSave.id);
+    if (!existing) {
+      workspaces.set(wsSave.id, {
+        id: wsSave.id,
+        name: wsSave.name,
+        updatedAt: incomingTs,
+        hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
+      });
+    } else {
+      if (incomingTs >= existing.updatedAt) {
+        existing.name      = wsSave.name;
+        existing.updatedAt = incomingTs;
+      }
+      for (const lnk of wsSave.hLinks) {
+        const local = existing.hLinks.get(lnk.id);
+        if (!local || (lnk.updatedAt ?? 0) >= local.updatedAt) {
+          existing.hLinks.set(lnk.id, { ...lnk, updatedAt: lnk.updatedAt ?? 0 });
+        }
+      }
+    }
   }
 }
 
@@ -403,6 +429,7 @@ export interface WindowInfo {
   title:       string;
   workspaceId: string;
   minimized:   boolean;
+  updatedAt:   number;
   handle:      WindowHandle;
 }
 
@@ -413,7 +440,7 @@ export function getWindowIds(): string[] {
 export function getWindowInfo(id: string): WindowInfo | undefined {
   const mw = windows.get(id);
   if (!mw) return undefined;
-  return { pluginName: mw.pluginName, title: mw.title, workspaceId: mw.workspaceId, minimized: mw.minimized, handle: mw.handle };
+  return { pluginName: mw.pluginName, title: mw.title, workspaceId: mw.workspaceId, minimized: mw.minimized, updatedAt: mw.updatedAt, handle: mw.handle };
 }
 
 export function closeWindowNow(id: string): void {
@@ -423,9 +450,10 @@ export function closeWindowNow(id: string): void {
   mw.handle.close();
 }
 
-export function applyWindowGeometry(id: string, x: number, y: number, w: number, h: number): void {
+export function applyWindowGeometry(id: string, x: number, y: number, w: number, h: number, updatedAt: number): void {
   const mw = windows.get(id);
   if (!mw) return;
+  mw.updatedAt = updatedAt;
   const root = mw.handle.root;
   root.style.left   = x + 'px';
   root.style.top    = y + 'px';
@@ -434,9 +462,11 @@ export function applyWindowGeometry(id: string, x: number, y: number, w: number,
   root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
 }
 
-export function applyWindowMinimized(id: string, minimized: boolean): void {
+export function applyWindowMinimized(id: string, minimized: boolean, updatedAt: number): void {
   const mw = windows.get(id);
-  if (!mw || mw.minimized === minimized) return;
+  if (!mw) return;
+  mw.updatedAt = updatedAt;
+  if (mw.minimized === minimized) return;
   if (minimized) {
     mw.handle.minimize();
   } else {
@@ -468,6 +498,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     title: opts.title ?? pluginName,
     workspaceId,
     minimized: false,
+    updatedAt: Date.now(),
   };
   windows.set(id, mw);
 
@@ -482,6 +513,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
 
   handle.onMinimize = () => {
     mw.minimized = true;
+    mw.updatedAt = Date.now();
     if (focusedWindowId === id) focusedWindowId = null;
     updateChip(id);
     saveState();
@@ -495,9 +527,9 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     saveState();
   };
 
-  handle.root.addEventListener('filehub:windowdragend', () => saveState());
-  handle.root.addEventListener('mouseup', () => saveState(), true);
-  handle.root.addEventListener('filehub:windowshown', () => saveState(), { once: true });
+  handle.root.addEventListener('filehub:windowdragend', () => { mw.updatedAt = Date.now(); saveState(); });
+  handle.root.addEventListener('mouseup', () => { mw.updatedAt = Date.now(); saveState(); }, true);
+  handle.root.addEventListener('filehub:windowshown', () => { mw.updatedAt = Date.now(); saveState(); }, { once: true });
 
   if (workspaceId === activeWorkspaceId) {
     createChip(mw, id);
@@ -540,6 +572,7 @@ function createChip(mw: ManagedWindow, id: string): void {
     if ((e.target as Element).closest('.filehub-taskbar-chip-close')) return;
     if (mw.minimized) {
       mw.minimized = false;
+      mw.updatedAt = Date.now();
       mw.handle.restore();         // fires onFocus → updateAllChips
       saveState();
     } else if (focusedWindowId === id) {

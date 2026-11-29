@@ -22,7 +22,7 @@ function registerInputHandler(windowId, portName, handler) {
 }
 function connect(fromWindowId, toWindowId, toPortName) {
     const id = 'cable-' + (++cableCounter);
-    cables.set(id, { id, fromWindowId, toWindowId, toPortName });
+    cables.set(id, { id, fromWindowId, toWindowId, toPortName, updatedAt: Date.now() });
     return id;
 }
 function disconnect(cableId) {
@@ -350,10 +350,12 @@ export function getCablesState() {
         fromWindowId: c.fromWindowId,
         toWindowId: c.toWindowId,
         toPortName: c.toPortName,
+        updatedAt: c.updatedAt,
     }));
 }
-export function restoreCable(fromWindowId, toWindowId, toPortName) {
+export function restoreCable(fromWindowId, toWindowId, toPortName, updatedAt) {
     const cableId = connect(fromWindowId, toWindowId, toPortName);
+    cables.get(cableId).updatedAt = updatedAt;
     addCable(cableId, fromWindowId, toWindowId, toPortName);
 }
 export function removeCableByEndpoints(fromWindowId, toWindowId, toPortName) {

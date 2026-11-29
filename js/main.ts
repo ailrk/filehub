@@ -506,11 +506,14 @@ export function reconcileWindows(
     if (!currentNodeIds.has(savedWin.id)) openNodeWindow(savedWin);
   }
 
-  // Update geometry and minimized state of existing windows
+  // Update geometry and minimized state of existing windows — LWW
   for (const savedWin of newWindows) {
     if (currentNodeIds.has(savedWin.id)) {
-      Workspace.applyWindowGeometry(savedWin.id, savedWin.x, savedWin.y, savedWin.width, savedWin.height);
-      Workspace.applyWindowMinimized(savedWin.id, savedWin.minimized);
+      const info = Workspace.getWindowInfo(savedWin.id);
+      if (!info || (savedWin.updatedAt ?? 0) >= info.updatedAt) {
+        Workspace.applyWindowGeometry(savedWin.id, savedWin.x, savedWin.y, savedWin.width, savedWin.height, savedWin.updatedAt ?? 0);
+        Workspace.applyWindowMinimized(savedWin.id, savedWin.minimized, savedWin.updatedAt ?? 0);
+      }
     }
   }
 
@@ -536,7 +539,7 @@ export function reconcileWindows(
   for (const c of newCables) {
     const key = `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`;
     if (!currentCableSet.has(key) && existingIds.has(c.fromWindowId) && existingIds.has(c.toWindowId)) {
-      NodeGraph.restoreCable(c.fromWindowId, c.toWindowId, c.toPortName);
+      NodeGraph.restoreCable(c.fromWindowId, c.toWindowId, c.toPortName, c.updatedAt ?? 0);
     }
   }
 

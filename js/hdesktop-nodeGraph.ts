@@ -58,6 +58,7 @@ interface Cable {
   fromWindowId: string
   toWindowId: string
   toPortName: string
+  updatedAt: number
 }
 
 const nodes  = new Map<string, NodeEntry>()
@@ -86,7 +87,7 @@ function registerInputHandler(windowId: string, portName: string, handler: Input
 
 function connect(fromWindowId: string, toWindowId: string, toPortName: string): string {
   const id = 'cable-' + (++cableCounter)
-  cables.set(id, { id, fromWindowId, toWindowId, toPortName })
+  cables.set(id, { id, fromWindowId, toWindowId, toPortName, updatedAt: Date.now() })
   return id
 }
 
@@ -498,16 +499,18 @@ export function onWindowClosed(windowId: string): void {
   portUnregisterWindow(windowId)
 }
 
-export function getCablesState(): Array<{ fromWindowId: string; toWindowId: string; toPortName: string }> {
+export function getCablesState(): Array<{ fromWindowId: string; toWindowId: string; toPortName: string; updatedAt: number }> {
   return [...cables.values()].map(c => ({
     fromWindowId: c.fromWindowId,
     toWindowId:   c.toWindowId,
     toPortName:   c.toPortName,
+    updatedAt:    c.updatedAt,
   }));
 }
 
-export function restoreCable(fromWindowId: string, toWindowId: string, toPortName: string): void {
+export function restoreCable(fromWindowId: string, toWindowId: string, toPortName: string, updatedAt: number): void {
   const cableId = connect(fromWindowId, toWindowId, toPortName);
+  cables.get(cableId)!.updatedAt = updatedAt;
   addCable(cableId, fromWindowId, toWindowId, toPortName);
 }
 
