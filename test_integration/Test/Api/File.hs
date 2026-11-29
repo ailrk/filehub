@@ -3,7 +3,10 @@ module Test.Api.File (spec) where
 
 import Filehub.Prelude
 import Control.Concurrent (threadDelay)
+import Data.ByteString.Lazy qualified as LBS
 import Filehub.Server qualified as Filehub
+import Network.HTTP.Types (renderSimpleQuery, methodGet, methodPost, methodDelete, Header)
+import Network.Wai.Test hiding (request)
 import System.Directory (createDirectoryIfMissing, removePathForcibly, doesFileExist, doesDirectoryExist)
 import System.FilePath ((</>))
 import System.FilePath (takeDirectory)
@@ -13,23 +16,42 @@ import Util.Env (root, defaultEnv)
 import UnliftIO.Process (readProcess)
 
 
+testTargetHeader :: [Header]
+testTargetHeader = [("X-Filehub-TargetId", "11111111-35ad-49bb-b118-8e8fc24abf80")]
+
+tget :: ByteString -> WaiSession st SResponse
+tget path = request methodGet path testTargetHeader ""
+
+tpost :: ByteString -> LBS.ByteString -> WaiSession st SResponse
+tpost path body = request methodPost path testTargetHeader body
+
+tdelete :: ByteString -> WaiSession st SResponse
+tdelete path = request methodDelete path testTargetHeader ""
+
+tpostHtmlForm :: ByteString -> [(ByteString, ByteString)] -> WaiSession st SResponse
+tpostHtmlForm path params =
+  request methodPost path
+    (testTargetHeader <> [("Content-Type", "application/x-www-form-urlencoded")])
+    (LBS.fromStrict $ renderSimpleQuery False params)
+
+
 spec :: Spec
 spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEnv) $ do
   describe "/files/paste" do
     it "when not copied - should fail" do
-      post "/files/paste" "" `shouldRespondWith` 500
+      tpost "/files/paste" "" `shouldRespondWith` 500
 
     it "when not copied - should fail" do
-      post "/files/paste" "" `shouldRespondWith` 500
+      tpost "/files/paste" "" `shouldRespondWith` 500
 
     it "paste file into the same dir - should overwrite the file with the same content." do
-      get "/files/copy?file=a" `shouldRespondWith` 200
-      post "/files/paste" "" `shouldRespondWith` 200
+      tget "/files/copy?file=a" `shouldRespondWith` 200
+      tpost "/files/paste" "" `shouldRespondWith` 200
 
     it "to a new dir - should succeed" do
-      get "/files/copy?file=a" `shouldRespondWith` 200
-      get "/cd?dir=dir1" `shouldRespondWith` 200
-      post "/files/paste" "" `shouldRespondWith` 200
+      tget "/files/copy?file=a" `shouldRespondWith` 200
+      tget "/cd?dir=dir1" `shouldRespondWith` 200
+      tpost "/files/paste" "" `shouldRespondWith` 200
 
       liftIO do
         doesFileExist (root </> "dir1/a") `waitUntilTrueOr` do
@@ -37,18 +59,18 @@ spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEn
           expectationFailure dirStructure
 
     it "multiple files at the same level - should paste successfully" do
-      get "/files/copy?file=a&file=b&file=dir1" `shouldRespondWith` 200
-      get "/cd?dir=dir2" `shouldRespondWith` 200
-      post "/files/paste" "" `shouldRespondWith` 200
+      tget "/files/copy?file=a&file=b&file=dir1" `shouldRespondWith` 200
+      tget "/cd?dir=dir2" `shouldRespondWith` 200
+      tpost "/files/paste" "" `shouldRespondWith` 200
       liftIO do
         allPathsExist root ["dir2/a", "dir2/b", "dir2/dir1/x"] `waitUntilTrueOr` do
           dirStructure <- dumpDir root
           expectationFailure dirStructure
 
     it "paste a dir - dir1 should be pasted into dir2 completely" do
-      get "/files/copy?file=dir1" `shouldRespondWith` 200
-      get "/cd?dir=dir2" `shouldRespondWith` 200
-      post "/files/paste" "" `shouldRespondWith` 200
+      tget "/files/copy?file=dir1" `shouldRespondWith` 200
+      tget "/cd?dir=dir2" `shouldRespondWith` 200
+      tpost "/files/paste" "" `shouldRespondWith` 200
       liftIO do
         allPathsExist root ["dir2/dir1/x"] `waitUntilTrueOr` do
           dirStructure <- dumpDir root
@@ -56,7 +78,7 @@ spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEn
 
   describe "/files/delete" do
     it "single file - file a should be deleted" do
-      delete "/files/delete?file=a" `shouldRespondWith` 200
+      tdelete "/files/delete?file=a" `shouldRespondWith` 200
       liftIO do
         (not <$> doesFileExist (root </> "a")) `waitUntilTrueOr` do
           dirStructure <- dumpDir root
@@ -67,7 +89,7 @@ spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEn
           expectationFailure dirStructure
 
     it "a folder - directory dir2 sould be deleted" do
-      delete "/files/delete?file=dir2" `shouldRespondWith` 200
+      tdelete "/files/delete?file=dir2" `shouldRespondWith` 200
       liftIO do
         (not <$> doesDirectoryExist (root </> "dir2")) `waitUntilTrueOr` do
           expectationFailure "Failed to copy"
@@ -78,15 +100,15 @@ spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEn
 
   describe "/files/new" do
     it "should create a file `new` in root directory" do
-      postHtmlForm "/files/new" [("new-file", "new")] `shouldRespondWith` 200
+      tpostHtmlForm "/files/new" [("new-file", "new")] `shouldRespondWith` 200
       liftIO do
         doesFileExist (root </> "new") `waitUntilTrueOr` do
           dirStructure <- dumpDir root
           expectationFailure dirStructure
 
     it "should create a file `new` in dir2/" do
-      get "/cd?dir=dir2" `shouldRespondWith` 200
-      postHtmlForm "/files/new" [("new-file", "new")] `shouldRespondWith` 200
+      tget "/cd?dir=dir2" `shouldRespondWith` 200
+      tpostHtmlForm "/files/new" [("new-file", "new")] `shouldRespondWith` 200
       liftIO do
         doesFileExist (root </> "dir2/new") `waitUntilTrueOr` do
           dirStructure <- dumpDir root
@@ -94,7 +116,7 @@ spec = before setup  . after_ teardown . with (Filehub.application <$> defaultEn
 
   describe "/files/update" do
     it "should update a file `new` in root directory" do
-      postHtmlForm "/files/update" [("path", "a"), ("content", "777")] `shouldRespondWith` 200
+      tpostHtmlForm "/files/update" [("path", "a"), ("content", "777")] `shouldRespondWith` 200
       liftIO do
         (readFile (root </> "a") >>= \c -> pure (c, c == "777"))
             `waitUntilTrueOr_`
