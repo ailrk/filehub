@@ -391,15 +391,15 @@ function updatePluginToolbarActions() {
         const enc = encodeURIComponent(filePath);
         const targetId = Client.getCurrentTargetId() ?? '';
         const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
-        const downloadUrl = `${window.location.origin}/download?file=${enc}`;
+        const downloadUrl = `${window.location.origin}/download?file=${enc}${targetParam}`;
         if (needsShare) {
-          const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}${targetParam}`);
+          const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}`);
           let hash: string;
           if (lookupRes.ok) {
             hash = await lookupRes.text();
           } else {
             if (!confirm(`"${fileName}" is not shared. Create a public share link?`)) return;
-            const createRes = await Client.filehubFetch(`/share/auto?file=${enc}${targetParam}`, { method: 'POST' });
+            const createRes = await Client.filehubFetch(`/share/auto?file=${enc}`, { method: 'POST' });
             if (!createRes.ok) { alert('Failed to create share link.'); return; }
             hash = await createRes.text();
           }

@@ -120,7 +120,8 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
 
   const dl = document.createElement('a');
   dl.className = 'dropdown-item';
-  dl.href = `/download?file=${enc}`;
+  const dlTarget = Client.getCurrentTargetId();
+  dl.href = `/download?file=${enc}${dlTarget ? `&target=${encodeURIComponent(dlTarget)}` : ''}`;
   dl.innerHTML = `<i class="bx bx-download"></i><span>${t.download}</span>`;
   menu.appendChild(dl);
 
@@ -210,7 +211,8 @@ function buildMenuMany(paths: string[], readOnly: boolean): HTMLElement {
   const fileParams2 = paths.map(p => `file=${encodeURIComponent(p)}`).join('&');
   const dl = document.createElement('a');
   dl.className = 'dropdown-item';
-  dl.href = `/download?${fileParams2}`;
+  const dlTarget2 = Client.getCurrentTargetId();
+  dl.href = `/download?${fileParams2}${dlTarget2 ? `&target=${encodeURIComponent(dlTarget2)}` : ''}`;
   dl.innerHTML = `<i class="bx bx-download"></i><span>${t.download}</span>`;
   menu.appendChild(dl);
 

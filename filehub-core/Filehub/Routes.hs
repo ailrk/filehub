@@ -201,7 +201,7 @@ data Api mode = Api
                           :- "cd"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "dir" ClientPath
                           :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Swap" FilehubEvent ] (Html ()))
 
@@ -211,7 +211,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] NewFile
                           :> Post '[HTML] (Html ())
 
@@ -221,7 +221,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] UpdatedFile
                           :> Post '[HTML] (Html ())
 
@@ -231,7 +231,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] RenameFile
                           :> Post '[HTML] (Headers ' [ Header "HX-Trigger" FilehubEvent ] (Html ()))
 
@@ -241,7 +241,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParams "file" ClientPath
                           :> QueryFlag "selected"
                           :> Delete '[HTML] (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
@@ -252,7 +252,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParams "file" ClientPath
                           :> Get '[HTML] (Html ())
 
@@ -262,7 +262,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "file" ClientPath
                           :> Get '[HTML] (Html ())
 
@@ -272,7 +272,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParams "file" ClientPath
                           :> Get '[HTML] (Html ())
 
@@ -282,7 +282,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "file" ClientPath
                           :> Get '[HTML] (Html ())
 
@@ -292,7 +292,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> Post '[HTML] (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
 
 
@@ -301,7 +301,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] MoveFile
                           :> Post '[HTML] (Headers '[ Header "HX-Trigger" FilehubEvent ] (Html ()))
 
@@ -311,7 +311,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] NewFolder
                           :> Post '[HTML] (Html ())
 
@@ -320,7 +320,7 @@ data Api mode = Api
                           :- "modal" :> "editor"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "file" ClientPath
                           :> QueryParam "ft" TargetId
                           :> Get '[HTML] (Html ())
@@ -331,7 +331,7 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> AuthProtect "rate-limit-search"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] SearchWord
                           :> Post '[HTML] (Html ())
 
@@ -340,7 +340,7 @@ data Api mode = Api
                           :- "table" :> "sort"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "by" SortFileBy
                           :> Get '[HTML] NoContent
 
@@ -349,7 +349,7 @@ data Api mode = Api
                           :- "layout"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "as" Layout
                           :> Get '[HTML] (Headers '[ Header "HX-Trigger" FilehubEvent ] (Html ()))
 
@@ -358,7 +358,7 @@ data Api mode = Api
                           :- "table" :> "select"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] Selected
                           :> Post '[HTML] (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
 
@@ -369,7 +369,7 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> AuthProtect "readonly"
                           :> AuthProtect "rate-limit-upload"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> MultipartForm Mem (MultipartData Mem)
                           :> Post '[HTML] (Html ())
 
@@ -388,7 +388,7 @@ data Api mode = Api
                           :- "cancel"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> Post '[HTML] (Headers '[ Header "X-Filehub-Selected-Count" Int ] (Html ()))
 
 
@@ -455,7 +455,7 @@ data Api mode = Api
                           :- "share"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] ShareRequest
                           :> Post '[HTML] (Html ())
 
@@ -503,7 +503,7 @@ data Api mode = Api
                           :- "share" :> "for-file"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "file" ClientPath
                           :> Get '[PlainText] Text
 
@@ -512,7 +512,7 @@ data Api mode = Api
                           :- "share" :> "auto"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "file" ClientPath
                           :> Post '[PlainText] Text
 
@@ -552,7 +552,7 @@ data Api mode = Api
   , changeLocale          :: mode
                           :- "locale" :> "change"
                           :> AuthProtect "session"
-                          :> QueryParam "target" TargetId
+                          :> Header "X-Filehub-TargetId" TargetId
                           :> QueryParam "locale" Locale
                           :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
 

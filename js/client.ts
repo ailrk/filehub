@@ -17,7 +17,14 @@ function readCurrentTargetId(): string | null {
 
 function syncCurrentTarget(): void {
   const id = readCurrentTargetId();
-  if (id) sessionStorage.setItem(SESSION_TARGET_KEY, id);
+  if (id) {
+    sessionStorage.setItem(SESSION_TARGET_KEY, id);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('target') !== id) {
+      url.searchParams.set('target', id);
+      history.replaceState(null, '', url.toString());
+    }
+  }
 }
 
 export function getCurrentTargetId(): string | null {

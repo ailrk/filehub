@@ -17,8 +17,14 @@ function readCurrentTargetId() {
 }
 function syncCurrentTarget() {
     const id = readCurrentTargetId();
-    if (id)
+    if (id) {
         sessionStorage.setItem(SESSION_TARGET_KEY, id);
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('target') !== id) {
+            url.searchParams.set('target', id);
+            history.replaceState(null, '', url.toString());
+        }
+    }
 }
 export function getCurrentTargetId() {
     return sessionStorage.getItem(SESSION_TARGET_KEY);
