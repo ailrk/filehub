@@ -97,8 +97,10 @@ let _pendingRestore: { windows: WindowSaveState[]; cables: CableSaveState[] } | 
 let _suppressSave = false;
 let _forceWorkspaceId: string | null = null;
 let _lastSavedHash = 0;
+let _lastServerVersion = 0;
 const _channel = new BroadcastChannel('filehub-state');
 const _stateChangeListeners: Array<(s: WorkspaceState) => void> = [];
+let _pushCallback: ((s: WorkspaceState) => void) | null = null;
 
 // ---------------------------------------------------------------------------
 // Persistence
@@ -155,8 +157,13 @@ function saveState(): void {
     _lastSavedHash = hash;
     localStorage.setItem(STORAGE_KEY, json);
     _channel.postMessage(state);
+    _pushCallback?.(state);
   } catch {}
 }
+
+export function onStatePersisted(cb: (s: WorkspaceState) => void): void { _pushCallback = cb; }
+export function getLastServerVersion(): number { return _lastServerVersion; }
+export function setLastServerVersion(v: number): void { _lastServerVersion = v; }
 
 export function beginBatchRestore(): void { _suppressSave = true; }
 export function setRestoreWorkspaceId(id: string | null): void { _forceWorkspaceId = id; }
@@ -227,6 +234,7 @@ export function init(): void {
     }
   } else {
     const ws = addWorkspace('Workspace 1');
+    ws.updatedAt = 0;  // provisional — replaced when remote state arrives
     activeWorkspaceId = ws.id;
     sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
   }
@@ -424,6 +432,20 @@ function _mergeWindowState(id: string, mw: ManagedWindow, save: WindowSaveState)
 }
 
 export function applyExternalData(state: WorkspaceState): void {
+  // Drop provisional workspaces (updatedAt === 0, never interacted with) when
+  // the remote state has real ones. Prevents duplicate "Workspace 1" on a fresh device.
+  const hasRealWorkspaces = state.workspaces.some(ws => (ws.updatedAt ?? 0) > 0);
+  if (hasRealWorkspaces) {
+    for (const [id, ws] of workspaces) {
+      if (ws.updatedAt === 0) {
+        workspaces.delete(id);
+        const layer = workspaceLayers.get(id);
+        if (layer) { layer.remove(); workspaceLayers.delete(id); }
+      }
+    }
+    if (!workspaces.has(activeWorkspaceId)) activeWorkspaceId = '';
+  }
+
   for (const wsSave of state.workspaces) {
     const incomingTs = wsSave.updatedAt ?? 0;
     const existing = workspaces.get(wsSave.id);
@@ -434,6 +456,7 @@ export function applyExternalData(state: WorkspaceState): void {
         updatedAt: incomingTs,
         hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
       });
+      ensureWorkspaceLayer(wsSave.id);
     } else {
       if (incomingTs >= existing.updatedAt) {
         existing.name      = wsSave.name;
@@ -447,6 +470,15 @@ export function applyExternalData(state: WorkspaceState): void {
       }
     }
   }
+
+  // If the active workspace was provisional and got dropped, switch to first real one
+  if (!workspaces.has(activeWorkspaceId) && workspaces.size > 0) {
+    activeWorkspaceId = workspaces.keys().next().value!;
+    sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
+    applyVisibility();
+    renderWorkspaceLabel();
+  }
+
   for (const winSave of state.windows) {
     const mw = windows.get(winSave.id);
     if (!mw) continue;

@@ -10,7 +10,7 @@ import Filehub.Prelude
 import Crypto.BCrypt qualified as BCrypt
 import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
 import Filehub.ActiveUser.Types (ActiveUser (..))
-import Filehub.Auth.Types (createAuthId, AuthId, Auth (..))
+import Filehub.Auth.Types (authIdFromText, AuthId, Auth (..))
 import Filehub.Env (Env(..))
 import Filehub.Session (SessionId, Session(..), modifySession)
 import Filehub.Session.Pool qualified as Session.Pool
@@ -52,7 +52,7 @@ authenticateSession sessionId (LoginForm username password) = do
   db <- asks (.simpleAuthUserDB)
   let username' =  Username username
   if (validate username' (txt_encode password) db) then do
-    authId <- createAuthId
+    let authId = authIdFromText (coerce username')
     modifySession sessionId \s -> pure $ s { authId = (Just authId) }
     activeUser <- createActiveUser authId sessionId username'
     ActiveUser.Pool.add activeUser

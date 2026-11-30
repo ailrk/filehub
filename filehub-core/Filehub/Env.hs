@@ -14,7 +14,9 @@ module Filehub.Env
 
 import Filehub.Prelude
 import Filehub.ActiveUser.Types qualified as ActiveUser
+import Filehub.Auth.Types.AuthId (AuthId)
 import Filehub.Locale (Locale)
+import Data.Aeson (Value)
 import Filehub.Session.Types qualified as Session
 import Filehub.SharedLink (SharedLinkPool)
 import Filehub.Theme (Theme, CustomTheme)
@@ -94,6 +96,9 @@ data Env = Env
   , rateLimiters      :: RateLimiters
     -- Contents of JS plugin files, pre-loaded at startup.
   , pluginJsFiles     :: [Text]
+    -- Workspace state store: latest (serverVersion, WorkspaceState JSON) per AuthId.
+    -- Used by PUT /workspace/state to relay state across a user's sessions.
+  , workspaceStates   :: TVar (Map AuthId (Int, Value))
   }
 
 

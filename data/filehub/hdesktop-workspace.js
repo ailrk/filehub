@@ -1,12 +1,12 @@
 /*
- * Workspace manager — owns the in-memory project state (workspaces + windows).
- * Renders and updates the taskbar. Designed so ProjectState can later be
+ * Workspace manager — owns WorkspaceState (home slots + windows + cables).
+ * Renders and updates the taskbar. WorkspaceState is designed to be
  * serialized to a file for save/load without server involvement.
  */
 import { createWindow } from './hdesktop-window.js';
 import * as NodeGraph from './hdesktop-nodeGraph.js';
 import { uid } from './uid.js';
-export const PROJECT_STATE_VERSION = 1;
+export const WORKSPACE_STATE_VERSION = 1;
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
@@ -24,8 +24,10 @@ let _pendingRestore = null;
 let _suppressSave = false;
 let _forceWorkspaceId = null;
 let _lastSavedHash = 0;
+let _lastServerVersion = 0;
 const _channel = new BroadcastChannel('filehub-state');
 const _stateChangeListeners = [];
+let _pushCallback = null;
 // ---------------------------------------------------------------------------
 // Persistence
 // ---------------------------------------------------------------------------
@@ -40,7 +42,7 @@ function fnv1a(s) {
 }
 function serializeState() {
     return {
-        version: PROJECT_STATE_VERSION,
+        version: WORKSPACE_STATE_VERSION,
         workspaces: Array.from(workspaces.values()).map(ws => ({
             id: ws.id,
             name: ws.name,
@@ -82,9 +84,13 @@ function saveState() {
         _lastSavedHash = hash;
         localStorage.setItem(STORAGE_KEY, json);
         _channel.postMessage(state);
+        _pushCallback?.(state);
     }
     catch { }
 }
+export function onStatePersisted(cb) { _pushCallback = cb; }
+export function getLastServerVersion() { return _lastServerVersion; }
+export function setLastServerVersion(v) { _lastServerVersion = v; }
 export function beginBatchRestore() { _suppressSave = true; }
 export function setRestoreWorkspaceId(id) { _forceWorkspaceId = id; }
 export function commitBatchRestore() { _suppressSave = false; applyVisibility(); saveState(); }
@@ -113,7 +119,7 @@ function loadState() {
         if (!raw)
             return null;
         const state = JSON.parse(raw);
-        if (state.version !== PROJECT_STATE_VERSION)
+        if (state.version !== WORKSPACE_STATE_VERSION)
             return null;
         _lastSavedHash = fnv1a(raw);
         return state;
@@ -152,6 +158,7 @@ export function init() {
     }
     else {
         const ws = addWorkspace('Workspace 1');
+        ws.updatedAt = 0; // provisional — replaced when remote state arrives
         activeWorkspaceId = ws.id;
         sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
     }
@@ -337,6 +344,23 @@ function _mergeWindowState(id, mw, save) {
     }
 }
 export function applyExternalData(state) {
+    // Drop provisional workspaces (updatedAt === 0, never interacted with) when
+    // the remote state has real ones. Prevents duplicate "Workspace 1" on a fresh device.
+    const hasRealWorkspaces = state.workspaces.some(ws => (ws.updatedAt ?? 0) > 0);
+    if (hasRealWorkspaces) {
+        for (const [id, ws] of workspaces) {
+            if (ws.updatedAt === 0) {
+                workspaces.delete(id);
+                const layer = workspaceLayers.get(id);
+                if (layer) {
+                    layer.remove();
+                    workspaceLayers.delete(id);
+                }
+            }
+        }
+        if (!workspaces.has(activeWorkspaceId))
+            activeWorkspaceId = '';
+    }
     for (const wsSave of state.workspaces) {
         const incomingTs = wsSave.updatedAt ?? 0;
         const existing = workspaces.get(wsSave.id);
@@ -347,6 +371,7 @@ export function applyExternalData(state) {
                 updatedAt: incomingTs,
                 hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
             });
+            ensureWorkspaceLayer(wsSave.id);
         }
         else {
             if (incomingTs >= existing.updatedAt) {
@@ -360,6 +385,13 @@ export function applyExternalData(state) {
                 }
             }
         }
+    }
+    // If the active workspace was provisional and got dropped, switch to first real one
+    if (!workspaces.has(activeWorkspaceId) && workspaces.size > 0) {
+        activeWorkspaceId = workspaces.keys().next().value;
+        sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
+        applyVisibility();
+        renderWorkspaceLabel();
     }
     for (const winSave of state.windows) {
         const mw = windows.get(winSave.id);

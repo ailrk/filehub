@@ -39,6 +39,7 @@ import Servant
       Post,
       ReqBody,
       FormUrlEncoded,
+      JSON,
       OctetStream,
       Delete,
       Put,
@@ -84,6 +85,7 @@ import Filehub.Handler ( ConfirmReadOnly, ConfirmMobilOnly, ConfirmDesktopOnly, 
                        )
 import Conduit (ConduitT, ResourceT)
 import Amazonka.Data (Value)
+import Data.Aeson qualified as Aeson
 import Web.Cookie (SetCookie)
 import Filehub.Locale (Locale)
 import Target.Types (TargetId)
@@ -580,6 +582,19 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Get '[HTML] (Html ())
+
+  , workspaceStateGet     :: mode
+                          :- "workspace" :> "state"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  , workspaceStatePut     :: mode
+                          :- "workspace" :> "state"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
 
   , healthz               :: mode :- "healthz" :> AuthProtect "session" :> Get '[PlainText] Text
 

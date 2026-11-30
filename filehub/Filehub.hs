@@ -138,6 +138,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     evtLogHandle     <- EvtLog.initialize "" 100
     history          <- History.newHistory
     rateLimiters     <- RateLimit.newRateLimiters
+    workspaceStates  <- newTVarIO map_empty
 
     let persistCallback = buildPersistCallback
           dynamicConfigPath themeVar localeVar dynPluginsVar dynTargetsVar
@@ -173,6 +174,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       , dynamicConfigPath = dynamicConfigPath
       , rateLimiters      = rateLimiters
       , pluginJsFiles     = jsFileContents
+      , workspaceStates   = workspaceStates
       }
 
   go env `catch` handler

@@ -322,6 +322,7 @@ library filehub-server
                           Filehub.Server.UI.Platform.Mobile
                           Filehub.Server.Util
                           Filehub.Server.Settings
+                          Filehub.Server.Workspace
 
 
 library filehub-templates

@@ -29,7 +29,7 @@ import Data.Aeson.Types qualified as Aeson
 import Data.ByteString.Base64.URL qualified as Base64.URL
 import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
 import Filehub.ActiveUser.Types (ActiveUser(..))
-import Filehub.Auth.Types (AuthId, Auth (..), createAuthId)
+import Filehub.Auth.Types (AuthId, Auth (..), authIdFromText)
 import Filehub.Auth.Types.OIDC
 import Filehub.Env (Env(..))
 import Filehub.Error (FilehubError (..), Error' (..))
@@ -268,8 +268,8 @@ verifyToken
 
 authenticateSession :: SessionId -> OIDCFlow TokenVerified -> Filehub (OIDCFlow SessionAuthenticated)
 authenticateSession sessionId (TokenVerified token) = do
-  let user = User token
-  authId <- createAuthId
+  let user   = User token
+      authId = authIdFromText (fromMaybe "" user.sub)
   modifySession sessionId \s -> pure $ s { authId = (Just authId) }
   activeUser <- createActiveUser authId sessionId user
   ActiveUser.Pool.add activeUser

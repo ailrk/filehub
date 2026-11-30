@@ -56,11 +56,14 @@ document.addEventListener('DOMContentLoaded', () => {
     Workspace.init();
     NodeGraph.init();
     Workspace.onExternalStateChange(applyExternalState);
+    Workspace.onStatePersisted(scheduleRemotePush);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       const stored = Workspace.peekStoredState();
       if (stored) applyExternalState(stored);
+      fetchRemoteState();
     });
+    fetchRemoteState();
     const homeCanvas = document.getElementById('home-canvas');
     if (homeCanvas) Home.mount(homeCanvas);
   }
@@ -561,13 +564,15 @@ function windowsOrCablesChanged(state: Workspace.WorkspaceState): boolean {
 }
 
 function applyExternalState(state: Workspace.WorkspaceState): void {
-  const needsHomeRefresh    = activeHLinksChanged(state);
-  const needsWinReconcile   = windowsOrCablesChanged(state);
+  const prevActiveWsId   = Workspace.getActiveWorkspaceId();
+  const needsHomeRefresh  = activeHLinksChanged(state);
+  const needsWinReconcile = windowsOrCablesChanged(state);
 
   Workspace.applyExternalData(state);
 
+  const wsChanged = Workspace.getActiveWorkspaceId() !== prevActiveWsId;
   if (needsWinReconcile) reconcileWindows(state.windows, state.cables);
-  if (needsHomeRefresh && Home.isMounted()) Home.refresh();
+  if ((needsHomeRefresh || wsChanged) && Home.isMounted()) Home.refresh();
 }
 
 function restoreNodeWindows(): void {
@@ -624,6 +629,44 @@ function initPluginToggles() {
 }
 
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Remote workspace state sync
+// ---------------------------------------------------------------------------
+
+let _remotePushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleRemotePush(state: Workspace.WorkspaceState): void {
+  if (_remotePushTimer) clearTimeout(_remotePushTimer);
+  _remotePushTimer = setTimeout(() => pushRemoteState(state), 300);
+}
+
+async function pushRemoteState(state: Workspace.WorkspaceState): Promise<void> {
+  _remotePushTimer = null;
+  try {
+    const res = await Client.filehubFetch('/workspace/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    });
+    if (res.ok) {
+      const ack = await res.json() as { serverVersion: number };
+      Workspace.setLastServerVersion(ack.serverVersion);
+    }
+  } catch {}
+}
+
+async function fetchRemoteState(): Promise<void> {
+  try {
+    const res = await Client.filehubFetch('/workspace/state');
+    if (!res.ok) return;
+    const data = await res.json() as { serverVersion: number; state: Workspace.WorkspaceState | null };
+    if (data.state && data.serverVersion > Workspace.getLastServerVersion()) {
+      Workspace.setLastServerVersion(data.serverVersion);
+      applyExternalState(data.state);
+    }
+  } catch {}
+}
 
 function startListenSSE() {
   if (evtSource && evtSource.readyState !== EventSource.CLOSED) return;
@@ -689,5 +732,13 @@ function startListenSSE() {
     taskLabels.set(data.taskId, 'Upload');
     htmxProcessOOB(data);
     Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: 'Uploading', taskId: data.taskId, progress: data.progress });
+  });
+
+  evtSource.addEventListener('WorkspaceStateChanged', e => {
+    const data = JSON.parse(e.data) as { serverVersion: number; state: Workspace.WorkspaceState };
+    if (data.serverVersion > Workspace.getLastServerVersion()) {
+      Workspace.setLastServerVersion(data.serverVersion);
+      applyExternalState(data.state);
+    }
   });
 }

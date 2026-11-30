@@ -203,7 +203,7 @@ logout sessionId _ = do
         s { authId = Nothing
           , oidcFlow = Nothing
           }
-      ActiveUser.Pool.delete authId
+      ActiveUser.Pool.removeSession authId sessionId
       addHeader
         (setCookie
           { setCookieExpires = Just (UTCTime (time_fromGregorian 1970 1 1) 0) })

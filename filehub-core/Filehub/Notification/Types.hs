@@ -2,7 +2,7 @@ module Filehub.Notification.Types (Notification(..), TaskId, newTaskId) where
 
 import Filehub.Prelude
 import Servant.API.EventStream (ToServerEvent(..), ServerEvent (..))
-import Data.Aeson ((.=), ToJSON(..))
+import Data.Aeson ((.=), ToJSON(..), Value)
 import Data.Aeson qualified as Aeson
 import Data.Unique (Unique, hashUnique, newUnique)
 import Data.Hashable (Hashable)
@@ -58,6 +58,10 @@ data Notification
       { taskId       :: TaskId
       , progress     :: Rational
       , htmxResponse :: Maybe (Html ())
+      }
+  | WorkspaceStateChanged
+      { serverVersion :: Int
+      , payload       :: Aeson.Value
       }
   deriving (Show)
 
@@ -124,5 +128,13 @@ instance ToServerEvent Notification where
         [ "taskId"       .= toJSON taskId
         , "progress"     .= toJSON progress
         , "htmxResponse" .= toJSON (renderText <$> htmxResponse)
+        ]
+    }
+  toServerEvent (WorkspaceStateChanged serverVersion payload) = ServerEvent
+    { eventType = Just "WorkspaceStateChanged"
+    , eventId   = Nothing
+    , eventData = Aeson.encode $ Aeson.object
+        [ "serverVersion" .= serverVersion
+        , "state"         .= payload
         ]
     }

@@ -76,7 +76,8 @@ startStream s = withRunInIO \runInIO -> pure $ fix \loop -> do
       PasteProgressed _ _ _  -> pure do yield n; loop
       MoveProgressed _ _ _   -> pure do yield n; loop
       UploadProgressed _ _ _ -> pure do yield n; loop
-      Pong                   -> pure do yield n; loop
+      WorkspaceStateChanged _ _ -> pure do yield n; loop
+      Pong                      -> pure do yield n; loop
 
 
 clearQueue :: TBQueue a -> STM ()

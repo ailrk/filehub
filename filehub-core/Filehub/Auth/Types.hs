@@ -3,7 +3,7 @@
 module Filehub.Auth.Types
   ( AuthId(..)
   , Auth(..)
-  , createAuthId
+  , authIdFromText
   )
   where
 
@@ -11,7 +11,7 @@ import Filehub.Prelude
 import Prelude hiding (readFile)
 import Filehub.Auth.Types.Simple qualified as Auth.Simple
 import Filehub.Auth.Types.OIDC qualified as Auth.OIDC
-import Filehub.Auth.Types.AuthId (AuthId(..), createAuthId)
+import Filehub.Auth.Types.AuthId (AuthId(..), authIdFromText)
 import Text.Debug (Debug)
 
 
