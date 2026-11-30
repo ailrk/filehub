@@ -21,7 +21,7 @@ import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
 import * as Home from './hdesktop/home.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
-import Viewer from './viewer.js';
+import Viewer, { setWindowProvider } from './viewer.js';
 import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, TaskFailed, UploadProgressed } from './def.js';
 import { Display } from './def.js';
 import { createPluginUI } from './hdesktop/pluginUI.js';
@@ -68,6 +68,18 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchRemoteState();
     const homeCanvas = document.getElementById('home-canvas');
     if (homeCanvas) Home.mount(homeCanvas);
+    setWindowProvider((title) => {
+      const h = Workspace.openWindow('__viewer__', { title, width: 900, height: 600 });
+      return {
+        body: h.body,
+        show() { h.show(); },
+        close() { h.close(); },
+        addCloseListener(cb) {
+          const prev = h.onClose;
+          h.onClose = () => { prev?.(); cb(); };
+        },
+      };
+    });
   }
 
   if (display === 'Mobile') {

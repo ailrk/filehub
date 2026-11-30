@@ -511,6 +511,12 @@ hr {
   flex-direction: column;
 }
 
+.viewer-window-body {
+  padding: 0 !important;
+  overflow: hidden !important;
+  position: relative;
+}
+
 .debug-window-section-label {
   font-size: 0.78rem;
   color: var(--frontground-muted, #888);

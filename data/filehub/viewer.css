@@ -34,6 +34,14 @@
   -webkit-backdrop-filter: blur(10px);
 }
 
+.viewer-container--windowed {
+  position: absolute;
+  inset: 0;
+  z-index: auto;
+}
+
+.viewer-win-toggle { display: none; }
+
 .viewer-container::selection,
 .viewer-container *::selection { background-color: transparent; }
 

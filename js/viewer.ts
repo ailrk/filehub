@@ -20,6 +20,20 @@ const getUniqueID = ((id) => (() => {
 }))(-1);
 
 
+export type WindowProvider = (title: string) => {
+  body: HTMLElement;
+  show(): void;
+  close(): void;
+  addCloseListener(cb: () => void): void;
+};
+
+let _windowProvider: WindowProvider | undefined;
+
+export function setWindowProvider(fn: WindowProvider): void {
+  _windowProvider = fn;
+}
+
+
 type ViewerState =
   | "init"
   | "hiding"
@@ -46,7 +60,8 @@ function buildToolbar(toolbar: HTMLElement) {
   add(`${NAMESPACE}-play`,       `<i class='bx bx-play'></i>`);
   add(`${NAMESPACE}-speed`,      `3s`, false);
   add(`${NAMESPACE}-next`,       `<i class='bx bxs-right-arrow'></i>`);
-  add(`${NAMESPACE}-fullscreen`, `<i class='bx bx-fullscreen'></i>`);
+  add(`${NAMESPACE}-fullscreen`,  `<i class='bx bx-fullscreen'></i>`);
+  add(`${NAMESPACE}-win-toggle`, `<i class='bx bx-window-open'></i>`);
 
   toolbar.appendChild(list);
 }
@@ -83,6 +98,9 @@ class Viewer {
   button: HTMLElement;
   canvas: HTMLElement;
   footer: HTMLElement;
+
+  mode: 'modal' | 'window' = 'modal';
+  private _winHandle?: { body: HTMLElement; close(): void };
 
   serveUrlOverride?: string;
   mimeOverride?: string;
@@ -254,12 +272,16 @@ class Viewer {
     }, { capture: true });
 
     this.canvas.onclick = e => {
+      if (this.mode === 'window') return;
       const target = e.target as HTMLElement;
       if (!this.canvas.contains(target) || this.canvas === target) {
         this.hide();
       }
     };
     this.button.onclick = _ => this.hide();
+
+    (this.toolbar.querySelector(`.${NAMESPACE}-win-toggle`) as HTMLElement).onclick =
+      () => this.toggleWindowMode();
 
     document.addEventListener('keydown', e => {
       if (this.state === 'shown') {
@@ -340,13 +362,22 @@ class Viewer {
     if (this.state !== 'hidden' && this.state !== 'shown') return;
     this.state = 'showing';
     this.load();
+    const winToggle = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle`);
+    if (winToggle) winToggle.style.display = _windowProvider ? '' : 'none';
+    if (this.mode === 'modal' && _windowProvider && !this.viewer.isConnected) {
+      this.switchToWindow();
+    }
     this.render();
   }
 
   render() {
     if (this.state !== 'showing') return;
     if (!this.viewer.isConnected) {
-      document.querySelector('body')!.appendChild(this.viewer);
+      if (this.mode === 'window' && this._winHandle) {
+        this._winHandle.body.appendChild(this.viewer);
+      } else {
+        document.body.appendChild(this.viewer);
+      }
     }
     this.currentContent!.focus();
     this.state = 'shown';
@@ -370,13 +401,60 @@ class Viewer {
     }, 2000);
   }
 
+  toggleWindowMode() {
+    if (this.mode === 'modal') this.switchToWindow();
+    else this.switchToModal();
+  }
+
+  switchToWindow() {
+    if (!_windowProvider || this.mode === 'window') return;
+    const title = this.title.textContent || 'Viewer';
+    const wh = _windowProvider(title);
+    wh.body.classList.add('viewer-window-body');
+    this._winHandle = wh;
+    this.viewer.classList.add('viewer-container--windowed');
+    wh.show();
+    wh.body.appendChild(this.viewer);
+    this.mode = 'window';
+    const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
+    if (icon) icon.className = 'bx bx-expand-alt';
+    wh.addCloseListener(() => {
+      if (this.mode !== 'window') return;
+      // workspace window was closed externally — clean up without double-closing
+      this._winHandle = undefined;
+      this.viewer.classList.remove('viewer-container--windowed');
+      this.mode = 'modal';
+      this.pause();
+      this.stopFooterAutoHide();
+      this.rotation = 0;
+      this.state = 'hidden';
+      const ico = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
+      if (ico) ico.className = 'bx bx-window-open';
+    });
+  }
+
+  switchToModal() {
+    if (this.mode === 'modal') return;
+    this.viewer.classList.remove('viewer-container--windowed');
+    document.body.appendChild(this.viewer);
+    if (this._winHandle) {
+      this._winHandle.body.classList.remove('viewer-window-body');
+      this._winHandle.close();
+      this._winHandle = undefined;
+    }
+    this.mode = 'modal';
+    const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
+    if (icon) icon.className = 'bx bx-window-open';
+  }
+
   hide() {
     if (document.fullscreenElement) document.exitFullscreen();
     this.pause();
     this.stopFooterAutoHide();
     this.rotation = 0;
     this.state = 'hiding';
-    document.querySelector('body')!.removeChild(this.viewer);
+    if (this.mode === 'window') this.switchToModal();
+    this.viewer.remove();
     this.state = 'hidden';
   }
 
