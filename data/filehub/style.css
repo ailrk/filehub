@@ -1512,6 +1512,8 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 .settings-modal > .modal-content {
   margin-top: 0;
+  border-radius: 0;
+  height: 100%;
 }
 
 .settings-content {

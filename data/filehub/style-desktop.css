@@ -452,6 +452,11 @@ textarea:focus {
   border: 1px solid color-mix(in srgb, var(--frontground) 28%, transparent);
 }
 
+.settings-modal > .modal-content {
+  margin-top: 0;
+  height: 100vh;
+}
+
 #new-file-modal   { width: 420px; }
 #new-folder-modal { width: 420px; }
 #rename-modal     { width: 420px; }
