@@ -871,3 +871,28 @@ body.has-taskbar #index {
   max-width: 108px;
   pointer-events: none;
 }
+
+
+/* ---------- Workspace lock overlay ---------- */
+
+#workspace-lock-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--taskbar-h);
+  z-index: 550; /* above workspace content, below taskbar (600) and windows (810+) */
+  background: color-mix(in srgb, var(--background1) 40%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: not-allowed;
+}
+
+body.workspace-locked #workspace-lock-overlay {
+  display: block;
+}
+
+body.workspace-locked .filehub-taskbar-panel-btn[data-tooltip="Unlock workspace"] {
+  color: var(--primary);
+}

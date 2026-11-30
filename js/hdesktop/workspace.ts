@@ -283,10 +283,33 @@ export function init(): void {
 // Taskbar control panel
 // ---------------------------------------------------------------------------
 
+function makeWorkspaceLockOverlay(): HTMLElement {
+  const el = document.createElement('div');
+  el.id = 'workspace-lock-overlay';
+  document.body.appendChild(el);
+  return el;
+}
+
 function makeTaskbarPanel(): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'filehub-taskbar-panel';
   panel.className = 'filehub-taskbar-panel';
+
+  const lockOverlay = makeWorkspaceLockOverlay();
+
+  const lockBtn = document.createElement('button');
+  lockBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  lockBtn.setAttribute('data-tooltip', 'Lock workspace');
+  lockBtn.innerHTML = '<i class="bx bx-lock-open-alt"></i>';
+  lockBtn.addEventListener('click', () => {
+    const locked = document.body.classList.toggle('workspace-locked');
+    lockBtn.setAttribute('data-tooltip', locked ? 'Unlock workspace' : 'Lock workspace');
+    lockBtn.innerHTML = locked
+      ? '<i class="bx bx-lock-alt"></i>'
+      : '<i class="bx bx-lock-open-alt"></i>';
+    lockOverlay; // referenced to keep alive; visibility controlled by CSS
+  });
+  panel.appendChild(lockBtn);
 
   const settingsBtn = document.createElement('button');
   settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
