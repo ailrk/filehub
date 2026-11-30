@@ -155,8 +155,9 @@ export function deleteLongLivedBalloon(id) {
 // ---------------------------------------------------------------------------
 let _topZ = 800;
 const Z_BAND = 10; // each window occupies +0 (body) and +1 (per-window overlays)
+const Z_WIN_MAX = 4900; // must stay below Z_MODAL in CSS
 function bringToFront(el) {
-    _topZ += Z_BAND;
+    _topZ = Math.min(_topZ + Z_BAND, Z_WIN_MAX);
     el.style.zIndex = String(_topZ);
     el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
 }

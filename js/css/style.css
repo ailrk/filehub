@@ -386,6 +386,18 @@ hr {
 }
 
 
+/* ---------- Z-index hierarchy ----------
+ *   500   context menu
+ *   600   taskbar
+ *   700   windows (CSS base)
+ *  810–4900  windows (dynamic, capped at Z_WIN_MAX in widget.ts)
+ *  811–4901  ports / per-window overlays (window_z + 1)
+ *   750   node-graph cable SVG
+ *  1500   balloon notifications
+ *  5000   modals  ← must exceed Z_WIN_MAX
+ *  9999   tooltips
+ * ---------------------------------------- */
+
 /* ---------- Modals ---------- */
 
 .modal {
@@ -397,7 +409,7 @@ hr {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 900;
+  z-index: 5000;
   animation: fadeIn 100ms var(--ease);
 }
 
