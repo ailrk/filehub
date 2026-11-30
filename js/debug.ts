@@ -18,10 +18,18 @@ export interface SyncLogEntry {
 }
 
 const _log: SyncLogEntry[] = [];
+const _listeners = new Set<(e: SyncLogEntry) => void>();
+
+export function onSyncLog(cb: (e: SyncLogEntry) => void): () => void {
+  _listeners.add(cb);
+  return () => _listeners.delete(cb);
+}
 
 function push(dir: SyncDir, label: string, detail: string): void {
-  _log.push({ dir, label, detail, ts: Date.now() });
+  const entry: SyncLogEntry = { dir, label, detail, ts: Date.now() };
+  _log.push(entry);
   if (_log.length > MAX_ENTRIES) _log.shift();
+  _listeners.forEach(cb => cb(entry));
 }
 
 export function logWorkspaceSend(detail: string): void {

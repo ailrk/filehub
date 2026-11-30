@@ -32,7 +32,10 @@ function onModalClose(e: Event) {
 export function closeModal(modal: HTMLElement) {
   if (modal.classList.contains('closing')) return;
   modal.classList.add('closing');
-  modal.addEventListener('animationend', () => modal.remove(), { once: true });
+  modal.addEventListener('animationend', () => {
+    modal.dispatchEvent(new CustomEvent('filehub:modalclosed', { bubbles: false }));
+    modal.remove();
+  }, { once: true });
 }
 
 export function makeModal(id: string): HTMLElement {

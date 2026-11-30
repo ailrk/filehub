@@ -759,12 +759,12 @@ function openDebugModal() {
     logEl.className = 'debug-tab-panel';
     const logContainer = document.createElement('div');
     logContainer.className = 'debug-sync-log';
+    const dirLabel = { send: '→', recv: '←', event: '⚡' };
     const entries = Debug.getSyncLog();
     if (entries.length === 0) {
         logContainer.innerHTML = '<div class="debug-sync-log-empty">No sync events recorded yet.</div>';
     }
     else {
-        const dirLabel = { send: '→', recv: '←', event: '⚡' };
         logContainer.innerHTML = entries.map(e => {
             const time = new Date(e.ts).toISOString().slice(11, 23);
             return `<div class="debug-sync-row debug-sync-${e.dir}">` +
@@ -781,8 +781,24 @@ function openDebugModal() {
         { label: 'Workspace Sync Log', content: logEl },
     ]);
     content.appendChild(tabs);
+    const unsubscribe = Debug.onSyncLog(e => {
+        const atBottom = logContainer.scrollHeight - logContainer.scrollTop <= logContainer.clientHeight + 4;
+        logContainer.querySelector('.debug-sync-log-empty')?.remove();
+        const time = new Date(e.ts).toISOString().slice(11, 23);
+        const row = document.createElement('div');
+        row.className = `debug-sync-row debug-sync-${e.dir}`;
+        row.innerHTML =
+            `<span class="debug-sync-time">${esc(time)}</span>` +
+                `<span class="debug-sync-dir">${dirLabel[e.dir]}</span>` +
+                `<span class="debug-sync-label">${esc(e.label)}</span>` +
+                `<span class="debug-sync-detail">${esc(e.detail)}</span>`;
+        logContainer.appendChild(row);
+        if (atBottom)
+            logContainer.scrollTop = logContainer.scrollHeight;
+    });
     appendModal(modal);
     logContainer.scrollTop = logContainer.scrollHeight;
+    modal.addEventListener('filehub:modalclosed', unsubscribe, { once: true });
     async function serverLogout() {
         try {
             await fetch('/logout', { method: 'POST' });

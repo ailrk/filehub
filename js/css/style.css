@@ -506,6 +506,9 @@ hr {
 
 #debug-modal {
   width: min(820px, 92vw);
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
 }
 
 .debug-modal-section-label {
@@ -625,6 +628,8 @@ hr {
 /* ---- debug modal tab panel ---- */
 
 .debug-tab-panel {
+  flex: 1;
+  min-height: 0;
   padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
@@ -641,8 +646,10 @@ hr {
   color: #c9d1d9;
   border: 1px solid #30363d;
   border-radius: 4px;
-  height: 300px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: auto;
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
@@ -659,7 +666,7 @@ hr {
   gap: 8px;
   line-height: 1.5;
   white-space: nowrap;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .debug-sync-time {

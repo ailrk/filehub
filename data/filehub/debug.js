@@ -7,10 +7,17 @@
  */
 const MAX_ENTRIES = 1000;
 const _log = [];
+const _listeners = new Set();
+export function onSyncLog(cb) {
+    _listeners.add(cb);
+    return () => _listeners.delete(cb);
+}
 function push(dir, label, detail) {
-    _log.push({ dir, label, detail, ts: Date.now() });
+    const entry = { dir, label, detail, ts: Date.now() };
+    _log.push(entry);
     if (_log.length > MAX_ENTRIES)
         _log.shift();
+    _listeners.forEach(cb => cb(entry));
 }
 export function logWorkspaceSend(detail) {
     push('send', 'PUT /workspace/state', detail);
