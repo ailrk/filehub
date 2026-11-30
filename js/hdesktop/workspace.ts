@@ -71,6 +71,7 @@ interface ManagedWindow {
   workspaceId: string;
   minimized: boolean;
   updatedAt: number;
+  transient: boolean;
 }
 
 interface Workspace {
@@ -129,6 +130,7 @@ function serializeState(): WorkspaceState {
       hLinks:    Array.from(ws.hLinks.values()),
     })),
     windows: Array.from(windows.entries()).flatMap(([id, mw]) => {
+      if (mw.transient) return [];
       try {
         const root = mw.handle.root;
         return [{
@@ -639,6 +641,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     workspaceId,
     minimized: false,
     updatedAt: Date.now(),
+    transient: opts.transient ?? false,
   };
   windows.set(id, mw);
 

@@ -68,6 +68,10 @@ class Viewer {
     footer;
     mode = 'modal';
     _winHandle;
+    _handleWindowKey = (e) => {
+        if (this.state === 'shown')
+            this._handleKey(e.detail);
+    };
     serveUrlOverride;
     mimeOverride;
     targetId;
@@ -234,32 +238,8 @@ class Viewer {
         this.toolbar.querySelector(`.${NAMESPACE}-win-toggle`).onclick =
             () => this.toggleWindowMode();
         document.addEventListener('keydown', e => {
-            if (this.state === 'shown') {
-                switch (e.key) {
-                    case 'ArrowLeft':
-                        this.prev();
-                        break;
-                    case 'ArrowRight':
-                        this.next();
-                        break;
-                    case 'Escape':
-                        this.hide();
-                        break;
-                    case 'r':
-                    case 'R':
-                        this.rotate();
-                        break;
-                    case 'f':
-                    case 'F':
-                        this.toggleFullscreen();
-                        break;
-                    case ' ':
-                        e.preventDefault();
-                        this.togglePlay();
-                        break;
-                    default: break;
-                }
-            }
+            if (this.state === 'shown' && this.mode === 'modal')
+                this._handleKey(e);
         });
         document.addEventListener('fullscreenchange', () => {
             const icon = this.toolbar.querySelector(`.${NAMESPACE}-fullscreen i`);
@@ -340,7 +320,12 @@ class Viewer {
                 document.body.appendChild(this.viewer);
             }
         }
-        this.currentContent.focus();
+        if (this.mode === 'window' && this._winHandle) {
+            this._winHandle.root.focus({ preventScroll: true });
+        }
+        else {
+            this.currentContent.focus();
+        }
         this.state = 'shown';
     }
     startFooterAutoHide() {
@@ -358,6 +343,32 @@ class Viewer {
             this.viewer.classList.add('footer-hidden');
         }, 2000);
     }
+    _handleKey(e) {
+        switch (e.key) {
+            case 'ArrowLeft':
+                this.prev();
+                break;
+            case 'ArrowRight':
+                this.next();
+                break;
+            case 'Escape':
+                this.hide();
+                break;
+            case 'r':
+            case 'R':
+                this.rotate();
+                break;
+            case 'f':
+            case 'F':
+                this.toggleFullscreen();
+                break;
+            case ' ':
+                e.preventDefault();
+                this.togglePlay();
+                break;
+            default: break;
+        }
+    }
     toggleWindowMode() {
         if (this.mode === 'modal')
             this.switchToWindow();
@@ -370,10 +381,11 @@ class Viewer {
         const title = this.title.textContent || 'Viewer';
         const wh = _windowProvider(title);
         wh.body.classList.add('viewer-window-body');
-        this._winHandle = wh;
+        this._winHandle = { body: wh.body, root: wh.root, close: wh.close.bind(wh) };
         this.viewer.classList.add('viewer-container--windowed');
         wh.show();
         wh.body.appendChild(this.viewer);
+        wh.root.addEventListener('filehub:keydown', this._handleWindowKey);
         this.mode = 'window';
         const icon = this.toolbar.querySelector(`.${NAMESPACE}-win-toggle i`);
         if (icon)
@@ -382,6 +394,7 @@ class Viewer {
             if (this.mode !== 'window')
                 return;
             // workspace window was closed externally — clean up without double-closing
+            this._winHandle?.root.removeEventListener('filehub:keydown', this._handleWindowKey);
             this._winHandle = undefined;
             this.viewer.classList.remove('viewer-container--windowed');
             this.mode = 'modal';
@@ -400,6 +413,7 @@ class Viewer {
         this.viewer.classList.remove('viewer-container--windowed');
         document.body.appendChild(this.viewer);
         if (this._winHandle) {
+            this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
             this._winHandle.body.classList.remove('viewer-window-body');
             this._winHandle.close();
             this._winHandle = undefined;

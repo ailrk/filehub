@@ -168,6 +168,27 @@ export function deleteLongLivedBalloon(id: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Window keyboard relay
+// Forwards document keydown to the focused .filehub-window as filehub:keydown.
+// Skipped when focus is on an interactive element (input, textarea, etc.)
+// so typing in forms is never intercepted.
+// ---------------------------------------------------------------------------
+
+document.addEventListener('keydown', (e: KeyboardEvent) => {
+  const active = document.activeElement as Element | null;
+  if (!active) return;
+  const tag = (active as HTMLElement).tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+      (active as HTMLElement).isContentEditable) return;
+  const win = active.closest<HTMLElement>('.filehub-window');
+  if (!win) return;
+  win.dispatchEvent(new CustomEvent<KeyboardEvent>('filehub:keydown', {
+    detail: e,
+    bubbles: false,
+  }));
+}, { capture: true });
+
+// ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
 
@@ -177,6 +198,7 @@ const Z_WIN_MAX = 4900; // must stay below Z_MODAL in CSS
 
 function bringToFront(el: HTMLElement) {
   _topZ = Math.min(_topZ + Z_BAND, Z_WIN_MAX);
+  el.focus({ preventScroll: true });
   el.style.zIndex = String(_topZ);
   el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
 }
@@ -202,12 +224,14 @@ export interface WindowOptions {
   x?:         number;
   y?:         number;
   container?: HTMLElement;
+  transient?: boolean;
 }
 
 export function createWindow(opts: WindowOptions = {}): WindowHandle {
   const id = opts.id ?? uid();
   const win = document.createElement('div');
   win.className = 'filehub-window';
+  win.setAttribute('tabindex', '-1');
 
   const titlebar = document.createElement('div');
   titlebar.className = 'filehub-window-titlebar';

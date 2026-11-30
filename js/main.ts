@@ -69,9 +69,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const homeCanvas = document.getElementById('home-canvas');
     if (homeCanvas) Home.mount(homeCanvas);
     setWindowProvider((title) => {
-      const h = Workspace.openWindow('__viewer__', { title, width: 900, height: 600 });
+      const h = Workspace.openWindow('__viewer__', { title, width: 900, height: 600, transient: true });
       return {
         body: h.body,
+        root: h.root,
         show() { h.show(); },
         close() { h.close(); },
         addCloseListener(cb) {
@@ -774,7 +775,7 @@ function startListenSSE() {
 
 
 function openDebugWindow(): void {
-  const handle = Workspace.openWindow('__debug__', { title: 'Debug', width: 820, height: 560 });
+  const handle = Workspace.openWindow('__debug__', { title: 'Debug', width: 820, height: 560, transient: true });
   handle.body.classList.add('debug-window-body');
   const content = handle.body;
 

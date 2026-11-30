@@ -22,6 +22,7 @@ const getUniqueID = ((id) => (() => {
 
 export type WindowProvider = (title: string) => {
   body: HTMLElement;
+  root: HTMLElement;
   show(): void;
   close(): void;
   addCloseListener(cb: () => void): void;
@@ -100,7 +101,11 @@ class Viewer {
   footer: HTMLElement;
 
   mode: 'modal' | 'window' = 'modal';
-  private _winHandle?: { body: HTMLElement; close(): void };
+  private _winHandle?: { body: HTMLElement; root: HTMLElement; close(): void };
+
+  private readonly _handleWindowKey = (e: Event) => {
+    if (this.state === 'shown') this._handleKey((e as CustomEvent<KeyboardEvent>).detail);
+  };
 
   serveUrlOverride?: string;
   mimeOverride?: string;
@@ -284,17 +289,7 @@ class Viewer {
       () => this.toggleWindowMode();
 
     document.addEventListener('keydown', e => {
-      if (this.state === 'shown') {
-        switch (e.key) {
-          case 'ArrowLeft':  this.prev();              break;
-          case 'ArrowRight': this.next();              break;
-          case 'Escape':     this.hide();              break;
-          case 'r': case 'R': this.rotate();           break;
-          case 'f': case 'F': this.toggleFullscreen(); break;
-          case ' ': e.preventDefault(); this.togglePlay(); break;
-          default: break;
-        }
-      }
+      if (this.state === 'shown' && this.mode === 'modal') this._handleKey(e);
     });
 
     document.addEventListener('fullscreenchange', () => {
@@ -379,7 +374,11 @@ class Viewer {
         document.body.appendChild(this.viewer);
       }
     }
-    this.currentContent!.focus();
+    if (this.mode === 'window' && this._winHandle) {
+      this._winHandle.root.focus({ preventScroll: true });
+    } else {
+      this.currentContent!.focus();
+    }
     this.state = 'shown';
   }
 
@@ -401,6 +400,18 @@ class Viewer {
     }, 2000);
   }
 
+  private _handleKey(e: KeyboardEvent) {
+    switch (e.key) {
+      case 'ArrowLeft':   this.prev();               break;
+      case 'ArrowRight':  this.next();               break;
+      case 'Escape':      this.hide();               break;
+      case 'r': case 'R': this.rotate();             break;
+      case 'f': case 'F': this.toggleFullscreen();   break;
+      case ' ': e.preventDefault(); this.togglePlay(); break;
+      default: break;
+    }
+  }
+
   toggleWindowMode() {
     if (this.mode === 'modal') this.switchToWindow();
     else this.switchToModal();
@@ -411,16 +422,18 @@ class Viewer {
     const title = this.title.textContent || 'Viewer';
     const wh = _windowProvider(title);
     wh.body.classList.add('viewer-window-body');
-    this._winHandle = wh;
+    this._winHandle = { body: wh.body, root: wh.root, close: wh.close.bind(wh) };
     this.viewer.classList.add('viewer-container--windowed');
     wh.show();
     wh.body.appendChild(this.viewer);
+    wh.root.addEventListener('filehub:keydown', this._handleWindowKey);
     this.mode = 'window';
     const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
     if (icon) icon.className = 'bx bx-expand-alt';
     wh.addCloseListener(() => {
       if (this.mode !== 'window') return;
       // workspace window was closed externally — clean up without double-closing
+      this._winHandle?.root.removeEventListener('filehub:keydown', this._handleWindowKey);
       this._winHandle = undefined;
       this.viewer.classList.remove('viewer-container--windowed');
       this.mode = 'modal';
@@ -438,6 +451,7 @@ class Viewer {
     this.viewer.classList.remove('viewer-container--windowed');
     document.body.appendChild(this.viewer);
     if (this._winHandle) {
+      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
       this._winHandle.body.classList.remove('viewer-window-body');
       this._winHandle.close();
       this._winHandle = undefined;

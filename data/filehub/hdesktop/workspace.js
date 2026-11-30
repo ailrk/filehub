@@ -50,6 +50,8 @@ function serializeState() {
             hLinks: Array.from(ws.hLinks.values()),
         })),
         windows: Array.from(windows.entries()).flatMap(([id, mw]) => {
+            if (mw.transient)
+                return [];
             try {
                 const root = mw.handle.root;
                 return [{
@@ -529,6 +531,7 @@ export function openWindow(pluginName, opts = {}) {
         workspaceId,
         minimized: false,
         updatedAt: Date.now(),
+        transient: opts.transient ?? false,
     };
     windows.set(id, mw);
     handle.onFocus = () => { focusedWindowId = id; updateAllChips(); };
