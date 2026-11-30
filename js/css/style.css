@@ -737,6 +737,10 @@ hr {
   resize: both;
   overflow: hidden;
   animation: zoomIn 60ms var(--ease);
+  outline: none;
+}
+.filehub-window:focus {
+  border-color: var(--border-focus, color-mix(in srgb, var(--border) 60%, var(--frontground) 40%));
 }
 .filehub-window-maximized {
   inset: 0 !important;

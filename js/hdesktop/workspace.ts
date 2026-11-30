@@ -23,6 +23,7 @@ export interface WindowSaveState {
   x: number; y: number;
   width: number; height: number;
   updatedAt: number;
+  pluginState?: unknown;
 }
 
 export interface HLink {
@@ -72,6 +73,7 @@ interface ManagedWindow {
   minimized: boolean;
   updatedAt: number;
   transient: boolean;
+  pluginState?: unknown;
 }
 
 interface Workspace {
@@ -92,6 +94,8 @@ const chipEls         = new Map<string, HTMLElement>();
 let activeWorkspaceId = '';
 let focusedWindowId: string | null = null;
 const switchListeners: Array<() => void> = [];
+
+const _pluginStateListeners: Array<(windowId: string, pluginName: string, state: unknown) => void> = [];
 
 let chipContainer: HTMLElement | null = null;
 let workspaceBtnEl: HTMLElement | null = null;
@@ -144,6 +148,7 @@ function serializeState(): WorkspaceState {
           y:           parseInt(root.style.top)    || 0,
           width:       parseInt(root.style.width)  || 400,
           height:      parseInt(root.style.height) || 300,
+          pluginState: mw.pluginState,
         }];
       } catch { return []; }
     }),
@@ -166,6 +171,16 @@ function saveState(): void {
 }
 
 export function onStatePersisted(cb: (s: WorkspaceState) => void): void { _pushCallback = cb; }
+export function onWindowPluginStateChanged(cb: (windowId: string, pluginName: string, state: unknown) => void): void {
+  _pluginStateListeners.push(cb);
+}
+export function setWindowPluginState(id: string, state: unknown): void {
+  const mw = windows.get(id);
+  if (!mw) return;
+  mw.pluginState = state;
+  mw.updatedAt = Date.now();
+  saveState();
+}
 export function getLastServerVersion(): number { return _lastServerVersion; }
 export function setLastServerVersion(v: number): void { _lastServerVersion = v; }
 
@@ -549,7 +564,14 @@ export function applyExternalData(state: WorkspaceState): void {
     const mw = windows.get(winSave.id);
     if (!mw) continue;
     if ((winSave.updatedAt ?? 0) >= mw.updatedAt) {
+      const prevPluginState = JSON.stringify(mw.pluginState);
       _mergeWindowState(winSave.id, mw, winSave);
+      if (winSave.pluginState !== undefined) {
+        mw.pluginState = winSave.pluginState;
+        if (JSON.stringify(winSave.pluginState) !== prevPluginState) {
+          for (const cb of _pluginStateListeners) cb(winSave.id, mw.pluginName, winSave.pluginState);
+        }
+      }
     }
   }
 }
@@ -561,6 +583,7 @@ export interface WindowInfo {
   minimized:   boolean;
   updatedAt:   number;
   handle:      WindowHandle;
+  pluginState?: unknown;
 }
 
 export function getWindowIds(): string[] {
@@ -576,7 +599,8 @@ export function getWindowInfo(id: string): WindowInfo | undefined {
     workspaceId: mw.workspaceId,
     minimized:   mw.minimized,
     updatedAt:   mw.updatedAt,
-    handle:      mw.handle
+    handle:      mw.handle,
+    pluginState: mw.pluginState,
   };
 }
 

@@ -58,8 +58,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const homeCanvas = document.getElementById('home-canvas');
         if (homeCanvas)
             Home.mount(homeCanvas);
-        setWindowProvider((title) => {
-            const h = Workspace.openWindow('__viewer__', { title, width: 900, height: 600, transient: true });
+        setWindowProvider((title, winOpts) => {
+            const h = Workspace.openWindow('__viewer__', {
+                title, width: winOpts?.width ?? 680, height: winOpts?.height ?? 460,
+                id: winOpts?.id, x: winOpts?.x, y: winOpts?.y,
+            });
             return {
                 body: h.body,
                 root: h.root,
@@ -69,7 +72,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     const prev = h.onClose;
                     h.onClose = () => { prev?.(); cb(); };
                 },
+                updateState(s) { Workspace.setWindowPluginState(h.id, s); },
             };
+        });
+        Workspace.onWindowPluginStateChanged((windowId, pluginName, state) => {
+            if (pluginName !== '__viewer__' || !viewer)
+                return;
+            const vs = state;
+            if (vs?.path && vs.path !== viewer.currentPath)
+                viewer.navigateTo(vs.path, vs.mime, vs.targetId);
         });
     }
     if (display === 'Mobile') {
@@ -469,23 +480,33 @@ function openNodeWindow(savedWin) {
     }
     return restoredHandle;
 }
+// A window is "managed" if reconcileWindows knows how to open and close it.
+// Every type added to the opening pass must also appear here.
+function isManagedWindow(pluginName) {
+    return NodeGraph.getDef(pluginName) !== undefined || pluginName === '__viewer__';
+}
 export function reconcileWindows(newWindows, newCables) {
     Workspace.beginBatchRestore();
     const currentAllIds = new Set(Workspace.getWindowIds());
-    const currentNodeIds = new Set([...currentAllIds].filter(id => {
+    const currentManagedIds = new Set([...currentAllIds].filter(id => {
         const info = Workspace.getWindowInfo(id);
-        return info && NodeGraph.getDef(info.pluginName) !== undefined;
+        return info && isManagedWindow(info.pluginName);
     }));
     const newWinMap = new Map(newWindows.map(w => [w.id, w]));
-    // Close node windows absent from new state
-    for (const id of currentNodeIds) {
+    // Close managed windows absent from new state
+    for (const id of currentManagedIds) {
         if (!newWinMap.has(id))
             Workspace.closeWindowNow(id);
     }
-    // Open node windows new to this state
+    // Open managed windows new to this state
     for (const savedWin of newWindows) {
-        if (!currentAllIds.has(savedWin.id) && NodeGraph.getDef(savedWin.pluginName) !== undefined) {
+        if (currentAllIds.has(savedWin.id))
+            continue;
+        if (NodeGraph.getDef(savedWin.pluginName) !== undefined) {
             openNodeWindow(savedWin);
+        }
+        else if (savedWin.pluginName === '__viewer__') {
+            openViewerWindow(savedWin);
         }
     }
     // Diff cables against the now-current window set
@@ -544,6 +565,19 @@ function applyExternalState(state) {
         reconcileWindows(state.windows, state.cables);
     if ((needsHomeRefresh || wsChanged) && Home.isMounted())
         Home.refresh();
+}
+function openViewerWindow(savedWin) {
+    const vs = savedWin.pluginState;
+    if (!vs?.path)
+        return;
+    Workspace.setRestoreWorkspaceId(savedWin.workspaceId);
+    const v = new Viewer(vs.path, undefined, vs.mime, vs.targetId);
+    v.setWinOpts({ id: savedWin.id, x: savedWin.x, y: savedWin.y, width: savedWin.width, height: savedWin.height });
+    viewer = v;
+    v.show();
+    if (savedWin.minimized)
+        Workspace.getWindowInfo(savedWin.id)?.handle.minimize();
+    Workspace.setRestoreWorkspaceId(null);
 }
 function restoreNodeWindows() {
     const restore = Workspace.takePendingRestore();

@@ -17,6 +17,7 @@ const chipEls = new Map();
 let activeWorkspaceId = '';
 let focusedWindowId = null;
 const switchListeners = [];
+const _pluginStateListeners = [];
 let chipContainer = null;
 let workspaceBtnEl = null;
 let wsPopup = null;
@@ -65,6 +66,7 @@ function serializeState() {
                         y: parseInt(root.style.top) || 0,
                         width: parseInt(root.style.width) || 400,
                         height: parseInt(root.style.height) || 300,
+                        pluginState: mw.pluginState,
                     }];
             }
             catch {
@@ -91,6 +93,17 @@ function saveState() {
     catch { }
 }
 export function onStatePersisted(cb) { _pushCallback = cb; }
+export function onWindowPluginStateChanged(cb) {
+    _pluginStateListeners.push(cb);
+}
+export function setWindowPluginState(id, state) {
+    const mw = windows.get(id);
+    if (!mw)
+        return;
+    mw.pluginState = state;
+    mw.updatedAt = Date.now();
+    saveState();
+}
 export function getLastServerVersion() { return _lastServerVersion; }
 export function setLastServerVersion(v) { _lastServerVersion = v; }
 export function beginBatchRestore() { _suppressSave = true; }
@@ -453,7 +466,15 @@ export function applyExternalData(state) {
         if (!mw)
             continue;
         if ((winSave.updatedAt ?? 0) >= mw.updatedAt) {
+            const prevPluginState = JSON.stringify(mw.pluginState);
             _mergeWindowState(winSave.id, mw, winSave);
+            if (winSave.pluginState !== undefined) {
+                mw.pluginState = winSave.pluginState;
+                if (JSON.stringify(winSave.pluginState) !== prevPluginState) {
+                    for (const cb of _pluginStateListeners)
+                        cb(winSave.id, mw.pluginName, winSave.pluginState);
+                }
+            }
         }
     }
 }
@@ -470,7 +491,8 @@ export function getWindowInfo(id) {
         workspaceId: mw.workspaceId,
         minimized: mw.minimized,
         updatedAt: mw.updatedAt,
-        handle: mw.handle
+        handle: mw.handle,
+        pluginState: mw.pluginState,
     };
 }
 export function closeWindowNow(id) {

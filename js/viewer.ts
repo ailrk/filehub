@@ -20,12 +20,19 @@ const getUniqueID = ((id) => (() => {
 }))(-1);
 
 
-export type WindowProvider = (title: string) => {
+export interface ViewerSaveState {
+  path: string;
+  mime?: string;
+  targetId?: string;
+}
+
+export type WindowProvider = (title: string, winOpts?: { id?: string; x?: number; y?: number; width?: number; height?: number }) => {
   body: HTMLElement;
   root: HTMLElement;
   show(): void;
   close(): void;
   addCloseListener(cb: () => void): void;
+  updateState(s: ViewerSaveState): void;
 };
 
 let _windowProvider: WindowProvider | undefined;
@@ -56,13 +63,12 @@ function buildToolbar(toolbar: HTMLElement) {
     list.appendChild(t);
   }
 
-  add(`${NAMESPACE}-rotate`,     `<i class='bx bx-rotate-right'></i>`);
-  add(`${NAMESPACE}-prev`,       `<i class='bx bxs-left-arrow'></i>`);
-  add(`${NAMESPACE}-play`,       `<i class='bx bx-play'></i>`);
-  add(`${NAMESPACE}-speed`,      `3s`, false);
-  add(`${NAMESPACE}-next`,       `<i class='bx bxs-right-arrow'></i>`);
-  add(`${NAMESPACE}-fullscreen`,  `<i class='bx bx-fullscreen'></i>`);
-  add(`${NAMESPACE}-win-toggle`, `<i class='bx bx-window-open'></i>`);
+  add(`${NAMESPACE}-rotate`, `<i class='bx bx-rotate-right'></i>`);
+  add(`${NAMESPACE}-prev`,   `<i class='bx bxs-left-arrow'></i>`);
+  add(`${NAMESPACE}-play`,   `<i class='bx bx-play'></i>`);
+  add(`${NAMESPACE}-speed`,  `3s`, false);
+  add(`${NAMESPACE}-next`,   `<i class='bx bxs-right-arrow'></i>`);
+  add(`${NAMESPACE}-screen`, `<i class='bx bx-fullscreen'></i>`);
 
   toolbar.appendChild(list);
 }
@@ -100,8 +106,9 @@ class Viewer {
   canvas: HTMLElement;
   footer: HTMLElement;
 
-  mode: 'modal' | 'window' = 'modal';
   private _winHandle?: { body: HTMLElement; root: HTMLElement; close(): void };
+  private _updateState?: (s: ViewerSaveState) => void;
+  private _pendingWinOpts?: { id?: string; x?: number; y?: number; width?: number; height?: number };
 
   private readonly _handleWindowKey = (e: Event) => {
     if (this.state === 'shown') this._handleKey((e as CustomEvent<KeyboardEvent>).detail);
@@ -277,7 +284,7 @@ class Viewer {
     }, { capture: true });
 
     this.canvas.onclick = e => {
-      if (this.mode === 'window') return;
+      if (this._winHandle) return;
       const target = e.target as HTMLElement;
       if (!this.canvas.contains(target) || this.canvas === target) {
         this.hide();
@@ -285,30 +292,24 @@ class Viewer {
     };
     this.button.onclick = _ => this.hide();
 
-    (this.toolbar.querySelector(`.${NAMESPACE}-win-toggle`) as HTMLElement).onclick =
-      () => this.toggleWindowMode();
-
     document.addEventListener('keydown', e => {
-      if (this.state === 'shown' && this.mode === 'modal') this._handleKey(e);
+      if (this.state === 'shown' && !this._winHandle) this._handleKey(e);
     });
 
     document.addEventListener('fullscreenchange', () => {
-      const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-fullscreen i`);
-      if (!icon) return;
       if (document.fullscreenElement === this.viewer) {
-        icon.className = 'bx bx-exit-fullscreen';
         this.startFooterAutoHide();
       } else {
-        icon.className = 'bx bx-fullscreen';
         this.stopFooterAutoHide();
       }
+      this._updateScreenIcon();
     });
 
-    (this.toolbar.querySelector(`.${NAMESPACE}-prev`)       as HTMLElement).onclick = () => this.prev();
-    (this.toolbar.querySelector(`.${NAMESPACE}-next`)       as HTMLElement).onclick = () => this.next();
-    (this.toolbar.querySelector(`.${NAMESPACE}-rotate`)     as HTMLElement).onclick = () => this.rotate();
-    (this.toolbar.querySelector(`.${NAMESPACE}-fullscreen`) as HTMLElement).onclick = () => this.toggleFullscreen();
-    (this.toolbar.querySelector(`.${NAMESPACE}-play`)       as HTMLElement).onclick = () => this.togglePlay();
+    (this.toolbar.querySelector(`.${NAMESPACE}-prev`)   as HTMLElement).onclick = () => this.prev();
+    (this.toolbar.querySelector(`.${NAMESPACE}-next`)   as HTMLElement).onclick = () => this.next();
+    (this.toolbar.querySelector(`.${NAMESPACE}-rotate`) as HTMLElement).onclick = () => this.rotate();
+    (this.toolbar.querySelector(`.${NAMESPACE}-screen`) as HTMLElement).onclick = () => this.cycleScreen();
+    (this.toolbar.querySelector(`.${NAMESPACE}-play`)   as HTMLElement).onclick = () => this.togglePlay();
 
     // Drag on the speed indicator to adjust play interval.
     // Drag right = slower, drag left = faster. 80ms per pixel.
@@ -357,24 +358,24 @@ class Viewer {
     if (this.state !== 'hidden' && this.state !== 'shown') return;
     this.state = 'showing';
     this.load();
-    const winToggle = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle`);
-    if (winToggle) winToggle.style.display = _windowProvider ? '' : 'none';
-    if (this.mode === 'modal' && _windowProvider && !this.viewer.isConnected) {
-      this.switchToWindow();
+    this._updateScreenIcon();
+    if (!this._winHandle && _windowProvider && !this.viewer.isConnected) {
+      this._openInWindow();
     }
+    this._updateState?.({ path: this.currentPath, mime: this.mimeOverride, targetId: this.targetId });
     this.render();
   }
 
   render() {
     if (this.state !== 'showing') return;
     if (!this.viewer.isConnected) {
-      if (this.mode === 'window' && this._winHandle) {
+      if (this._winHandle) {
         this._winHandle.body.appendChild(this.viewer);
       } else {
         document.body.appendChild(this.viewer);
       }
     }
-    if (this.mode === 'window' && this._winHandle) {
+    if (this._winHandle) {
       this._winHandle.root.focus({ preventScroll: true });
     } else {
       this.currentContent!.focus();
@@ -412,53 +413,55 @@ class Viewer {
     }
   }
 
-  toggleWindowMode() {
-    if (this.mode === 'modal') this.switchToWindow();
-    else this.switchToModal();
+  private _updateScreenIcon() {
+    const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-screen i`);
+    if (!icon) return;
+    if (document.fullscreenElement === this.viewer) {
+      icon.className = 'bx bx-exit-fullscreen';
+    } else if (this._winHandle) {
+      icon.className = 'bx bx-fullscreen';
+    } else {
+      icon.className = _windowProvider ? 'bx bx-window-open' : 'bx bx-fullscreen';
+    }
   }
 
-  switchToWindow() {
-    if (!_windowProvider || this.mode === 'window') return;
+  cycleScreen() {
+    if (document.fullscreenElement === this.viewer) {
+      document.exitFullscreen();
+    } else if (this._winHandle) {
+      this.toggleFullscreen();
+    } else if (_windowProvider) {
+      this._openInWindow();
+    } else {
+      this.toggleFullscreen();
+    }
+  }
+
+  private _openInWindow() {
+    if (!_windowProvider || this._winHandle) return;
     const title = this.title.textContent || 'Viewer';
-    const wh = _windowProvider(title);
+    const wh = _windowProvider(title, this._pendingWinOpts);
+    this._pendingWinOpts = undefined;
+    this._updateState = wh.updateState.bind(wh);
     wh.body.classList.add('viewer-window-body');
     this._winHandle = { body: wh.body, root: wh.root, close: wh.close.bind(wh) };
     this.viewer.classList.add('viewer-container--windowed');
     wh.show();
     wh.body.appendChild(this.viewer);
     wh.root.addEventListener('filehub:keydown', this._handleWindowKey);
-    this.mode = 'window';
-    const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
-    if (icon) icon.className = 'bx bx-expand-alt';
+    this._updateScreenIcon();
     wh.addCloseListener(() => {
-      if (this.mode !== 'window') return;
-      // workspace window was closed externally — clean up without double-closing
-      this._winHandle?.root.removeEventListener('filehub:keydown', this._handleWindowKey);
+      if (!this._winHandle) return;
+      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
       this._winHandle = undefined;
+      this._updateState = undefined;
       this.viewer.classList.remove('viewer-container--windowed');
-      this.mode = 'modal';
       this.pause();
       this.stopFooterAutoHide();
       this.rotation = 0;
       this.state = 'hidden';
-      const ico = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
-      if (ico) ico.className = 'bx bx-window-open';
+      this._updateScreenIcon();
     });
-  }
-
-  switchToModal() {
-    if (this.mode === 'modal') return;
-    this.viewer.classList.remove('viewer-container--windowed');
-    document.body.appendChild(this.viewer);
-    if (this._winHandle) {
-      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
-      this._winHandle.body.classList.remove('viewer-window-body');
-      this._winHandle.close();
-      this._winHandle = undefined;
-    }
-    this.mode = 'modal';
-    const icon = this.toolbar.querySelector<HTMLElement>(`.${NAMESPACE}-win-toggle i`);
-    if (icon) icon.className = 'bx bx-window-open';
   }
 
   hide() {
@@ -467,9 +470,27 @@ class Viewer {
     this.stopFooterAutoHide();
     this.rotation = 0;
     this.state = 'hiding';
-    if (this.mode === 'window') this.switchToModal();
+    if (this._winHandle) {
+      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
+      this._winHandle.body.classList.remove('viewer-window-body');
+      this._winHandle.close();
+      this._winHandle = undefined;
+      this.viewer.classList.remove('viewer-container--windowed');
+    }
     this.viewer.remove();
     this.state = 'hidden';
+  }
+
+  setWinOpts(opts: NonNullable<typeof this._pendingWinOpts>): void {
+    this._pendingWinOpts = opts;
+  }
+
+  navigateTo(path: string, mime?: string, targetId?: string): void {
+    if (this.state !== 'hidden' && this.state !== 'shown') return;
+    this.currentPath  = path;
+    this.mimeOverride = mime;
+    this.targetId     = targetId;
+    this.show();
   }
 
   close() {
