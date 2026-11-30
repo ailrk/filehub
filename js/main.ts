@@ -180,7 +180,7 @@ function onActionClick(e: MouseEvent): void {
     case 'new-file':       showNewFileModal();      break;
     case 'toggle-theme':   handleToggleTheme(btn); break;
     case 'toggle-sidebar': handleToggleSidebar();  break;
-    case 'debug-modal':    openDebugModal();        break;
+    case 'debug-window':    openDebugWindow();        break;
   }
 }
 
@@ -761,15 +761,10 @@ function startListenSSE() {
 }
 
 
-function openDebugModal(): void {
-  const modal = makeModal('debug-modal');
-  const content = modal.querySelector('.modal-content')!;
-
-  const titleBar = document.createElement('div');
-  titleBar.className = 'modal-title-bar';
-  titleBar.innerHTML = `<span class="bold">Debug</span>
-    <div class="btn-modal-close" data-close-modal="true"><i class="bx bx-x"></i></div>`;
-  content.appendChild(titleBar);
+function openDebugWindow(): void {
+  const handle = Workspace.openWindow('__debug__', { title: 'Debug', width: 820, height: 560 });
+  handle.body.classList.add('debug-window-body');
+  const content = handle.body;
 
   // ---- tab: state ----
   const stateEl = document.createElement('div');
@@ -780,7 +775,7 @@ function openDebugModal(): void {
   }
   function stateBlock(label: string, rows: string[]): string {
     const body = rows.length ? rows.join('') : '<div class="debug-state-empty">(empty)</div>';
-    return `<div class="debug-state-block"><div class="debug-modal-section-label">${label}</div>${body}</div>`;
+    return `<div class="debug-state-block"><div class="debug-window-section-label">${label}</div>${body}</div>`;
   }
   function renderStateBlocks(): string {
     const cookieRows = document.cookie.split(';')
@@ -796,21 +791,21 @@ function openDebugModal(): void {
   }
 
   stateEl.innerHTML = `
-    <div class="debug-modal-section">
-      <div class="debug-modal-section-label">Clear individual stores</div>
-      <div class="debug-modal-actions">
+    <div class="debug-window-section">
+      <div class="debug-window-section-label">Clear individual stores</div>
+      <div class="debug-window-actions">
         <button class="btn btn-accent debug-btn" id="debug-clear-ls">localStorage</button>
         <button class="btn btn-accent debug-btn" id="debug-clear-ss">sessionStorage</button>
         <button class="btn btn-accent debug-btn" id="debug-clear-cookies">cookies</button>
         <button class="btn btn-accent debug-btn" id="debug-logout">logout</button>
       </div>
     </div>
-    <div class="debug-modal-sep"></div>
-    <div class="debug-modal-section">
-      <div class="debug-modal-section-label">Tabula rasa — clears everything and reloads</div>
+    <div class="debug-window-sep"></div>
+    <div class="debug-window-section">
+      <div class="debug-window-section-label">Tabula rasa — clears everything and reloads</div>
       <button class="btn btn-accent debug-btn" id="debug-tabula-rasa">Tabula rasa</button>
     </div>
-    <div class="debug-modal-sep"></div>
+    <div class="debug-window-sep"></div>
     <div id="debug-state-display">${renderStateBlocks()}</div>`;
 
   // ---- tab: workspace sync log ----
@@ -858,10 +853,11 @@ function openDebugModal(): void {
     if (atBottom) logContainer.scrollTop = logContainer.scrollHeight;
   });
 
-  appendModal(modal);
+  handle.show();
   logContainer.scrollTop = logContainer.scrollHeight;
 
-  modal.addEventListener('filehub:modalclosed', unsubscribe, { once: true });
+  const prevOnClose = handle.onClose;
+  handle.onClose = () => { unsubscribe(); prevOnClose?.(); };
 
   async function serverLogout(): Promise<void> {
     try { await fetch('/logout', { method: 'POST' }); } catch {}

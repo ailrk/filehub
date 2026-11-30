@@ -504,26 +504,26 @@ hr {
 }
 
 
-#debug-modal {
-  width: min(820px, 92vw);
-  max-height: calc(100vh - 120px);
+.debug-window-body {
+  padding: 0 !important;
+  overflow: hidden !important;
   display: flex;
   flex-direction: column;
 }
 
-.debug-modal-section-label {
+.debug-window-section-label {
   font-size: 0.78rem;
   color: var(--frontground-muted, #888);
   margin-bottom: 8px;
 }
 
-.debug-modal-actions {
+.debug-window-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.debug-modal-sep {
+.debug-window-sep {
   border-top: 1px solid var(--border);
 }
 
