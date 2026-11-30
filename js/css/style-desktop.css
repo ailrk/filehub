@@ -650,6 +650,39 @@ body.has-taskbar #index {
 
 .filehub-taskbar-chip-close i { font-size: 0.8rem; }
 
+/* Taskbar control panel */
+#filehub-taskbar-panel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.filehub-taskbar-panel-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: none;
+  color: var(--frontground-muted, #888);
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.filehub-taskbar-panel-btn:hover {
+  background: var(--secondary);
+  color: var(--on-secondary);
+}
+
+.filehub-taskbar-panel-btn.tooltip::after {
+  translate: -5px -38px;
+}
+
 /* Workspace switcher popup */
 .filehub-ws-popup {
   position: fixed;

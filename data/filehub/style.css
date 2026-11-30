@@ -492,6 +492,10 @@ hr {
 }
 
 
+#debug-modal {
+  width: min(820px, 92vw);
+}
+
 .debug-modal-section-label {
   font-size: 0.78rem;
   color: var(--frontground-muted, #888);

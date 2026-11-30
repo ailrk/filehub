@@ -4,6 +4,8 @@
  * serialized to a file for save/load without server involvement.
  */
 
+declare var htmx: any;
+
 import { createWindow, WindowHandle, WindowOptions } from '../widget.js';
 import * as NodeGraph from './nodeGraph.js';
 import { uid } from '../uid.js';
@@ -253,6 +255,7 @@ export function init(): void {
 
   taskbar.appendChild(workspaceBtnEl);
   taskbar.appendChild(chipContainer);
+  taskbar.appendChild(makeTaskbarPanel());
   document.body.appendChild(taskbar);
   document.body.classList.add('has-taskbar');
 
@@ -274,6 +277,37 @@ export function init(): void {
     try { localStorage.setItem(STORAGE_KEY, json); } catch {}
     for (const cb of _stateChangeListeners) cb(e.data);
   };
+}
+
+// ---------------------------------------------------------------------------
+// Taskbar control panel
+// ---------------------------------------------------------------------------
+
+function makeTaskbarPanel(): HTMLElement {
+  const panel = document.createElement('div');
+  panel.id = 'filehub-taskbar-panel';
+  panel.className = 'filehub-taskbar-panel';
+
+  const settingsBtn = document.createElement('button');
+  settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  settingsBtn.setAttribute('data-tooltip', 'Settings');
+  settingsBtn.setAttribute('hx-get', '/settings');
+  settingsBtn.setAttribute('hx-target', 'body');
+  settingsBtn.setAttribute('hx-swap', 'beforeend');
+  settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
+  panel.appendChild(settingsBtn);
+
+  if ((document.body as HTMLElement & { dataset: DOMStringMap }).dataset.debug) {
+    const debugBtn = document.createElement('button');
+    debugBtn.className = 'filehub-taskbar-panel-btn tooltip';
+    debugBtn.setAttribute('data-tooltip', 'Debug');
+    debugBtn.setAttribute('data-action', 'debug-modal');
+    debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
+    panel.appendChild(debugBtn);
+  }
+
+  htmx.process(panel);
+  return panel;
 }
 
 // ---------------------------------------------------------------------------

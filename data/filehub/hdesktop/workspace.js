@@ -173,6 +173,7 @@ export function init() {
     chipContainer.className = 'filehub-taskbar-chips';
     taskbar.appendChild(workspaceBtnEl);
     taskbar.appendChild(chipContainer);
+    taskbar.appendChild(makeTaskbarPanel());
     document.body.appendChild(taskbar);
     document.body.classList.add('has-taskbar');
     for (const ws of workspaces.values())
@@ -197,6 +198,32 @@ export function init() {
         for (const cb of _stateChangeListeners)
             cb(e.data);
     };
+}
+// ---------------------------------------------------------------------------
+// Taskbar control panel
+// ---------------------------------------------------------------------------
+function makeTaskbarPanel() {
+    const panel = document.createElement('div');
+    panel.id = 'filehub-taskbar-panel';
+    panel.className = 'filehub-taskbar-panel';
+    const settingsBtn = document.createElement('button');
+    settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
+    settingsBtn.setAttribute('data-tooltip', 'Settings');
+    settingsBtn.setAttribute('hx-get', '/settings');
+    settingsBtn.setAttribute('hx-target', 'body');
+    settingsBtn.setAttribute('hx-swap', 'beforeend');
+    settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
+    panel.appendChild(settingsBtn);
+    if (document.body.dataset.debug) {
+        const debugBtn = document.createElement('button');
+        debugBtn.className = 'filehub-taskbar-panel-btn tooltip';
+        debugBtn.setAttribute('data-tooltip', 'Debug');
+        debugBtn.setAttribute('data-action', 'debug-modal');
+        debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
+        panel.appendChild(debugBtn);
+    }
+    htmx.process(panel);
+    return panel;
 }
 // ---------------------------------------------------------------------------
 // Workspace management

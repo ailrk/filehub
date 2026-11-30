@@ -125,7 +125,7 @@ controlPanel = join do
     <*> pure Nothing
     <*> (Just <$> shareLinksBtn)
     <*> (Just <$> historyBtn)
-    <*> pure (Just settingsBtn)
+    <*> pure Nothing
     <*> pure Nothing
 
 

@@ -119,6 +119,9 @@ withDefault display background html = do
     Mobile    -> link_ [ rel_ "stylesheet", href_ "/static/style-mobile.css" ]
     NoDisplay -> link_ [ rel_ "stylesheet", href_ "/static/style-mobile.css" ]
   html
+#ifdef DEBUG
+  script_ [type_ "text/javascript"] ("document.body.dataset.debug = '1';" :: Text)
+#endif
   div_ [ id_ "balloon-container"] mempty
   div_ [ id_ "paste-hl" ] mempty
   div_ [ id_ "global-spinner", class_ "htmx-indicator" ] do
@@ -231,7 +234,6 @@ controlPanel
             themeBtn
             localeBtn
             when (not noLogin) logoutBtn
-            debugBtn
             fromMaybe mempty mSettingsBtn
             fromMaybe mempty mShareLinksBtn
             fromMaybe mempty mHistoryBtn
@@ -247,7 +249,6 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
-                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
@@ -263,7 +264,6 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
-                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
@@ -285,7 +285,6 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
-                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
