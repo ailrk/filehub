@@ -269,7 +269,12 @@ export function addHLink(targetId, path, clientPath, mime, icon, mtime, atime, s
     if (!ws)
         throw new Error('no active workspace');
     const id = uid();
-    const hLink = { id, targetId, path, clientPath, mime, icon, mtime, atime, size, label, x: 80, y: 80, updatedAt: Date.now() };
+    const hLink = {
+        id, targetId,
+        path, clientPath, mime, icon, mtime, atime, size, label,
+        x: 80, y: 80,
+        updatedAt: Date.now()
+    };
     ws.hLinks.set(id, hLink);
     saveState();
     return hLink;
@@ -312,6 +317,25 @@ export function onExternalStateChange(cb) {
 export function peekStoredState() {
     return loadState();
 }
+function _mergeWindowState(id, mw, save) {
+    mw.updatedAt = save.updatedAt ?? 0;
+    const root = mw.handle.root;
+    root.style.left = save.x + 'px';
+    root.style.top = save.y + 'px';
+    root.style.width = save.width + 'px';
+    root.style.height = save.height + 'px';
+    root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+    if (mw.minimized !== save.minimized) {
+        mw.minimized = save.minimized;
+        root.style.display = save.minimized ? 'none' : '';
+        if (!save.minimized) {
+            void root.offsetWidth;
+            root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+        }
+        NodeGraph.onWindowVisible(id, !save.minimized && mw.workspaceId === activeWorkspaceId);
+        updateChip(id);
+    }
+}
 export function applyExternalData(state) {
     for (const wsSave of state.workspaces) {
         const incomingTs = wsSave.updatedAt ?? 0;
@@ -337,6 +361,14 @@ export function applyExternalData(state) {
             }
         }
     }
+    for (const winSave of state.windows) {
+        const mw = windows.get(winSave.id);
+        if (!mw)
+            continue;
+        if ((winSave.updatedAt ?? 0) >= mw.updatedAt) {
+            _mergeWindowState(winSave.id, mw, winSave);
+        }
+    }
 }
 export function getWindowIds() {
     return [...windows.keys()];
@@ -345,48 +377,48 @@ export function getWindowInfo(id) {
     const mw = windows.get(id);
     if (!mw)
         return undefined;
-    return { pluginName: mw.pluginName, title: mw.title, workspaceId: mw.workspaceId, minimized: mw.minimized, updatedAt: mw.updatedAt, handle: mw.handle };
+    return {
+        pluginName: mw.pluginName,
+        title: mw.title,
+        workspaceId: mw.workspaceId,
+        minimized: mw.minimized,
+        updatedAt: mw.updatedAt,
+        handle: mw.handle
+    };
 }
 export function closeWindowNow(id) {
     const mw = windows.get(id);
     if (!mw)
         return;
-    mw.handle.minimize(); // sets display:none so close() fires synchronously
+    mw.handle.root.style.display = 'none'; // bypass onMinimize; close() fires synchronously
     mw.handle.close();
-}
-export function applyWindowGeometry(id, x, y, w, h, updatedAt) {
-    const mw = windows.get(id);
-    if (!mw)
-        return;
-    mw.updatedAt = updatedAt;
-    const root = mw.handle.root;
-    root.style.left = x + 'px';
-    root.style.top = y + 'px';
-    root.style.width = w + 'px';
-    root.style.height = h + 'px';
-    root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-}
-export function applyWindowMinimized(id, minimized, updatedAt) {
-    const mw = windows.get(id);
-    if (!mw)
-        return;
-    mw.updatedAt = updatedAt;
-    if (mw.minimized === minimized)
-        return;
-    if (minimized) {
-        mw.handle.minimize();
-    }
-    else {
-        mw.minimized = false;
-        mw.handle.root.style.display = '';
-        void mw.handle.root.offsetWidth;
-        mw.handle.root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-        updateChip(id);
-    }
 }
 // ---------------------------------------------------------------------------
 // Window management
 // ---------------------------------------------------------------------------
+function minimizeWindow(id) {
+    const mw = windows.get(id);
+    if (!mw || mw.minimized)
+        return;
+    mw.minimized = true;
+    mw.updatedAt = Date.now();
+    mw.handle.root.style.display = 'none';
+    if (focusedWindowId === id)
+        focusedWindowId = null;
+    NodeGraph.onWindowVisible(id, false);
+    updateChip(id);
+    saveState();
+}
+function restoreWindow(id) {
+    const mw = windows.get(id);
+    if (!mw || !mw.minimized)
+        return;
+    mw.minimized = false;
+    mw.updatedAt = Date.now();
+    NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
+    mw.handle.restore(); // display='', bringToFront, fires onFocus(→focusedWindowId+chips), windowmoved
+    saveState();
+}
 export function openWindow(pluginName, opts = {}) {
     if (!chipContainer) {
         return createWindow(opts);
@@ -404,21 +436,8 @@ export function openWindow(pluginName, opts = {}) {
         updatedAt: Date.now(),
     };
     windows.set(id, mw);
-    handle.onFocus = () => {
-        focusedWindowId = id;
-        updateAllChips();
-    };
-    if (NodeGraph.hasPending(pluginName)) {
-        NodeGraph.onWindowCreated(id, handle.root, pluginName);
-    }
-    handle.onMinimize = () => {
-        mw.minimized = true;
-        mw.updatedAt = Date.now();
-        if (focusedWindowId === id)
-            focusedWindowId = null;
-        updateChip(id);
-        saveState();
-    };
+    handle.onFocus = () => { focusedWindowId = id; updateAllChips(); };
+    handle.onMinimize = () => minimizeWindow(id);
     handle.onClose = () => {
         windows.delete(id);
         removeChip(id);
@@ -427,9 +446,13 @@ export function openWindow(pluginName, opts = {}) {
         NodeGraph.onWindowClosed(id);
         saveState();
     };
-    handle.root.addEventListener('filehub:windowdragend', () => { mw.updatedAt = Date.now(); saveState(); });
-    handle.root.addEventListener('mouseup', () => { mw.updatedAt = Date.now(); saveState(); }, true);
-    handle.root.addEventListener('filehub:windowshown', () => { mw.updatedAt = Date.now(); saveState(); }, { once: true });
+    if (NodeGraph.hasPending(pluginName)) {
+        NodeGraph.onWindowCreated(id, handle.root, pluginName);
+    }
+    const saveGeometry = () => { mw.updatedAt = Date.now(); saveState(); };
+    handle.root.addEventListener('filehub:windowdragend', saveGeometry);
+    handle.root.addEventListener('mouseup', saveGeometry, true);
+    handle.root.addEventListener('filehub:windowshown', saveGeometry, { once: true });
     if (workspaceId === activeWorkspaceId) {
         createChip(mw, id);
     }
@@ -463,16 +486,13 @@ function createChip(mw, id) {
         if (e.target.closest('.filehub-taskbar-chip-close'))
             return;
         if (mw.minimized) {
-            mw.minimized = false;
-            mw.updatedAt = Date.now();
-            mw.handle.restore(); // fires onFocus → updateAllChips
-            saveState();
+            restoreWindow(id);
         }
         else if (focusedWindowId === id) {
-            mw.handle.minimize(); // fires onMinimize → updateChip
+            minimizeWindow(id);
         }
         else {
-            mw.handle.restore(); // bring to front without re-centering
+            mw.handle.restore(); // bring to front without changing minimized state
         }
     });
     chipContainer.appendChild(chip);

@@ -450,29 +450,21 @@ function openNodeWindow(savedWin) {
 }
 export function reconcileWindows(newWindows, newCables) {
     Workspace.beginBatchRestore();
-    const currentNodeIds = new Set(Workspace.getWindowIds().filter(id => {
+    const currentAllIds = new Set(Workspace.getWindowIds());
+    const currentNodeIds = new Set([...currentAllIds].filter(id => {
         const info = Workspace.getWindowInfo(id);
         return info && NodeGraph.getDef(info.pluginName) !== undefined;
     }));
     const newWinMap = new Map(newWindows.map(w => [w.id, w]));
-    // Close node windows absent from new state (synchronous via minimize-then-close)
+    // Close node windows absent from new state
     for (const id of currentNodeIds) {
         if (!newWinMap.has(id))
             Workspace.closeWindowNow(id);
     }
-    // Open windows new to this state
+    // Open node windows new to this state
     for (const savedWin of newWindows) {
-        if (!currentNodeIds.has(savedWin.id))
+        if (!currentAllIds.has(savedWin.id) && NodeGraph.getDef(savedWin.pluginName) !== undefined) {
             openNodeWindow(savedWin);
-    }
-    // Update geometry and minimized state of existing windows — LWW
-    for (const savedWin of newWindows) {
-        if (currentNodeIds.has(savedWin.id)) {
-            const info = Workspace.getWindowInfo(savedWin.id);
-            if (!info || (savedWin.updatedAt ?? 0) >= info.updatedAt) {
-                Workspace.applyWindowGeometry(savedWin.id, savedWin.x, savedWin.y, savedWin.width, savedWin.height, savedWin.updatedAt ?? 0);
-                Workspace.applyWindowMinimized(savedWin.id, savedWin.minimized, savedWin.updatedAt ?? 0);
-            }
         }
     }
     // Diff cables against the now-current window set
@@ -516,11 +508,6 @@ function windowsOrCablesChanged(state) {
     for (const id of incomingIds)
         if (!currentIds.has(id))
             return true;
-    for (const w of state.windows) {
-        const info = Workspace.getWindowInfo(w.id);
-        if (!info || (w.updatedAt ?? 0) > info.updatedAt)
-            return true;
-    }
     const currentCables = new Set(NodeGraph.getCablesState().map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`));
     if (currentCables.size !== state.cables.length)
         return true;

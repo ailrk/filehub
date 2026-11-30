@@ -488,32 +488,24 @@ export function reconcileWindows(
 ): void {
   Workspace.beginBatchRestore();
 
+  const currentAllIds  = new Set(Workspace.getWindowIds());
   const currentNodeIds = new Set(
-    Workspace.getWindowIds().filter(id => {
+    [...currentAllIds].filter(id => {
       const info = Workspace.getWindowInfo(id);
       return info && NodeGraph.getDef(info.pluginName) !== undefined;
     })
   );
   const newWinMap = new Map(newWindows.map(w => [w.id, w]));
 
-  // Close node windows absent from new state (synchronous via minimize-then-close)
+  // Close node windows absent from new state
   for (const id of currentNodeIds) {
     if (!newWinMap.has(id)) Workspace.closeWindowNow(id);
   }
 
-  // Open windows new to this state
+  // Open node windows new to this state
   for (const savedWin of newWindows) {
-    if (!currentNodeIds.has(savedWin.id)) openNodeWindow(savedWin);
-  }
-
-  // Update geometry and minimized state of existing windows — LWW
-  for (const savedWin of newWindows) {
-    if (currentNodeIds.has(savedWin.id)) {
-      const info = Workspace.getWindowInfo(savedWin.id);
-      if (!info || (savedWin.updatedAt ?? 0) >= info.updatedAt) {
-        Workspace.applyWindowGeometry(savedWin.id, savedWin.x, savedWin.y, savedWin.width, savedWin.height, savedWin.updatedAt ?? 0);
-        Workspace.applyWindowMinimized(savedWin.id, savedWin.minimized, savedWin.updatedAt ?? 0);
-      }
+    if (!currentAllIds.has(savedWin.id) && NodeGraph.getDef(savedWin.pluginName) !== undefined) {
+      openNodeWindow(savedWin);
     }
   }
 
@@ -546,7 +538,7 @@ export function reconcileWindows(
   Workspace.commitBatchRestore();
 }
 
-function activeHLinksChanged(state: Workspace.ProjectState): boolean {
+function activeHLinksChanged(state: Workspace.WorkspaceState): boolean {
   const wsId = Workspace.getActiveWorkspaceId();
   const incoming = state.workspaces.find(ws => ws.id === wsId);
   if (!incoming) return false;
@@ -556,15 +548,11 @@ function activeHLinksChanged(state: Workspace.ProjectState): boolean {
   return incoming.hLinks.some(h => (h.updatedAt ?? 0) > (localTs.get(h.id) ?? 0));
 }
 
-function windowsOrCablesChanged(state: Workspace.ProjectState): boolean {
-  const currentIds = new Set(Workspace.getWindowIds());
+function windowsOrCablesChanged(state: Workspace.WorkspaceState): boolean {
+  const currentIds  = new Set(Workspace.getWindowIds());
   const incomingIds = new Set(state.windows.map(w => w.id));
   if (currentIds.size !== incomingIds.size) return true;
   for (const id of incomingIds) if (!currentIds.has(id)) return true;
-  for (const w of state.windows) {
-    const info = Workspace.getWindowInfo(w.id);
-    if (!info || (w.updatedAt ?? 0) > info.updatedAt) return true;
-  }
   const currentCables = new Set(
     NodeGraph.getCablesState().map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`)
   );
@@ -572,7 +560,7 @@ function windowsOrCablesChanged(state: Workspace.ProjectState): boolean {
   return state.cables.some(c => !currentCables.has(`${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`));
 }
 
-function applyExternalState(state: Workspace.ProjectState): void {
+function applyExternalState(state: Workspace.WorkspaceState): void {
   const needsHomeRefresh    = activeHLinksChanged(state);
   const needsWinReconcile   = windowsOrCablesChanged(state);
 
