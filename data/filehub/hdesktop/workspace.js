@@ -213,6 +213,12 @@ function makeTaskbarPanel() {
     panel.id = 'filehub-taskbar-panel';
     panel.className = 'filehub-taskbar-panel';
     const lockOverlay = makeWorkspaceLockOverlay();
+    const minAllBtn = document.createElement('button');
+    minAllBtn.className = 'filehub-taskbar-panel-btn tooltip';
+    minAllBtn.setAttribute('data-tooltip', 'Minimize all windows');
+    minAllBtn.innerHTML = '<i class="bx bx-windows"></i>';
+    minAllBtn.addEventListener('click', () => toggleMinimizeAllWindows());
+    panel.appendChild(minAllBtn);
     const lockBtn = document.createElement('button');
     lockBtn.className = 'filehub-taskbar-panel-btn tooltip';
     lockBtn.setAttribute('data-tooltip', 'Lock workspace');
@@ -497,6 +503,16 @@ function restoreWindow(id) {
     NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
     mw.handle.restore(); // display='', bringToFront, fires onFocus(→focusedWindowId+chips), windowmoved
     saveState();
+}
+export function toggleMinimizeAllWindows() {
+    const active = [...windows.values()].filter(mw => mw.workspaceId === activeWorkspaceId);
+    const allMinimized = active.length > 0 && active.every(mw => mw.minimized);
+    if (allMinimized) {
+        active.forEach(mw => restoreWindow(mw.handle.id));
+    }
+    else {
+        active.forEach(mw => minimizeWindow(mw.handle.id));
+    }
 }
 export function openWindow(pluginName, opts = {}) {
     if (!chipContainer) {

@@ -394,7 +394,7 @@ hr {
  *  811–4901  ports / per-window overlays (window_z + 1)
  *   750   node-graph cable SVG
  *  1500   balloon notifications
- *  5000   modals  ← must exceed Z_WIN_MAX
+ *  5000   modals / viewer  ← must exceed Z_WIN_MAX
  *  9999   tooltips
  * ---------------------------------------- */
 

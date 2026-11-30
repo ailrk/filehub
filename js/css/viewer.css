@@ -21,6 +21,7 @@
 .viewer-container {
   position: fixed;
   inset: 0;
+  z-index: 5000;
   direction: ltr;
   line-height: 0;
   overflow: hidden;
