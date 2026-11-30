@@ -1,4 +1,4 @@
-import * as Client from './client.js';
+import * as Client from '../client.js';
 export function register() {
     document.addEventListener('dragstart', onDragStart);
     document.addEventListener('drop', onDrop);

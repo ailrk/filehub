@@ -5,7 +5,7 @@
 
 declare var htmx: any;
 
-import { showShareModal, showNewFileModal, showNewFolderModal } from './modal.js';
+import { showShareModal, showNewFileModal, showNewFolderModal } from '../hshared-modal.js';
 
 export function register() {
   document.addEventListener('click', onDocumentClick);

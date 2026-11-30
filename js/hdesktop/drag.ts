@@ -4,7 +4,7 @@
  * Registered once on document — no re-registration after htmx swaps.
  */
 declare var htmx: any;
-import * as Client from './client.js';
+import * as Client from '../client.js';
 
 export function register() {
   document.addEventListener('dragstart',  onDragStart);

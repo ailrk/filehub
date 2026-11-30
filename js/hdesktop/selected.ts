@@ -1,5 +1,5 @@
 declare var htmx: any;
-import * as Client from './client.js';
+import * as Client from '../client.js';
 
 /*
  * Desktop multi-select:

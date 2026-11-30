@@ -1,0 +1,389 @@
+import { uid } from './uid.js';
+import { Rational } from './def';
+
+// ---------------------------------------------------------------------------
+// Modal
+// ---------------------------------------------------------------------------
+
+export function registerModal() {
+  document.addEventListener('click', onModalClick, { capture: true });
+  document.addEventListener('Close', onModalClose as EventListener, { capture: true });
+}
+
+function onModalClick(e: MouseEvent) {
+  const target = e.target as Element;
+  if (target.closest('[data-close-modal]') || target.closest('.modal-underlay')) {
+    const modal = target.closest<HTMLElement>('.modal');
+    if (modal) {
+      e.stopPropagation();
+      closeModal(modal);
+    }
+  }
+}
+
+function onModalClose(e: Event) {
+  const target = e.target as Element;
+  const modal = target.matches('.modal')
+    ? (target as HTMLElement)
+    : target.closest<HTMLElement>('.modal');
+  if (modal) closeModal(modal);
+}
+
+export function closeModal(modal: HTMLElement) {
+  if (modal.classList.contains('closing')) return;
+  modal.classList.add('closing');
+  modal.addEventListener('animationend', () => modal.remove(), { once: true });
+}
+
+export function makeModal(id: string): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal';
+  const underlay = document.createElement('div');
+  underlay.className = 'modal-underlay';
+  const content = document.createElement('div');
+  content.className = 'modal-content';
+  content.id = id;
+  wrap.appendChild(underlay);
+  wrap.appendChild(content);
+  return wrap;
+}
+
+export function appendModal(modal: HTMLElement): void {
+  document.getElementById('index')?.appendChild(modal);
+}
+
+export function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function formatDate(iso: string): string {
+  if (!iso) return '-';
+  try {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return iso;
+  }
+}
+
+export function toReadableSize(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log2(bytes) / 10), units.length - 1);
+  const val = bytes / Math.pow(1024, i);
+  return (val < 10 ? val.toFixed(1) : Math.round(val).toString()) + ' ' + units[i];
+}
+
+// ---------------------------------------------------------------------------
+// Balloon
+// ---------------------------------------------------------------------------
+
+export type MessageKind
+  = 'ErrorMsg'
+  | 'ProgressedMsg'
+  | 'InfoMsg'
+
+export type Message
+  = { kind: 'ErrorMsg';      msg: string; duration: number; }
+  | { kind: 'ProgressedMsg'; taskId: number; msg: string; progress: Rational; }
+  | { kind: 'InfoMsg';       msg: string; duration: number; }
+
+const longLivedBalloons: Map<number, HTMLElement> = new Map();
+
+export function pushBalloon(message: Message) {
+  switch (message.kind) {
+    case 'ErrorMsg':      pushErrorMsgBalloon(message.msg, message.duration);               break;
+    case 'ProgressedMsg': pushProgressBarBalloon(message.msg, message.taskId, message.progress); break;
+    case 'InfoMsg':       pushInfoMsgBalloon(message.msg, message.duration);                break;
+  }
+}
+
+function pushErrorMsgBalloon(message: string, duration = 3000) {
+  const container = document.getElementById('balloon-container')!;
+  const balloon = document.createElement('div');
+  balloon.classList.add('balloon', 'balloon-err-msg');
+  balloon.innerHTML = `<i class="bx bx-error-circle"></i> ${message}`;
+  container.appendChild(balloon);
+  setTimeout(() => {
+    balloon.style.opacity = '0';
+    balloon.style.transition = 'opacity 0.5s';
+    setTimeout(() => balloon.remove(), 500);
+  }, duration);
+}
+
+function pushInfoMsgBalloon(message: string, duration = 3000) {
+  const container = document.getElementById('balloon-container')!;
+  const balloon = document.createElement('div');
+  balloon.classList.add('balloon', 'balloon-info-msg');
+  balloon.innerHTML = `<i class="bx bx-check-circle"></i> ${message}`;
+  container.appendChild(balloon);
+  setTimeout(() => {
+    balloon.style.opacity = '0';
+    balloon.style.transition = 'opacity 0.5s';
+    setTimeout(() => balloon.remove(), 500);
+  }, duration);
+}
+
+function pushProgressBarBalloon(message: string, taskId: number, progress: Rational) {
+  const { numerator, denominator } = progress;
+  const percent = Math.min(100, Math.max(0, (numerator / denominator) * 100));
+
+  if (longLivedBalloons.get(taskId)) {
+    const balloon = document.getElementById(`progress-balloon-${taskId}`);
+    if (balloon === null) { deleteLongLivedBalloon(taskId); return; }
+    balloon.innerHTML = `
+      <span>${message}</span>
+      <div class="progress-container"><div class="progress-bar"></div></div>`;
+    (balloon.querySelector('.progress-bar') as HTMLElement).style.width = `${percent}%`;
+    if (numerator / denominator === 1) {
+      setTimeout(() => {
+        balloon.style.opacity = '0';
+        balloon.style.transition = 'opacity 1s';
+        setTimeout(() => deleteLongLivedBalloon(taskId), 1100);
+      }, 500);
+    }
+  } else {
+    if (numerator / denominator === 1) return;
+    const container = document.getElementById('balloon-container')!;
+    const balloon = document.createElement('div');
+    balloon.classList.add('balloon', 'balloon-progress-msg');
+    balloon.id = `progress-balloon-${taskId}`;
+    balloon.innerHTML = `
+      <span>${message}</span>
+      <div class="progress-container"><div class="progress-bar"></div></div>`;
+    (balloon.querySelector('.progress-bar') as HTMLElement).style.width = `${percent}%`;
+    container.appendChild(balloon);
+    longLivedBalloons.set(taskId, balloon);
+  }
+}
+
+export function deleteLongLivedBalloon(id: number): number {
+  const balloon = longLivedBalloons.get(id);
+  if (balloon) { balloon.remove(); longLivedBalloons.delete(id); }
+  return longLivedBalloons.size;
+}
+
+// ---------------------------------------------------------------------------
+// Window
+// ---------------------------------------------------------------------------
+
+let _topZ = 800;
+const Z_BAND = 10; // each window occupies +0 (body) and +1 (per-window overlays)
+
+function bringToFront(el: HTMLElement) {
+  _topZ += Z_BAND;
+  el.style.zIndex = String(_topZ);
+  el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+}
+
+export interface WindowHandle {
+  readonly id: string;
+  readonly root: HTMLElement;
+  readonly body: HTMLElement;
+  onFocus?:    () => void;
+  onMinimize?: () => void;
+  onClose?:    () => void;
+  show(): void;
+  close(): void;
+  minimize(): void;
+  restore(): void;
+}
+
+export interface WindowOptions {
+  id?:        string;
+  title?:     string;
+  width?:     number;
+  height?:    number;
+  x?:         number;
+  y?:         number;
+  container?: HTMLElement;
+}
+
+export function createWindow(opts: WindowOptions = {}): WindowHandle {
+  const id = opts.id ?? uid();
+  const win = document.createElement('div');
+  win.className = 'filehub-window';
+
+  const titlebar = document.createElement('div');
+  titlebar.className = 'filehub-window-titlebar';
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'filehub-window-title';
+  titleEl.textContent = opts.title ?? '';
+
+  const controls = document.createElement('div');
+  controls.className = 'filehub-window-controls';
+
+  const minBtn = document.createElement('button');
+  minBtn.className = 'filehub-window-btn';
+  minBtn.setAttribute('aria-label', 'Minimize');
+  minBtn.innerHTML = `<i class="bx bx-minus"></i>`;
+  minBtn.addEventListener('click', () => handle.minimize());
+
+  type SavedGeom = { left: string; top: string; width: string; height: string };
+  let saved: SavedGeom | null = null;
+
+  const maxBtn = document.createElement('button');
+  maxBtn.className = 'filehub-window-btn';
+  maxBtn.setAttribute('aria-label', 'Maximize');
+  maxBtn.innerHTML = `<i class="bx bx-expand"></i>`;
+  maxBtn.addEventListener('click', () => {
+    const isMax = win.classList.toggle('filehub-window-maximized');
+    const icon  = maxBtn.querySelector('i')!;
+    if (isMax) {
+      saved = { left: win.style.left, top: win.style.top,
+                width: win.style.width, height: win.style.height };
+      icon.className = 'bx bx-collapse';
+    } else {
+      if (saved) {
+        win.style.left = saved.left; win.style.top  = saved.top;
+        win.style.width = saved.width; win.style.height = saved.height;
+      }
+      icon.className = 'bx bx-expand';
+    }
+  });
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'filehub-window-btn';
+  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
+  closeBtn.addEventListener('click', () => handle.close());
+
+  controls.appendChild(minBtn);
+  controls.appendChild(maxBtn);
+  controls.appendChild(closeBtn);
+  titlebar.appendChild(titleEl);
+  titlebar.appendChild(controls);
+
+  const body = document.createElement('div');
+  body.className = 'filehub-window-body';
+
+  win.appendChild(titlebar);
+  win.appendChild(body);
+
+  /* Declare handle early so event listeners can reference it safely.
+   * All listeners fire asynchronously so handle is always assigned by then. */
+  let handle!: WindowHandle;
+
+  win.addEventListener('mousedown', () => {
+    bringToFront(win);
+    handle.onFocus?.();
+  }, { capture: true });
+
+  titlebar.addEventListener('mousedown', (e: MouseEvent) => {
+    if ((e.target as Element).closest('button')) return;
+    if (win.classList.contains('filehub-window-maximized')) return;
+    e.preventDefault();
+
+    const ox = e.clientX - win.offsetLeft;
+    const oy = e.clientY - win.offsetTop;
+
+    const onMove = (ev: MouseEvent) => {
+      win.style.left = (ev.clientX - ox) + 'px';
+      win.style.top  = (ev.clientY - oy) + 'px';
+      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup',   onUp);
+      win.dispatchEvent(new CustomEvent('filehub:windowdragend'));
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup',   onUp);
+  });
+
+  handle = {
+    id, root: win, body,
+
+    show() {
+      if (opts.width)  win.style.width  = opts.width  + 'px';
+      if (opts.height) win.style.height = opts.height + 'px';
+
+      win.style.visibility = 'hidden';
+      (opts.container ?? document.body).appendChild(win);
+      if (opts.x != null && opts.y != null) {
+        win.style.left = opts.x + 'px';
+        win.style.top  = opts.y + 'px';
+      } else {
+        const w = win.offsetWidth;
+        const h = win.offsetHeight;
+        win.style.left = Math.round((window.innerWidth  - w) / 2) + 'px';
+        win.style.top  = Math.round((window.innerHeight - h) / 2) + 'px';
+      }
+      win.style.visibility = '';
+      bringToFront(win);
+      handle.onFocus?.();
+      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+      win.dispatchEvent(new CustomEvent('filehub:windowshown'));
+      // zoomIn animation uses transform:scale which skews getBoundingClientRect;
+      // fire again after animation so ports get the correct final rect.
+      win.addEventListener('animationend', () => {
+        win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+      }, { once: true });
+    },
+
+    close() {
+      if (win.style.display === 'none') { win.remove(); handle.onClose?.(); return; }
+      win.classList.add('filehub-window-closing');
+      win.addEventListener('animationend', () => { win.remove(); handle.onClose?.(); }, { once: true });
+    },
+
+    minimize() { win.style.display = 'none'; handle.onMinimize?.(); },
+
+    restore() {
+      win.style.display = '';
+      void win.offsetWidth; // force reflow so getBoundingClientRect is accurate when ports reposition
+      bringToFront(win);
+      handle.onFocus?.();
+      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+    },
+  };
+
+  return handle;
+}
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+
+export interface Tab {
+  label: string;
+  content: HTMLElement;
+}
+
+export function makeTabs(tabs: Tab[]): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'tab-root';
+
+  const bar = document.createElement('div');
+  bar.className = 'tab-bar';
+
+  const panels = document.createElement('div');
+  panels.className = 'tab-panels';
+
+  const btns: HTMLButtonElement[] = [];
+
+  tabs.forEach((tab, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (i === 0 ? ' tab-btn--active' : '');
+    btn.textContent = tab.label;
+    bar.appendChild(btn);
+    btns.push(btn);
+
+    tab.content.classList.add('tab-panel');
+    if (i !== 0) tab.content.classList.add('tab-panel--hidden');
+    panels.appendChild(tab.content);
+
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove('tab-btn--active'));
+      tabs.forEach(t => t.content.classList.add('tab-panel--hidden'));
+      btn.classList.add('tab-btn--active');
+      tab.content.classList.remove('tab-panel--hidden');
+    });
+  });
+
+  root.appendChild(bar);
+  root.appendChild(panels);
+  return root;
+}

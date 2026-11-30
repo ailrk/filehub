@@ -2,11 +2,12 @@
  * Home canvas — renders HLink icons on the spatial Home target canvas.
  */
 
-import * as Workspace from './hdesktop-workspace.js';
-import type { HLink } from './hdesktop-workspace.js';
-import { makeMenu, makeClickItem, initMenuFixed } from './hdesktop-contextmenu.js';
-import * as Modal from './modal.js';
-import Viewer from './viewer.js';
+import * as Workspace from './workspace.js';
+import type { HLink } from './workspace.js';
+import { makeMenu, makeClickItem, initMenuFixed } from './contextmenu.js';
+import { showShareModal } from '../hshared-modal.js';
+import { showFileDetailModal } from './modal.js';
+import Viewer from '../viewer.js';
 
 declare var htmx: any;
 
@@ -225,11 +226,11 @@ function showHLinkMenu(lnk: HLink, clientX: number, clientY: number): void {
   menu.appendChild(dl);
 
   menu.appendChild(makeClickItem('Share', 'bxs-share-alt', () => {
-    Modal.showShareModal(lnk.clientPath);
+    showShareModal(lnk.clientPath);
   }));
 
   menu.appendChild(makeClickItem('Details', 'bx-detail', () => {
-    Modal.showFileDetailModal(
+    showFileDetailModal(
       lnk.label ?? basename(lnk.path),
       lnk.mtime,
       lnk.atime,

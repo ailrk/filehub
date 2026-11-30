@@ -1,6 +1,6 @@
-import * as Balloon from './balloon.js';
-import * as Workspace from './hdesktop-workspace.js';
-import * as Client from './client.js';
+import * as Balloon from '../widget.js';
+import * as Workspace from './workspace.js';
+import * as Client from '../client.js';
 export function createPluginUI(pluginName) {
     return {
         window(opts = {}) {

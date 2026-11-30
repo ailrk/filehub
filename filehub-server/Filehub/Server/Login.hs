@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE CPP #-}
 module Filehub.Server.Login where
 
 import Filehub.Prelude
@@ -97,7 +98,11 @@ loginAuthSimple sessionId _ form@(LoginForm username _) =  do
                 { setCookieName     = "authId"
                 , setCookieValue    = bytes
                 , setCookieExpires  = Just session.expireDate
+#ifdef DEBUG
+                , setCookieHttpOnly = False
+#else
                 , setCookieHttpOnly = True
+#endif
                 , setCookiePath     = Just "/"
                 , setCookieSecure   = True
                 , setCookieSameSite = Just sameSiteStrict
@@ -154,7 +159,11 @@ loginAuthOIDCCallback sessionId _ (Just code) (Just state) _ _ _ _ = do
             { setCookieName     = "authId"
             , setCookieValue    = bytes
             , setCookieExpires  = Just session.expireDate
+#ifdef DEBUG
+            , setCookieHttpOnly = False
+#else
             , setCookieHttpOnly = True
+#endif
             , setCookiePath     = Just "/"
             , setCookieSecure   = True
             , setCookieSameSite = Just sameSiteStrict
@@ -190,7 +199,11 @@ logout sessionId _ = do
             { setCookieName     = "authId"
             , setCookieValue    = bytes
             , setCookieExpires  = Just session.expireDate
+#ifdef DEBUG
+            , setCookieHttpOnly = False
+#else
             , setCookieHttpOnly = True
+#endif
             , setCookiePath     = Just "/"
             , setCookieSecure   = True
             , setCookieSameSite = Just sameSiteStrict

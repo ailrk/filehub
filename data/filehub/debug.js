@@ -1,19 +1,26 @@
-/ Simple debug utility to output log as html */;
-export function init() {
-    // Reference to an output container, use 'pre' styling for JSON output
-    let output = document.createElement('pre');
-    output.style.pointerEvents = 'none';
-    output.classList.add('debug');
-    document.body.appendChild(output);
-    // Reference to native method(s)
-    let oldLog = console.log;
-    console.log = function (...items) {
-        // Call native method first
-        oldLog.apply(this, items);
-        // Use JSON to transform objects, all others display normally
-        items.forEach((item, i) => {
-            items[i] = (typeof item === 'object' ? JSON.stringify(item, null, 4) : item);
-        });
-        output.innerHTML = items.join(' ') + '<br />' + output.innerHTML;
-    };
+/*
+ * Debug-only module.
+ *
+ * Workspace sync log: records every PUT send, GET receive, and
+ * WorkspaceStateChanged SSE event so you can replay the sync history
+ * in the debug modal.
+ */
+const MAX_ENTRIES = 1000;
+const _log = [];
+function push(dir, label, detail) {
+    _log.push({ dir, label, detail, ts: Date.now() });
+    if (_log.length > MAX_ENTRIES)
+        _log.shift();
+}
+export function logWorkspaceSend(detail) {
+    push('send', 'PUT /workspace/state', detail);
+}
+export function logWorkspaceRecv(detail) {
+    push('recv', 'GET /workspace/state', detail);
+}
+export function logWorkspaceEvent(detail) {
+    push('event', 'SSE WorkspaceStateChanged', detail);
+}
+export function getSyncLog() {
+    return _log;
 }

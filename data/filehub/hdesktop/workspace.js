@@ -3,9 +3,9 @@
  * Renders and updates the taskbar. WorkspaceState is designed to be
  * serialized to a file for save/load without server involvement.
  */
-import { createWindow } from './hdesktop-window.js';
-import * as NodeGraph from './hdesktop-nodeGraph.js';
-import { uid } from './uid.js';
+import { createWindow } from '../widget.js';
+import * as NodeGraph from './nodeGraph.js';
+import { uid } from '../uid.js';
 export const WORKSPACE_STATE_VERSION = 1;
 // ---------------------------------------------------------------------------
 // State

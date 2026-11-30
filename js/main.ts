@@ -6,26 +6,28 @@ declare global {
   interface HTMLVideoElement { _hoverInited?: boolean; }
 }
 
-import * as Balloon from './balloon.js';
+import * as Balloon from './widget.js';
 import * as Cookie from './cookie.js';
-import * as DesktopContextmenu from './hdesktop-contextmenu.js';
-import * as DesktopDrag from './hdesktop-drag.js';
-import * as DesktopScroll from './hdesktop-scroll.js';
-import * as DesktopSelected from './hdesktop-selected.js';
-import * as DesktopSort from './hdesktop-sort.js';
-import * as MobileCloseSidebar from './hmobile-closeSidebar.js';
-import * as MobilePanel from './hmobile-panel.js';
-import * as MobileSelected from './hmobile-selected.js';
-import * as Modal from './modal.js';
-import * as Home from './hdesktop-home.js';
-import * as NodeGraph from './hdesktop-nodeGraph.js';
-import * as Workspace from './hdesktop-workspace.js';
+import * as DesktopContextmenu from './hdesktop/contextmenu.js';
+import * as DesktopDrag from './hdesktop/drag.js';
+import * as DesktopScroll from './hdesktop/scroll.js';
+import * as DesktopSelected from './hdesktop/selected.js';
+import * as DesktopSort from './hdesktop/sort.js';
+import * as MobileCloseSidebar from './hmobile/closeSidebar.js';
+import * as MobilePanel from './hmobile/panel.js';
+import * as MobileSelected from './hmobile/selected.js';
+import { registerModal, makeModal, appendModal, esc, makeTabs } from './widget.js';
+import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
+import * as Home from './hdesktop/home.js';
+import * as NodeGraph from './hdesktop/nodeGraph.js';
+import * as Workspace from './hdesktop/workspace.js';
 import Viewer from './viewer.js';
 import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, TaskFailed, UploadProgressed } from './def.js';
 import { Display } from './def.js';
-import { createPluginUI } from './hdesktop-pluginUI.js';
+import { createPluginUI } from './hdesktop/pluginUI.js';
 import { i18n } from './i18n.js';
 import * as Client from './client.js';
+import * as Debug from './debug.js';
 
 const balloonWaitTime = 2000;
 let viewer: Viewer | null = null;
@@ -39,7 +41,7 @@ let evtSource: EventSource | null;
 const taskLabels: Map<number, string> = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
-  Modal.register();
+  registerModal();
   Client.init();
 
   document.addEventListener('click', onActionClick);
@@ -174,10 +176,11 @@ function onActionClick(e: MouseEvent): void {
   const btn = (e.target as Element).closest<HTMLElement>('[data-action]');
   if (!btn) return;
   switch (btn.dataset.action) {
-    case 'new-folder':     Modal.showNewFolderModal(); break;
-    case 'new-file':       Modal.showNewFileModal();   break;
-    case 'toggle-theme':   handleToggleTheme(btn);            break;
-    case 'toggle-sidebar': handleToggleSidebar();             break;
+    case 'new-folder':     showNewFolderModal();    break;
+    case 'new-file':       showNewFileModal();      break;
+    case 'toggle-theme':   handleToggleTheme(btn); break;
+    case 'toggle-sidebar': handleToggleSidebar();  break;
+    case 'debug-modal':    openDebugModal();        break;
   }
 }
 
@@ -644,6 +647,7 @@ function scheduleRemotePush(state: Workspace.WorkspaceState): void {
 async function pushRemoteState(state: Workspace.WorkspaceState): Promise<void> {
   _remotePushTimer = null;
   try {
+    Debug.logWorkspaceSend(`${state.workspaces.length} ws, ${state.windows.length} win`);
     const res = await Client.filehubFetch('/workspace/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -652,20 +656,30 @@ async function pushRemoteState(state: Workspace.WorkspaceState): Promise<void> {
     if (res.ok) {
       const ack = await res.json() as { serverVersion: number };
       Workspace.setLastServerVersion(ack.serverVersion);
+      Debug.logWorkspaceSend(`ack serverVersion=${ack.serverVersion}`);
+    } else {
+      Debug.logWorkspaceSend(`error ${res.status}`);
     }
-  } catch {}
+  } catch (err) {
+    Debug.logWorkspaceSend(`exception: ${err}`);
+  }
 }
 
 async function fetchRemoteState(): Promise<void> {
   try {
     const res = await Client.filehubFetch('/workspace/state');
-    if (!res.ok) return;
+    if (!res.ok) { Debug.logWorkspaceRecv(`error ${res.status}`); return; }
     const data = await res.json() as { serverVersion: number; state: Workspace.WorkspaceState | null };
     if (data.state && data.serverVersion > Workspace.getLastServerVersion()) {
       Workspace.setLastServerVersion(data.serverVersion);
+      Debug.logWorkspaceRecv(`serverVersion=${data.serverVersion} ${data.state.workspaces.length} ws`);
       applyExternalState(data.state);
+    } else {
+      Debug.logWorkspaceRecv(`no-op serverVersion=${data.serverVersion} (local=${Workspace.getLastServerVersion()})`);
     }
-  } catch {}
+  } catch (err) {
+    Debug.logWorkspaceRecv(`exception: ${err}`);
+  }
 }
 
 function startListenSSE() {
@@ -738,7 +752,133 @@ function startListenSSE() {
     const data = JSON.parse(e.data) as { serverVersion: number; state: Workspace.WorkspaceState };
     if (data.serverVersion > Workspace.getLastServerVersion()) {
       Workspace.setLastServerVersion(data.serverVersion);
+      Debug.logWorkspaceEvent(`serverVersion=${data.serverVersion} ${data.state.workspaces.length} ws`);
       applyExternalState(data.state);
+    } else {
+      Debug.logWorkspaceEvent(`stale serverVersion=${data.serverVersion} (local=${Workspace.getLastServerVersion()}), skipped`);
     }
+  });
+}
+
+
+function openDebugModal(): void {
+  const modal = makeModal('debug-modal');
+  const content = modal.querySelector('.modal-content')!;
+
+  const titleBar = document.createElement('div');
+  titleBar.className = 'modal-title-bar';
+  titleBar.innerHTML = `<span class="bold">Debug</span>
+    <div class="btn-modal-close" data-close-modal="true"><i class="bx bx-x"></i></div>`;
+  content.appendChild(titleBar);
+
+  // ---- tab: state ----
+  const stateEl = document.createElement('div');
+  stateEl.className = 'debug-tab-panel';
+
+  function stateRow(k: string, v: string): string {
+    return `<div class="debug-state-row"><span class="debug-state-key">${esc(k)}</span><span class="debug-state-val">${esc(v)}</span></div>`;
+  }
+  function stateBlock(label: string, rows: string[]): string {
+    const body = rows.length ? rows.join('') : '<div class="debug-state-empty">(empty)</div>';
+    return `<div class="debug-state-block"><div class="debug-modal-section-label">${label}</div>${body}</div>`;
+  }
+  function renderStateBlocks(): string {
+    const cookieRows = document.cookie.split(';')
+      .map(c => c.trim()).filter(Boolean)
+      .map(c => { const eq = c.indexOf('='); return stateRow(eq >= 0 ? c.slice(0, eq) : c, eq >= 0 ? c.slice(eq + 1) : ''); });
+    const ssRows = Object.entries(sessionStorage)
+      .map(([k, v]) => stateRow(k, v.length > 80 ? v.slice(0, 80) + '…' : v));
+    const lsRows = Object.keys(localStorage)
+      .map(k => { const v = localStorage.getItem(k) ?? ''; return stateRow(k, v.length > 60 ? `${v.length} chars` : v); });
+    return stateBlock('cookies', cookieRows)
+      + stateBlock('sessionStorage', ssRows)
+      + stateBlock('localStorage', lsRows);
+  }
+
+  stateEl.innerHTML = `
+    <div class="debug-modal-section">
+      <div class="debug-modal-section-label">Clear individual stores</div>
+      <div class="debug-modal-actions">
+        <button class="btn btn-accent debug-btn" id="debug-clear-ls">localStorage</button>
+        <button class="btn btn-accent debug-btn" id="debug-clear-ss">sessionStorage</button>
+        <button class="btn btn-accent debug-btn" id="debug-clear-cookies">cookies</button>
+        <button class="btn btn-accent debug-btn" id="debug-logout">logout</button>
+      </div>
+    </div>
+    <div class="debug-modal-sep"></div>
+    <div class="debug-modal-section">
+      <div class="debug-modal-section-label">Tabula rasa — clears everything and reloads</div>
+      <button class="btn btn-accent debug-btn" id="debug-tabula-rasa">Tabula rasa</button>
+    </div>
+    <div class="debug-modal-sep"></div>
+    <div id="debug-state-display">${renderStateBlocks()}</div>`;
+
+  // ---- tab: workspace sync log ----
+  const logEl = document.createElement('div');
+  logEl.className = 'debug-tab-panel';
+
+  const logContainer = document.createElement('div');
+  logContainer.className = 'debug-sync-log';
+
+  const entries = Debug.getSyncLog();
+  if (entries.length === 0) {
+    logContainer.innerHTML = '<div class="debug-sync-log-empty">No sync events recorded yet.</div>';
+  } else {
+    const dirLabel: Record<Debug.SyncDir, string> = { send: '→', recv: '←', event: '⚡' };
+    logContainer.innerHTML = entries.map(e => {
+      const time = new Date(e.ts).toISOString().slice(11, 23);
+      return `<div class="debug-sync-row debug-sync-${e.dir}">` +
+        `<span class="debug-sync-time">${esc(time)}</span>` +
+        `<span class="debug-sync-dir">${dirLabel[e.dir]}</span>` +
+        `<span class="debug-sync-label">${esc(e.label)}</span>` +
+        `<span class="debug-sync-detail">${esc(e.detail)}</span>` +
+        `</div>`;
+    }).join('');
+  }
+  logEl.appendChild(logContainer);
+
+  const tabs = makeTabs([
+    { label: 'State', content: stateEl },
+    { label: 'Workspace Sync Log', content: logEl },
+  ]);
+  content.appendChild(tabs);
+
+  appendModal(modal);
+  logContainer.scrollTop = logContainer.scrollHeight;
+
+  async function serverLogout(): Promise<void> {
+    try { await fetch('/logout', { method: 'POST' }); } catch {}
+  }
+  function refreshStateDisplay(): void {
+    stateEl.querySelector('#debug-state-display')!.innerHTML = renderStateBlocks();
+  }
+
+  stateEl.querySelector('#debug-clear-ls')!.addEventListener('click', () => {
+    localStorage.clear();
+    (stateEl.querySelector('#debug-clear-ls') as HTMLButtonElement).textContent = 'cleared ✓';
+    refreshStateDisplay();
+  });
+  stateEl.querySelector('#debug-clear-ss')!.addEventListener('click', () => {
+    sessionStorage.clear();
+    (stateEl.querySelector('#debug-clear-ss') as HTMLButtonElement).textContent = 'cleared ✓';
+    refreshStateDisplay();
+  });
+  stateEl.querySelector('#debug-clear-cookies')!.addEventListener('click', () => {
+    document.cookie.split(';').forEach(c => {
+      const name = c.split('=')[0].trim();
+      document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
+    });
+    (stateEl.querySelector('#debug-clear-cookies') as HTMLButtonElement).textContent = 'cleared ✓';
+    refreshStateDisplay();
+  });
+  stateEl.querySelector('#debug-logout')!.addEventListener('click', async () => {
+    await serverLogout();
+    (stateEl.querySelector('#debug-logout') as HTMLButtonElement).textContent = 'done ✓';
+  });
+  stateEl.querySelector('#debug-tabula-rasa')!.addEventListener('click', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    await serverLogout();
+    window.location.href = '/';
   });
 }

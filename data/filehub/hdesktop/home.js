@@ -1,10 +1,11 @@
 /*
  * Home canvas — renders HLink icons on the spatial Home target canvas.
  */
-import * as Workspace from './hdesktop-workspace.js';
-import { makeMenu, makeClickItem, initMenuFixed } from './hdesktop-contextmenu.js';
-import * as Modal from './modal.js';
-import Viewer from './viewer.js';
+import * as Workspace from './workspace.js';
+import { makeMenu, makeClickItem, initMenuFixed } from './contextmenu.js';
+import { showShareModal } from '../hshared-modal.js';
+import { showFileDetailModal } from './modal.js';
+import Viewer from '../viewer.js';
 let canvasEl = null;
 // ---------------------------------------------------------------------------
 // Public API
@@ -193,10 +194,10 @@ function showHLinkMenu(lnk, clientX, clientY) {
     dl.innerHTML = `<i class="bx bx-download"></i><span>Download</span>`;
     menu.appendChild(dl);
     menu.appendChild(makeClickItem('Share', 'bxs-share-alt', () => {
-        Modal.showShareModal(lnk.clientPath);
+        showShareModal(lnk.clientPath);
     }));
     menu.appendChild(makeClickItem('Details', 'bx-detail', () => {
-        Modal.showFileDetailModal(lnk.label ?? basename(lnk.path), lnk.mtime, lnk.atime, lnk.size, lnk.mime);
+        showFileDetailModal(lnk.label ?? basename(lnk.path), lnk.mtime, lnk.atime, lnk.size, lnk.mime);
     }));
     menu.appendChild(document.createElement('hr'));
     menu.appendChild(makeClickItem('Rename label', 'bxs-rename', () => {

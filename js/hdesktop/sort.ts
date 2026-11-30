@@ -1,4 +1,4 @@
-import * as Client from './client.js';
+import * as Client from '../client.js';
 
 export function register(): void {
   document.addEventListener('click', onSortClick);

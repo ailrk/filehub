@@ -6,14 +6,16 @@ interface ToolbarEntry    { mime: string; label: string; action: EntryAction; }
 interface FilehubPlugin   { name: string; contextMenu: ContextMenuEntry[]; toolbar: ToolbarEntry[]; }
 declare var filehubPlugins: FilehubPlugin[] | undefined;
 
-import { i18n } from './i18n.js';
-import * as Client from './client.js';
-import * as Modal from './modal.js';
-import * as Home from './hdesktop-home.js';
-import * as Workspace from './hdesktop-workspace.js';
-import Viewer from './viewer.js';
-import { createPluginUI } from './hdesktop-pluginUI.js';
-import * as NodeGraph from './hdesktop-nodeGraph.js';
+import { i18n } from '../i18n.js';
+import * as Client from '../client.js';
+import { makeModal, appendModal, esc } from '../widget.js';
+import { showShareModal, showNewFileModal, showNewFolderModal } from '../hshared-modal.js';
+import { showFileDetailModal } from './modal.js';
+import * as Home from './home.js';
+import * as Workspace from './workspace.js';
+import Viewer from '../viewer.js';
+import { createPluginUI } from './pluginUI.js';
+import * as NodeGraph from './nodeGraph.js';
 
 function openViewer(path: string) {
   const v = new Viewer(path);
@@ -127,7 +129,23 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
 
   if (!readOnly) {
     const renameEl = makeClickItem(t.rename, 'bxs-rename', () => {
-      Modal.showRenameModal(path);
+      const filename = decodeURIComponent(path).split('/').pop() ?? path;
+      const modal = makeModal('rename-modal');
+      const content = modal.querySelector('.modal-content')!;
+      content.innerHTML = `
+        <div class="modal-title-bar">
+          <span class="bold">${esc(t.modal_confirm)}</span>
+          <div class="btn-modal-close" data-close-modal="true"><i class="bx bx-x"></i></div>
+        </div>
+        <form class="simple-modal-form" hx-post="/files/rename" hx-target="#view" hx-swap="outerHTML"
+              hx-on::after-request="this.closest('.modal').dispatchEvent(new Event('Close'))">
+          <input type="hidden" name="old" value="${esc(path)}">
+          <input class="form-control" type="text" name="new" value="${esc(filename)}">
+          <button class="btn btn-accent" type="submit">${esc(t.modal_confirm)}</button>
+        </form>`;
+      appendModal(modal);
+      htmx.process(modal);
+      (modal.querySelector('input[name="new"]') as HTMLInputElement | null)?.select();
     });
     menu.appendChild(renameEl);
 
@@ -138,12 +156,12 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
   }
 
   const shareEl = makeClickItem(t.share, 'bxs-share-alt', () => {
-    Modal.showShareModal(path);
+    showShareModal(path);
   });
   menu.appendChild(shareEl);
 
   const detailEl = makeClickItem(t.details, 'bx-detail', () => {
-    Modal.showFileDetailModal(
+    showFileDetailModal(
       item.dataset.name ?? '',
       item.dataset.mtime ?? '',
       item.dataset.atime ?? '',
@@ -230,10 +248,10 @@ function buildMenuBackground(): HTMLElement {
   const menu = makeMenu();
 
   menu.appendChild(makeClickItem(t.new_folder, 'bxs-folder-plus', () => {
-    Modal.showNewFolderModal();
+    showNewFolderModal();
   }));
   menu.appendChild(makeClickItem(t.new_file, 'bxs-file-plus', () => {
-    Modal.showNewFileModal();
+    showNewFileModal();
   }));
   menu.appendChild(makeClickItem(t.upload, 'bx-upload', () => {
     document.getElementById('file-input')?.click();

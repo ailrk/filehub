@@ -4,9 +4,9 @@
  * serialized to a file for save/load without server involvement.
  */
 
-import { createWindow, WindowHandle, WindowOptions } from './hdesktop-window.js';
-import * as NodeGraph from './hdesktop-nodeGraph.js';
-import { uid } from './uid.js';
+import { createWindow, WindowHandle, WindowOptions } from '../widget.js';
+import * as NodeGraph from './nodeGraph.js';
+import { uid } from '../uid.js';
 
 // ---------------------------------------------------------------------------
 // Types

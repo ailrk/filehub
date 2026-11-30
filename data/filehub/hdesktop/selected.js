@@ -1,4 +1,4 @@
-import * as Client from './client.js';
+import * as Client from '../client.js';
 /*
  * Desktop multi-select:
  *   • Ctrl-click to cherry-pick individual items

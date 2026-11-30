@@ -1,24 +1,41 @@
-/ Simple debug utility to output log as html */
+/*
+ * Debug-only module.
+ *
+ * Workspace sync log: records every PUT send, GET receive, and
+ * WorkspaceStateChanged SSE event so you can replay the sync history
+ * in the debug modal.
+ */
 
-export function init() {
-  // Reference to an output container, use 'pre' styling for JSON output
-  let output = document.createElement('pre');
-  output.style.pointerEvents = 'none';
+const MAX_ENTRIES = 1000;
 
-  output.classList.add('debug')
-  document.body.appendChild(output);
+export type SyncDir = 'send' | 'recv' | 'event';
 
-  // Reference to native method(s)
-  let oldLog = console.log;
+export interface SyncLogEntry {
+  dir:    SyncDir;
+  label:  string;
+  detail: string;
+  ts:     number;
+}
 
-  console.log = function( ...items ) {
-      // Call native method first
-      oldLog.apply(this,items);
+const _log: SyncLogEntry[] = [];
 
-      // Use JSON to transform objects, all others display normally
-      items.forEach( (item,i)=>{
-          items[i] = (typeof item === 'object' ? JSON.stringify(item,null,4) : item);
-      });
-      output.innerHTML = items.join(' ') + '<br />' + output.innerHTML;
-  };
+function push(dir: SyncDir, label: string, detail: string): void {
+  _log.push({ dir, label, detail, ts: Date.now() });
+  if (_log.length > MAX_ENTRIES) _log.shift();
+}
+
+export function logWorkspaceSend(detail: string): void {
+  push('send', 'PUT /workspace/state', detail);
+}
+
+export function logWorkspaceRecv(detail: string): void {
+  push('recv', 'GET /workspace/state', detail);
+}
+
+export function logWorkspaceEvent(detail: string): void {
+  push('event', 'SSE WorkspaceStateChanged', detail);
+}
+
+export function getSyncLog(): readonly SyncLogEntry[] {
+  return _log;
 }

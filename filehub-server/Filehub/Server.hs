@@ -298,9 +298,13 @@ sessionMiddleware env app req respond = toIO onErr env do
             { setCookieName     = "sessionId"
             , setCookieValue    = let SessionId sid = session.sessionId in UUID.toASCIIBytes sid
             , setCookieExpires  = Just session.expireDate
+#ifdef DEBUG
+            , setCookieHttpOnly = False
+#else
             , setCookieHttpOnly = True
+#endif
             , setCookiePath     = Just "/"
-            , setCookieSecure   = False -- Since there is no authentication, Secure is set to False
+            , setCookieSecure   = False
             }
       let sessionId@(SessionId sid) = session.sessionId
       let setCookieHeader           = ("Set-Cookie", Cookies.renderSetCookie sessionIdSetCookie)

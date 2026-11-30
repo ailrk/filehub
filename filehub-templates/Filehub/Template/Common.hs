@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE NamedFieldPuns #-}
@@ -230,6 +231,7 @@ controlPanel
             themeBtn
             localeBtn
             when (not noLogin) logoutBtn
+            debugBtn
             fromMaybe mempty mSettingsBtn
             fromMaybe mempty mShareLinksBtn
             fromMaybe mempty mHistoryBtn
@@ -245,6 +247,7 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
+                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
@@ -260,6 +263,7 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
+                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
@@ -281,6 +285,7 @@ controlPanel
                 themeBtn
                 localeBtn
                 when (not noLogin) logoutBtn
+                debugBtn
                 fromMaybe mempty mSettingsBtn
                 sep
                 newBtnGroup target
@@ -495,6 +500,21 @@ sideBarId = "side-bar"
 
 toolBarId :: Text
 toolBarId = "tool-bar"
+
+
+#ifdef DEBUG
+debugBtn :: Html ()
+debugBtn =
+  button_ [ class_ "btn btn-control tooltip"
+           , term "data-action" "debug-modal"
+           , term "data-tooltip" "Debug"
+           ] do
+    span_ [ class_ "field" ] do
+      i_ [ class_ "bx bx-bug-alt" ] mempty
+#else
+debugBtn :: Html ()
+debugBtn = mempty
+#endif
 
 
 emptyDir :: Template (Html ())
