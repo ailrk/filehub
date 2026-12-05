@@ -1,5 +1,6 @@
-{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE NamedFieldPuns #-}
 -- |
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
@@ -46,6 +47,22 @@ module Filehub.Session
   , ControlPanelState(..)
   , Pool(..)
   , AllSelected(..)
+  , newPool
+  , newSession
+  , extendSession
+  , deleteSession
+  , getSession
+  , withSession
+  , withSession_
+  , modifySession
+  , selectedElem
+  , selectedToList
+  , selectedFromList
+  , getAllSelected
+  , clearSelectedAllTargets
+  , selectFiles
+  , cutFiles
+  , clearCopyState
   , getTarget
   , getDisplay
   , getRoot
@@ -59,18 +76,556 @@ module Filehub.Session
   , makeStorageForTargetId
   , makeStorageAt
   , fromClientPathChecked
-  , withSession
-  , withSession_
-  , modifySession
-  , extendSession
-  , getAllSelected
-  , clearSelectedAllTargets
   )
   where
 
 import Filehub.Prelude
-import Control.Handle.Storage (Storage(..))
-import Filehub.Session.Handle
-import Filehub.Session.Pool (withSession, withSession_, modifySession, extendSession)
-import Filehub.Session.Selected (AllSelected(..), getAllSelected, clearSelectedAllTargets)
-import Filehub.Session.Types (TargetView(..), Session(..), SessionId(..), TargetSessionData(..), Selected(..), Layout(..), CopyState(..), ControlPanelState(..), Pool(..))
+import Conduit (yield)
+import Control.Concurrent.STM (throwSTM)
+import Control.Concurrent.Suspend qualified as Suspend
+import Control.Concurrent.Timer qualified as Timer
+import Control.Monad ((>=>))
+import Control.Monad.Reader (MonadReader(..), asks)
+import Data.ClientPath (AbsPath(..), ClientPath, Root(..), fromClientPath, withinRoot)
+import Data.File (File(..), FileContent(..), FileInfo, FileWithContent, extractFileInfo)
+import Data.Monoid (Sum(..))
+import Data.Typeable (cast)
+import Data.UUID.V4 qualified as UUID
+import Filehub.Display qualified as Display
+import Filehub.Error (Error'(..), FilehubError(..))
+import Filehub.Monad (Filehub)
+import Filehub.Session.Types
+  ( ControlPanelState(..)
+  , CopyState(..)
+  , Layout(..)
+  , Pool(..)
+  , Selected(..)
+  , Session(..)
+  , SessionId(..)
+  , TargetSessionData(..)
+  , TargetView(..)
+  )
+import Filehub.Storage (Storage(..))
+import Filehub.Storage.File qualified as File
+import Filehub.Storage.S3 qualified as S3
+import Filehub.Types (Display(..), Env(..), SortFileBy(..))
+import Log (logAttention)
+import Prelude hiding (read, readFile, writeFile)
+import Target.File (FileSys, Target(..))
+import Target.S3 (S3)
+import Target.Types (AnyTarget(..), HasTargetId(..), Home, IsTarget(..), TargetId, execTarget, handleTarget, targetHandler)
+import UnliftIO.Directory (doesDirectoryExist)
+import UnliftIO.STM (newTBQueueIO)
+
+
+--------------------------------------------------------------------------------
+-- Session creation & pool management
+
+createSession :: Filehub Session
+createSession = do
+  ts            <- asks (.targets) >>= readTVarIO
+  theme         <- readTVarIO =<< asks (.theme)
+  locale        <- readTVarIO =<< asks (.locale)
+  sessionId     <- SessionId <$> liftIO UUID.nextRandom
+  duration      <- asks (.sessionDuration)
+  current       <- liftIO time_now
+  notifications <- liftIO (newTBQueueIO 16)
+  pendingTasks  <- newTVarIO set_empty
+  targets       <- createTargets ts
+  pure Session
+    { sessionId         = sessionId
+    , authId            = Nothing
+    , sharedLinkPermit  = Nothing
+    , resolution        = Nothing
+    , deviceType        = Display.DeviceUnknown
+    , expireDate        = duration `time_add` current
+    , targets           = targets
+    , copyState         = NoCopyPaste
+    , sidebarCollapsed  = False
+    , layout            = ThumbnailLayout
+    , theme             = theme
+    , locale            = locale
+    , oidcFlow          = Nothing
+    , notifications     = notifications
+    , pendingTasks      = pendingTasks
+    }
+
+
+createTargets :: [(TargetId, AnyTarget)] -> Filehub (Map TargetId TargetSessionData)
+createTargets ts = do
+  tds <- for ts \(tid, t) -> do
+    td <- mkDef
+    _ <- execTarget t
+      [ targetHandler @FileSys \(x :: Target FileSys) -> do
+          atomically do
+            writeTVar td.currentDir (coerce x.root)
+      ]
+    pure (tid, td)
+  pure $ map_fromList tds
+  where
+    mkDef = do
+      currentDir   <- newTVarIO (AbsPath "")
+      sortedFileBy <- newTVarIO ByModifiedDown
+      selected     <- newTVarIO NoSelection
+      pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected }
+
+
+newPool :: MonadIO m => m Pool
+newPool = do
+  tvar <- newTVarIO map_empty
+  let cleanUp = do
+        now <- time_now
+        atomically do
+          modifyTVar tvar (map_filter (\session -> now <= session.expireDate))
+  gc <- liftIO $ Timer.repeatedTimer cleanUp (Suspend.sDelay 60)
+  pure $ Pool tvar gc
+
+
+newSession :: Filehub Session
+newSession = do
+  Pool pool _ <- asks (.sessionPool)
+  session     <- createSession
+  atomically do
+    modifyTVar pool (map_insert session.sessionId session)
+  pure session
+
+
+extendSession :: SessionId -> Filehub ()
+extendSession sessionId = do
+  duration    <- asks (.sessionDuration)
+  Pool pool _ <- asks (.sessionPool)
+  now         <- liftIO time_now
+  let up = maybe Nothing \session -> Just session { expireDate = duration `time_add` now }
+  atomically do
+    modifyTVar pool (map_alter up sessionId)
+
+
+deleteSession :: SessionId -> Filehub ()
+deleteSession sessionId = do
+  Pool pool _ <- asks (.sessionPool)
+  atomically do
+    modifyTVar pool (map_delete sessionId)
+
+
+-- | Get a session.
+-- This function returns a `Session` directly, if it fails, we throw an Filehub
+-- error.
+--
+-- The reason we don't return an Either or Maybe is because `getSession` is expected
+-- to succeed in almost all call sites. The only place that needs to handle
+-- `InvalidSession` is in the wai middleware. Once we pass the middleware
+-- check, a session with sessionId should alway exist. If not, it's an
+-- unrecoverable exception and there's not much to do about it.
+getSession :: SessionId -> Filehub (STM Session)
+getSession sessionId = do
+  Pool pool _ <- asks (.sessionPool)
+  pure do
+    m <- readTVar pool
+    case map_lookup sessionId m of
+      Just session -> pure session
+      Nothing -> do
+        throwSTM (FilehubError InvalidSession "Invalid session")
+
+
+withSession_ :: SessionId -> (Session -> STM (Session, a)) -> Filehub a
+withSession_ sessionId f = do
+  Pool pool _ <- asks (.sessionPool)
+  getSTM <- getSession sessionId
+  atomically do
+    s <- getSTM
+    (s1, o) <- f s
+    let up = maybe Nothing \_ -> Just s1
+    modifyTVar pool (map_alter up sessionId)
+    pure o
+
+
+withSession :: SessionId -> (Session -> STM a) -> Filehub a
+withSession sessionId f = withSession_ sessionId (\s -> f s >>= \a -> pure (s, a))
+
+
+modifySession :: SessionId -> (Session -> STM Session) -> Filehub ()
+modifySession sessionId f = withSession_ sessionId (f >=> \s' -> pure (s', ()))
+
+
+--------------------------------------------------------------------------------
+-- Selection & clipboard state
+
+data AllSelected = AllSelected
+  { allSelected :: [(AnyTarget, Selected)]
+  , count       :: Int
+  }
+
+
+selectedToList :: Selected -> [ClientPath]
+selectedToList NoSelection     = mempty
+selectedToList (Selected x xs) = x : xs
+
+
+selectedFromList :: [ClientPath] -> Selected
+selectedFromList (x : xs) = Selected x xs
+selectedFromList []       = NoSelection
+
+
+selectedElem :: ClientPath -> Selected -> Bool
+selectedElem _ NoSelection        = False
+selectedElem path (Selected x xs) = path == x || path `Prelude.elem` xs
+
+
+-- | Get all selected files grouped by targets
+getAllSelected :: [TargetView] -> STM AllSelected
+getAllSelected targetViews = do
+  mContent <- for targetViews \(TargetView t (TargetSessionData { selected })) -> do
+    selected' <- readTVar selected
+    case selected' of
+      NoSelection -> pure Nothing
+      _           -> pure (Just (t, selected'))
+
+  let content = catMaybes mContent
+  pure
+    AllSelected
+      { allSelected = content
+      , count       = totalSelected content
+      }
+
+
+totalSelected :: [(AnyTarget, Selected)] -> Int
+totalSelected as =
+  let ss           = fmap (selectedToList . snd) as
+      (Sum result) = foldMap (Sum . length) ss
+   in result
+
+
+clearSelectedAllTargets :: SessionId -> Filehub ()
+clearSelectedAllTargets sessionId = withSession sessionId \s -> do
+  for_ s.targets \t -> do
+    modifyTVar t.selected (const NoSelection)
+
+
+clearCopyState :: SessionId -> Filehub ()
+clearCopyState sessionId = modifySession sessionId \s -> pure s { copyState = NoCopyPaste }
+
+
+selectFiles :: SessionId -> TargetId -> [ClientPath] -> Filehub ()
+selectFiles = copyOrCutFiles Paste
+
+
+cutFiles :: SessionId -> TargetId -> [ClientPath] -> Filehub ()
+cutFiles = copyOrCutFiles Cut
+
+
+copyOrCutFiles
+  :: ([(AnyTarget, [FileInfo])] -> CopyState)
+  -> SessionId -> TargetId -> [ClientPath] -> Filehub ()
+copyOrCutFiles mkState sessionId targetId clientPaths = do
+  env <- ask
+  (target, root) <- withSession sessionId \s -> do
+    TargetView t _ <- getTarget env s targetId
+    let root' = fromMaybe (Root (AbsPath "")) $ handleTarget t
+          [ targetHandler @FileSys \(FileBackend { root }) -> root
+          , targetHandler @S3      \_ -> Root (AbsPath "")
+          ]
+    pure (t, root')
+  paths      <- traverse (fromClientPathChecked root) clientPaths
+  targetView <- withSession sessionId \s -> getTarget env s target
+  storage    <- makeStorage targetView
+  files      <- traverse storage.get paths
+  withSession_ sessionId \s ->
+    pure (s { copyState = mkState [(target, files)] }, ())
+
+
+--------------------------------------------------------------------------------
+-- Session queries & storage handles
+
+-- | Convert a ClientPath to AbsPath, throwing InvalidPath if the result escapes
+-- the configured root (path traversal guard).
+fromClientPathChecked :: Root -> ClientPath -> Filehub AbsPath
+fromClientPathChecked root cp = do
+  let path = fromClientPath root cp
+  unless (withinRoot root path) $
+    throwIO (FilehubError InvalidPath "path escapes configured root")
+  pure path
+
+
+getTarget :: HasTargetId t => Env -> Session -> t -> STM TargetView
+getTarget env s t = do
+  targets <- readTVar env.targets
+  let targetId    = getTargetId t
+      mTargetView = do
+        targetSessionData <- map_lookup targetId s.targets
+        target            <- lookup targetId targets
+        pure (TargetView target targetSessionData)
+  case mTargetView of
+    Just tv -> pure tv
+    Nothing -> throwSTM (FilehubError InvalidSession "Invalid session")
+
+
+getDisplay :: Session -> STM Display
+getDisplay s = do
+  case s.resolution of
+    Just resolution ->
+      case s.deviceType of
+        Display.DeviceDesktop -> pure Desktop
+        Display.DeviceMobile  -> pure $ Display.classify resolution
+        Display.DeviceTablet  -> pure $ Display.classify resolution
+        Display.DeviceBot     -> pure $ Display.classify resolution
+        Display.DeviceUnknown -> pure $ Display.classify resolution
+    Nothing -> pure NoDisplay
+
+
+getRoot :: Env -> Session -> TargetId -> STM Root
+getRoot env s targetId = do
+  (TargetView (AnyTarget tgt) _) <- getTarget env s targetId
+  fromMaybe (pure $ Root (AbsPath "")) . asum $
+    [ cast tgt <&> \(x :: Target FileSys) -> pure x.root
+    , cast tgt <&> \(_ :: Target S3) -> pure (Root (AbsPath ""))
+    ]
+
+
+-- | Extract the root path of any target without needing a session.
+targetRoot :: AnyTarget -> Root
+targetRoot (AnyTarget tgt) =
+  fromMaybe (Root (AbsPath "")) . asum $
+    [ cast tgt <&> \(x :: Target FileSys) -> x.root
+    , cast tgt <&> \(_ :: Target S3) -> Root (AbsPath "")
+    ]
+
+
+getControlPanelState :: AllSelected -> Session -> STM ControlPanelState
+getControlPanelState AllSelected { count } s = do
+  case s.copyState of
+    Paste {}                -> pure ControlPanelCopied
+    Cut   {}                -> pure ControlPanelCopied
+    NoCopyPaste | count > 0 -> pure ControlPanelSelecting
+    _                       -> pure ControlPanelDefault
+
+
+getTargetViews :: Env -> Session -> STM [TargetView]
+getTargetViews env s = do
+  targets <- readTVar env.targets
+  let tvs = flip mapMaybe targets \(targetId, target) ->
+              case map_lookup targetId s.targets of
+                Just targetData -> pure (TargetView target targetData)
+                Nothing         -> Nothing
+  pure tvs
+
+
+-- | The first target in the session, used as a fallback when no target is provided.
+firstTargetId :: Session -> TargetId
+firstTargetId s = fst . head . map_toList $ s.targets
+
+
+makeStorageDummy :: [(AbsPath, FileWithContent)] -> Storage Filehub
+makeStorageDummy mockFS =
+  Storage
+    { get = \path -> case lookup path mockFS of
+        Just res -> pure (extractFileInfo res)
+        Nothing  -> error "storge dummy: get"
+
+    , read = \file ->
+        case lookup file.path mockFS of
+          Just (File { content = FileContentRaw bytes }) -> pure bytes
+          _                                              -> error "storage dummy: read"
+
+    , readStream = \file _ _ ->
+        case lookup file.path mockFS of
+          Just (File { content = FileContentRaw bytes }) -> pure (yield bytes)
+          _                                              -> error "storage dummy: readStream"
+
+    , ls = \case
+        AbsPath "/" -> pure $ fmap (extractFileInfo . snd) mockFS
+        path        -> case lookup path mockFS of
+                         Just (File { content = FileContentDir dir }) -> pure $ fmap extractFileInfo dir
+                         _                                            -> pure []
+
+    , cd = \_ -> pure ()
+
+    , isDirectory = \path ->
+        case lookup path mockFS of
+          Just (File { content = FileContentDir _ }) -> pure True
+          _                                          -> pure False
+
+    , doesExist = \path -> pure $ case lookup path mockFS of
+        Just _  -> True
+        Nothing -> False
+
+    , write       = error "not implemented"
+    , mv          = error "not implemented"
+    , rename      = error "not implemented"
+    , delete      = error "not implemented"
+    , new         = error "not implemented"
+    , newFolder   = error "not implemented"
+    , lsCwd       = error "not implemented"
+    , upload      = error "not implemented"
+    , download    = error "not implemented"
+    }
+
+
+makeStorageS3 :: AnyTarget -> Storage Filehub
+makeStorageS3 target =
+  Storage
+    { get = \path -> do
+        s3 <- getS3
+        S3.get s3 path
+
+    , read = \file -> do
+        s3 <- getS3
+        S3.read s3 file
+
+    , readStream = \file mOff mMax -> do
+        s3 <- getS3
+        S3.readStream s3 file mOff mMax
+
+    , write = \fileWithContent -> do
+        s3 <- getS3
+        S3.write s3 fileWithContent
+
+    , mv = \mvPairs -> do
+        s3 <- getS3
+        S3.mv s3 mvPairs
+
+    , rename = \o n -> do
+        s3 <- getS3
+        S3.rename s3 o n
+
+    , delete = \filePath -> do
+        s3 <- getS3
+        S3.delete s3 filePath
+
+    , new = \filePath -> do
+        s3 <- getS3
+        S3.new s3 filePath
+
+    , newFolder = \_ -> pure (error "not supported")
+
+    , ls = \filePath -> do
+        s3 <- getS3
+        S3.ls s3 filePath
+
+    , cd = \_ -> pure ()
+
+    , lsCwd = do
+        s3 <- getS3
+        S3.lsCwd s3
+
+    , upload = \filedata -> do
+        s3 <- getS3
+        S3.upload s3 filedata
+
+    , download = \clientPath -> do
+        s3 <- getS3
+        S3.download s3 (fromClientPath (Root (AbsPath "")) clientPath)
+
+    , isDirectory = \filePath -> do
+        s3 <- getS3
+        S3.isDirectory s3 filePath
+
+    , doesExist = \filePath -> do
+        s3 <- getS3
+        isDir <- S3.isDirectory s3 filePath
+        if isDir
+          then pure True
+          else do
+            eFile <- tryIO (S3.get s3 filePath)
+            pure (either (const False) (const True) eFile)
+    }
+  where
+    getS3 :: Filehub (Target S3)
+    getS3 = do
+      case handleTarget target [ targetHandler @S3 id ] of
+        Just r  -> pure r
+        Nothing -> throwIO (FilehubError TargetError "Target is not valid file system direcotry")
+
+
+makeStorageFileSys :: AnyTarget -> TVar AbsPath -> Storage Filehub
+makeStorageFileSys target currentDir =
+  Storage
+    { get         = File.get
+    , read        = File.read
+    , readStream  = File.readStream
+    , ls          = File.ls
+    , cd          = \dir -> do
+                      exists <- doesDirectoryExist (coerce dir)
+                      unless exists do
+                        logAttention "[nmb224] dir doesn't exists:" dir
+                        throwIO (FilehubError InvalidDir "Can't enter, not a directory")
+                      atomically do writeTVar currentDir dir
+    , isDirectory = File.isDirectory
+    , doesExist   = File.doesExist
+    , write       = File.write
+    , mv          = File.mv
+    , rename      = File.rename
+    , delete      = File.delete
+    , new         = File.new
+    , newFolder   = File.newFolder
+    , lsCwd       = atomically (readTVar currentDir) >>= File.lsCwd
+    , upload      = \filedata -> atomically (readTVar currentDir) >>= flip File.upload filedata
+    , download    = \clientPath -> getFileSys >>= flip File.download clientPath
+    }
+  where
+    getFileSys :: Filehub (Target FileSys)
+    getFileSys = do
+      case handleTarget target [ targetHandler @FileSys id ] of
+        Just r  -> pure r
+        Nothing -> throwIO (FilehubError TargetError "Target is not valid file system direcotry")
+
+
+makeStorageHome :: Storage Filehub
+makeStorageHome =
+  Storage
+    { get         = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , read        = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , readStream  = \_ _ _ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , ls          = \_ -> pure []
+    , cd          = \_ -> pure ()
+    , isDirectory = \_ -> pure False
+    , doesExist   = \_ -> pure False
+    , write       = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , mv          = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , rename      = \_ _ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , delete      = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , new         = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , newFolder   = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , lsCwd       = pure []
+    , upload      = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , download    = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    }
+
+
+makeStorage' :: AnyTarget -> TVar AbsPath -> Filehub (Storage Filehub)
+makeStorage' target currentDir = do
+  let s3Storage      = makeStorageS3 target
+      fileStorage    = makeStorageFileSys target currentDir
+      onError        = throwIO (FilehubError TargetError "Invalid target")
+
+  fromMaybe onError $ handleTarget target
+    [ targetHandler @FileSys  \_ -> pure fileStorage
+    , targetHandler @S3       \_ -> pure s3Storage
+    , targetHandler @Home     \_ -> pure makeStorageHome
+    ]
+
+
+makeStorage :: TargetView -> Filehub (Storage Filehub)
+makeStorage (TargetView target td) = do
+  currentDir <- atomically do
+    cd <- readTVar td.currentDir
+    newTVar cd
+  makeStorage' target currentDir
+
+
+makeStorageForTarget :: SessionId -> AnyTarget -> Filehub (Storage Filehub)
+makeStorageForTarget sessionId target = do
+  env <- ask
+  makeStorage =<< withSession sessionId \s -> getTarget env s target
+
+
+makeStorageForTargetId :: SessionId -> TargetId -> Filehub (Storage Filehub)
+makeStorageForTargetId sessionId targetId = do
+  env <- ask
+  TargetView target td <- withSession sessionId \s -> getTarget env s targetId
+  makeStorage' target td.currentDir
+
+
+makeStorageAt :: AnyTarget -> AbsPath -> Filehub (Storage Filehub)
+makeStorageAt target dir = do
+  currentDir <- newTVarIO dir
+  makeStorage' target currentDir

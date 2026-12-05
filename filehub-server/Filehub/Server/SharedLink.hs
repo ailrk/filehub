@@ -23,7 +23,6 @@ import Data.Text.Encoding.Error (lenientDecode)
 import Network.Mime.Extended (isMime)
 import Data.UUID qualified as UUID
 import Filehub.Cookie qualified as Cookies
-import Control.Handle.Storage (Storage(..))
 import Conduit (ConduitT, ResourceT)
 import Data.File (File(..), FileType(..))
 import System.FilePath (takeFileName)
@@ -37,6 +36,7 @@ import Filehub.Server.Util (withQueryParam)
 import Target.Types (TargetId)
 import Filehub.SharedLink
 import Filehub.Sort (sortFiles, SortFileBy(..))
+import Filehub.Storage (Storage(..))
 import Filehub.Template.SharedView qualified as Template.Shared
 import Filehub.Types (ShareRequest(..), ShareLinkType(..), SharedLinkAuth(..), SharedLinkUpdate(..))
 import Lucid hiding (for_)

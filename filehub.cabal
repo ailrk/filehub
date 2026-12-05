@@ -145,7 +145,6 @@ library filehub-utils
                           Control.Handle.Cache
                           Control.Handle.EvtLog
                           Control.Handle.LockManager
-                          Control.Handle.Storage
                           Control.Service.Cache
                           Control.Service.LockManager
                           Data.ClientPath
@@ -217,52 +216,34 @@ library filehub-core
                           servant-lucid,
                           random
   exposed-modules:
-                          Filehub.ActiveUser.Pool
-                          Filehub.ActiveUser.Types
+                          Filehub.ActiveUser
                           Filehub.Auth.OIDC
                           Filehub.Auth.Simple
                           Filehub.Auth.Types
-                          Filehub.Auth.Types.AuthId
-                          Filehub.Auth.Types.OIDC
-                          Filehub.Auth.Types.Simple
                           Filehub.Cookie
                           Filehub.Display
                           Filehub.Env
                           Filehub.Error
                           Filehub.Handler
                           Filehub.History
-                          Filehub.History.Types
                           Filehub.Locale
                           Filehub.Log
                           Filehub.Monad
                           Filehub.Notification.Types
-                          Filehub.Orphan
-                          Filehub.Plugin.Types
-                          Filehub.Plugin.Toml
+                          Filehub.Plugin
                           Filehub.RateLimit
                           Filehub.QQ
                           Filehub.Routes
-                          Filehub.Routes.LinkConf
-                          Filehub.Routes.Links
                           Filehub.Session
-                          Filehub.Session.Copy
-                          Filehub.Session.Handle
-                          Filehub.Session.Internal
-                          Filehub.Session.Pool
-                          Filehub.Session.Selected
                           Filehub.Session.Types
-                          Filehub.Session.Types.SessionId
                           Filehub.SharedLink
-                          Filehub.Size
                           Filehub.Sort
+                          Filehub.Storage
                           Filehub.Storage.File
                           Filehub.Storage.S3
                           Filehub.Theme
                           Filehub.Types
-                          Filehub.UserAgent
                           Paths_filehub
-                          Target.Home
-                          Target.Dummy
                           Target.File
                           Target.S3
                           Target.Types

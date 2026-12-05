@@ -3,7 +3,6 @@ module Filehub.Server.Search where
 import Filehub.Prelude
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSearch(..))
 import Filehub.Monad
-import Filehub.Orphan ()
 import Filehub.Session (SessionId(..), getDisplay, makeStorageForTargetId, withSession, Storage(..))
 import Filehub.Server.Util (withQueryParam)
 import Filehub.Template (runTemplate, makeTemplateContext)

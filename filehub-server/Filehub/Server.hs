@@ -33,7 +33,6 @@ import Filehub.Error ( FilehubError(..), Error' (..) )
 import Filehub.Handler (ConfirmLogin, clientIP)
 import Filehub.Handler qualified
 import Filehub.Monad
-import Filehub.Orphan ()
 import Filehub.QQ qualified
 import Filehub.Routes (Api (..))
 import Filehub.Routes qualified as Routes
@@ -51,13 +50,12 @@ import Filehub.Server.UI qualified
 import Filehub.Server.UI.Platform.Desktop qualified as Server.Desktop
 import Filehub.Server.UI.Platform.Mobile qualified as Server.Mobile
 import Filehub.Server.Util (withQueryParam)
-import Filehub.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession)
-import Filehub.Session.Pool qualified as Session.Pool
+import Filehub.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession)
 import Filehub.Template.Common qualified as Template
 import Filehub.Types (Display (..), Resolution, FilehubEvent (..))
 import Filehub.Types (Session(..))
 import Filehub.RateLimit qualified as RateLimit
-import Filehub.UserAgent qualified as UserAgent
+import Filehub.Display qualified as Display
 
 import Log (logAttention)
 import Log (logTrace_)
@@ -237,8 +235,8 @@ displayMiddleware  env app req respond = toIO onErr env do
     let mUserAgent = lookup hUserAgent (requestHeaders req)
         deviceType =
           case mUserAgent of
-            Just userAgent -> UserAgent.detectDeviceType userAgent
-            Nothing        -> UserAgent.Unknown
+            Just userAgent -> Display.detectDeviceType userAgent
+            Nothing        -> Display.DeviceUnknown
 
     withSession_ sessionId \s -> pure
       if s.deviceType /= deviceType
@@ -293,7 +291,7 @@ sessionMiddleware env app req respond = toIO onErr env do
       respondWithNewSession
   where
     respondWithNewSession = do
-      session <- Session.Pool.newSession
+      session <- newSession
       let sessionIdSetCookie = defaultSetCookie
             { setCookieName     = "sessionId"
             , setCookieValue    = let SessionId sid = session.sessionId in UUID.toASCIIBytes sid

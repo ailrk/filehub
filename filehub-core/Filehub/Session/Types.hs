@@ -16,25 +16,29 @@ module Filehub.Session.Types
 
 import Filehub.Prelude
 import Control.Concurrent.Timer qualified as Timer
-import Control.Handle.Storage (Storage(..))
 import Data.ClientPath (AbsPath, ClientPath)
 import Data.File (FileInfo)
-import Filehub.Auth.Types (AuthId)
-import Filehub.Auth.Types.OIDC (SomeOIDCFlow)
-import Filehub.Display (Resolution)
+import Data.Hashable (Hashable)
+import Data.List (union)
+import Data.UUID (UUID)
+import Filehub.Auth.Types (AuthId, SomeOIDCFlow)
+import Filehub.Display (DeviceType, Resolution)
 import Filehub.Locale (Locale)
 import Filehub.Notification.Types (Notification(..), TaskId)
-import Filehub.Session.Types.SessionId (SessionId(..))
 import Filehub.SharedLink (SharedLinkPermitSet)
 import Filehub.Sort (SortFileBy)
+import Filehub.Storage (Storage(..))
 import Filehub.Theme (Theme)
-import Filehub.UserAgent (DeviceType)
-import Servant (ToHttpApiData (..), FromHttpApiData (..))
+import Servant (ToHttpApiData(..), FromHttpApiData(..))
 import Target.Types (AnyTarget, TargetId)
 import Text.Debug (Debug(..))
-import UnliftIO (TBQueue, TVar)
-import Web.FormUrlEncoded (FromForm, parseAll)
-import Web.Internal.FormUrlEncoded (FromForm(..))
+import UnliftIO (TBQueue)
+import Web.FormUrlEncoded (FromForm(..), parseAll)
+
+
+newtype SessionId = SessionId UUID
+  deriving (Show, Eq, Ord)
+  deriving newtype (Hashable)
 
 
 data Session = Session
@@ -64,7 +68,6 @@ instance Eq Session where
 ------------------------------
 -- Session Pool
 
-
 data Pool = Pool
   { pool :: TVar (Map SessionId Session)
   , gc   :: Timer.TimerIO
@@ -74,7 +77,6 @@ data Pool = Pool
 
 ------------------------------
 -- UI State
-
 
 data Selected
   = Selected ClientPath [ClientPath] -- non empty list
@@ -88,6 +90,19 @@ instance FromForm Selected where
     case selected of
       []   -> pure NoSelection
       x:xs -> pure $ Selected x xs
+
+
+instance Semigroup Selected where
+  NoSelection   <> b             = b
+  a             <> NoSelection   = a
+  Selected x xs <> Selected y ys =
+    case (x : xs) `union` (y : ys) of
+      z : zs -> Selected z zs
+      []     -> NoSelection
+
+
+instance Monoid Selected where
+  mempty = NoSelection
 
 
 data CopyState
@@ -125,7 +140,6 @@ data ControlPanelState
 
 ------------------------------
 -- Target View
-
 
 data TargetView = TargetView
   { target      :: AnyTarget

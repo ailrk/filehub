@@ -12,7 +12,6 @@ module Filehub.Server.Static.QQ (staticFiles) where
 
 import Filehub.Prelude
 import Data.FileEmbed qualified as FileEmbed
-import Filehub.Orphan ()
 import Prelude hiding (init, readFile)
 
 #ifdef DEBUG

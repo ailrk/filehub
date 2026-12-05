@@ -8,17 +8,15 @@ module Filehub.Auth.Simple
 
 import Filehub.Prelude
 import Crypto.BCrypt qualified as BCrypt
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
-import Filehub.ActiveUser.Types (ActiveUser (..))
-import Filehub.Auth.Types (authIdFromText, AuthId, Auth (..))
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.ActiveUser (ActiveUser (..))
+import Filehub.Auth.Types (authIdFromText, AuthId, Auth (..), Username(..), PasswordHash(..), SimpleAuthUserDB(..), UserRecord(..))
 import Filehub.Env (Env(..))
-import Filehub.Session (SessionId, Session(..), modifySession)
-import Filehub.Session.Pool qualified as Session.Pool
+import Filehub.Session (SessionId, Session(..), modifySession, getSession)
 import Filehub.Types (LoginForm (..))
 import Prelude hiding (readFile)
 import Filehub.Monad (Filehub)
 import Control.Monad.Reader (asks)
-import Filehub.Auth.Types.Simple
 
 
 validate :: Username -> ByteString -> SimpleAuthUserDB -> Bool
@@ -55,8 +53,8 @@ authenticateSession sessionId (LoginForm username password) = do
     let authId = authIdFromText (coerce username')
     modifySession sessionId \s -> pure $ s { authId = (Just authId) }
     activeUser <- createActiveUser authId sessionId username'
-    ActiveUser.Pool.add activeUser
-    Just <$> (Session.Pool.get sessionId >>= atomically)
+    ActiveUser.add activeUser
+    Just <$> (getSession sessionId >>= atomically)
   else pure Nothing
 
 

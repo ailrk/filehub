@@ -1,3 +1,4 @@
+{- HLINT ignore "Avoid restricted function" -}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE RankNTypes #-}
@@ -8,6 +9,10 @@ module Target.Types
   , TargetId(..)
   , HasTargetId(..)
   , IsTarget(..)
+  , Home
+  , newHomeTarget
+  , DummyTarget
+  , newDummyTarget
   , targetHandler
   , runTargetHandler
   , handleTarget
@@ -25,9 +30,12 @@ import Data.Hashable (Hashable)
 import Data.Typeable (Typeable, cast)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
+import Data.UUID.V4 qualified as UUID.V4
+import Data.UUID.V5 qualified as UUID.V5
 import Network.URI.Encode qualified as URI.Encode
 import Prelude hiding (readFile, writeFile)
 import Servant (ToHttpApiData (..), FromHttpApiData (..))
+import System.IO.Unsafe (unsafePerformIO)
 import Text.Debug (Debug(..))
 import Data.Aeson (FromJSON, ToJSON)
 
@@ -107,3 +115,50 @@ runTargetHandler (AnyTarget t) (TargetHandler f) = fmap f (cast t)
 
 handleTarget :: AnyTarget -> [TargetHandler r] -> Maybe r
 handleTarget target handlers = asum (map (runTargetHandler target) handlers)
+
+
+data Home
+
+
+instance Debug (Target Home) where
+  debug (HomeTarget tid) = mconcat [ "[<HomeTarget>, ", show tid, "]" ]
+
+
+instance HasTargetId (Target Home) where
+  getTargetId (HomeTarget tid) = tid
+
+
+instance IsTarget Home where
+  data instance Target Home = HomeTarget TargetId
+  data instance Config Home = HomeConfig
+
+
+homeTargetId :: TargetId
+homeTargetId = TargetId $ UUID.V5.generateNamed UUID.V5.namespaceDNS (bs_unpack $ txt_encode (txt_pack "filehub.target.home"))
+
+
+newHomeTarget :: Target Home
+newHomeTarget = HomeTarget homeTargetId
+
+
+data DummyTarget
+
+
+instance Debug (Target DummyTarget) where
+  debug (DummyTarget targetId) =
+    mconcat [ "[<DummyTarget>, ", show targetId, "]" ]
+
+
+instance HasTargetId (Target DummyTarget) where
+  getTargetId (DummyTarget targetId) = targetId
+
+
+instance IsTarget DummyTarget where
+  data instance Target DummyTarget = DummyTarget TargetId
+  data instance Config DummyTarget = DummyConfig
+
+
+newDummyTarget :: Target DummyTarget
+newDummyTarget = do
+  let targetId = unsafePerformIO $ TargetId <$> UUID.V4.nextRandom
+  DummyTarget targetId

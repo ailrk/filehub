@@ -13,9 +13,8 @@ import Data.ClientPath (AbsPath(..))
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Server.Util (withQueryParam)
 import Filehub.Template (makeTemplateContext, runTemplate, TemplateContext(..))
-import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId)
+import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected)
 import Target.Types (TargetId, AnyTarget(..))
-import Filehub.Session.Selected qualified as Selected
 import Filehub.Sort (sortFiles)
 import Filehub.Template.Mobile qualified as Template.Mobile
 import Filehub.Types (ClientPath, Env(..))
@@ -36,7 +35,7 @@ index sessionId targetId = do
   targetViews <- withSession sessionId \s -> getTargetViews env s
 
   AllSelected {count} <- atomically do
-    Selected.getAllSelected targetViews
+    getAllSelected targetViews
 
   pure $ runTemplate ctx (Template.Mobile.index sideBar' toolBar' view' count)
 

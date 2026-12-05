@@ -11,7 +11,6 @@ import Data.List qualified as L
 import Filehub.Env (Env(..))
 import Filehub.Error ( FilehubError(..) )
 import Filehub.Monad
-import Filehub.Orphan ()
 import Filehub.Server.Static.QQ (staticFiles)
 import Filehub.Session (Session(..), SessionId(..), withSession)
 import Filehub.Theme qualified as Theme

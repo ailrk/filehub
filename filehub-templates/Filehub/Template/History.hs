@@ -2,8 +2,7 @@
 module Filehub.Template.History (historyModal) where
 
 import Filehub.Prelude
-import Filehub.History (HistoryEntry(..), Operation(..))
-import Filehub.History.Types (clientName, clientFullPath)
+import Filehub.History (HistoryEntry(..), Operation(..), clientName, clientFullPath)
 import Filehub.Locale (Phrase(..))
 import Lucid
 import System.FilePath (takeExtension)

@@ -20,8 +20,8 @@ import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Locale (Locale(..))
 import Filehub.Monad (Filehub)
-import Filehub.Plugin.Toml qualified as Plugin.Toml
-import Filehub.Plugin.Types (StaticPlugin(..))
+import Filehub.Plugin qualified as Plugin
+import Filehub.Plugin (StaticPlugin(..))
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
 import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId)
 import Filehub.Types
@@ -77,7 +77,7 @@ settingsExport _ _ = do
 
 
 settingsGetNewPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
-settingsGetNewPlugin _ _ = pure $ Template.newPluginForm Nothing Plugin.Toml.pluginHint
+settingsGetNewPlugin _ _ = pure $ Template.newPluginForm Nothing Plugin.pluginHint
 
 
 settingsCancelNewPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
@@ -149,7 +149,7 @@ settingsDeletePlugin name sessionId _ = do
 
 parseExactlyOne :: Text -> Either Text StaticPlugin
 parseExactlyOne tomlText =
-  case Plugin.Toml.parsePlugins tomlText of
+  case Plugin.parsePlugins tomlText of
     Left err -> Left err
     Right []  -> Left "Expected exactly one [[plugin]] block."
     Right [p] -> Right p

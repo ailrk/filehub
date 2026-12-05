@@ -1,5 +1,12 @@
-module Filehub.Plugin.Toml
-  ( serializePlugins
+module Filehub.Plugin
+  ( StaticPlugin(..)
+  , ContextMenuEntry(..)
+  , ViewerEntry(..)
+  , ToolbarEntry(..)
+  , UrlTemplate(..)
+  , EntryAction(..)
+  , StaticPlugins(..)
+  , serializePlugins
   , parsePlugins
   , pluginHint
   , decodePlugin
@@ -7,10 +14,46 @@ module Filehub.Plugin.Toml
   ) where
 
 import Filehub.Prelude
-import Filehub.Plugin.Types
 import Data.Map.Strict qualified as Map
 import Text.Toml (TomlTable, TomlValue(..))
 import Text.Toml qualified as Toml
+
+
+newtype UrlTemplate = UrlTemplate { unUrlTemplate :: Text }
+  deriving (Show, Eq)
+
+data EntryAction
+  = UrlAction  UrlTemplate
+  | ScriptAction Text
+  deriving (Show, Eq)
+
+data ContextMenuEntry = ContextMenuEntry
+  { mime   :: Text
+  , label  :: Text
+  , action :: EntryAction
+  } deriving (Show, Eq)
+
+data ViewerEntry = ViewerEntry
+  { mime   :: Text
+  , action :: EntryAction
+  } deriving (Show, Eq)
+
+data ToolbarEntry = ToolbarEntry
+  { mime   :: Text
+  , label  :: Text
+  , action :: EntryAction
+  } deriving (Show, Eq)
+
+data StaticPlugin = StaticPlugin
+  { name        :: Text
+  , contextMenu :: [ContextMenuEntry]
+  , viewer      :: [ViewerEntry]
+  , toolbar     :: [ToolbarEntry]
+  } deriving (Show, Eq)
+
+newtype StaticPlugins = StaticPlugins { unStaticPlugins :: [StaticPlugin] }
+  deriving newtype (Semigroup, Monoid)
+  deriving (Show, Eq)
 
 
 serializePlugins :: [StaticPlugin] -> Text

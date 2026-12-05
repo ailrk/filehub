@@ -5,9 +5,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 module Filehub.Template.Htmx where
 
-import Filehub.Routes
-import Filehub.Routes.LinkConf (LinkConf(..), AsLinkConf, apiLinksConf)
-import Filehub.Routes.Links (apiLinks)
+import Filehub.Routes (Api(..), LinkConf(..), AsLinkConf, apiLinksConf, apiLinks)
 import GHC.Records (HasField (..))
 import GHC.TypeLits (Symbol)
 import Lucid (Attribute)

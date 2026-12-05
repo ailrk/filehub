@@ -1,5 +1,8 @@
-module Filehub.ActiveUser.Pool
-  ( new
+module Filehub.ActiveUser
+  ( ActiveUser(..)
+  , Pool(..)
+  , HasActiveUsers(..)
+  , new
   , add
   , removeSession
   , lookupUser
@@ -7,28 +10,45 @@ module Filehub.ActiveUser.Pool
   where
 
 import Filehub.Prelude
-import Filehub.ActiveUser.Types qualified as ActiveUser
-import Filehub.ActiveUser.Types (ActiveUser(..))
+import Control.Monad.Reader (MonadReader, asks)
+import Data.HashTable.IO (BasicHashTable)
 import Data.HashTable.IO qualified as HashTable
-import Filehub.Env
-import Filehub.Auth.Types (AuthId)
-import Filehub.Monad (Filehub)
-import Filehub.Session.Types.SessionId (SessionId)
-import Control.Monad.Reader (asks)
+import Filehub.Auth.Types (Auth, AuthId)
+import Filehub.Session.Types (SessionId)
+import Prelude hiding (readFile)
 
 
-new :: MonadIO m => m ActiveUser.Pool
+data ActiveUser = ActiveUser
+  { authId   :: AuthId
+  , loginAt  :: UTCTime
+  , sessions :: [SessionId]
+  , auth     :: Auth
+  }
+
+
+data Pool = Pool
+  { pool :: BasicHashTable AuthId ActiveUser
+  }
+
+
+class HasActiveUsers env where
+  getActiveUsersPool :: env -> Pool
+
+
+new :: MonadIO m => m Pool
 new = do
   table <- liftIO HashTable.new
-  pure $ ActiveUser.Pool table
+  pure $ Pool table
 
 
 -- | Add a session for a user. If the user already exists (same AuthId from
 -- a prior login on another device), appends the new session rather than
 -- replacing the entry so all devices stay in the fan-out list.
-add :: ActiveUser -> Filehub ()
+add
+  :: (MonadReader env m, HasActiveUsers env, MonadIO m)
+  => ActiveUser -> m ()
 add activeUser = do
-  ActiveUser.Pool pool <- asks (.activeUsers)
+  Pool pool <- asks getActiveUsersPool
   liftIO $ HashTable.mutate pool activeUser.authId \mExisting -> case mExisting of
     Nothing       -> (Just activeUser, ())
     Just existing -> (Just existing { sessions = activeUser.sessions <> existing.sessions }, ())
@@ -36,9 +56,11 @@ add activeUser = do
 
 -- | Remove one session from the user's session list. Deletes the user entry
 -- entirely when no sessions remain.
-removeSession :: AuthId -> SessionId -> Filehub ()
+removeSession
+  :: (MonadReader env m, HasActiveUsers env, MonadIO m)
+  => AuthId -> SessionId -> m ()
 removeSession authId sessionId = do
-  ActiveUser.Pool pool <- asks (.activeUsers)
+  Pool pool <- asks getActiveUsersPool
   liftIO $ HashTable.mutate pool authId \mUser -> case mUser of
     Nothing   -> (Nothing, ())
     Just user ->
@@ -48,7 +70,9 @@ removeSession authId sessionId = do
            else (Just user { sessions = remaining }, ())
 
 
-lookupUser :: AuthId -> Filehub (Maybe ActiveUser)
+lookupUser
+  :: (MonadReader env m, HasActiveUsers env, MonadIO m)
+  => AuthId -> m (Maybe ActiveUser)
 lookupUser authId = do
-  ActiveUser.Pool pool <- asks (.activeUsers)
+  Pool pool <- asks getActiveUsersPool
   liftIO $ HashTable.lookup pool authId

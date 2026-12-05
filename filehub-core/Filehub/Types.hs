@@ -52,6 +52,8 @@ import Filehub.Sort (SortFileBy(..))
 import Filehub.Theme (Theme(..))
 import Filehub.SharedLink (SharedLinkHash)
 import GHC.IsList (fromList)
+import Network.URI (URI)
+import Network.URI qualified as URI
 import Servant ( ToHttpApiData(..), FromHttpApiData(..), Accept (..), MimeRender )
 import Servant.API (MimeRender(..))
 import Web.FormUrlEncoded (FromForm (..), parseUnique, ToForm (..), parseAll)
@@ -293,3 +295,7 @@ instance FromForm AppearanceForm where
     <*> (listToMaybe <$> parseAll @Text "locale" f)
     where listToMaybe []    = Nothing
           listToMaybe (x:_) = if txt_null x then Nothing else Just x
+
+
+instance ToHttpApiData URI where
+  toUrlPiece uri = txt_pack (URI.uriToString id uri "")

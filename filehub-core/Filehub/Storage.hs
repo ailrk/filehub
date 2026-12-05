@@ -1,4 +1,4 @@
-module Control.Handle.Storage where
+module Filehub.Storage where
 
 
 import Data.ByteString (ByteString)

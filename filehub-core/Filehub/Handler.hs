@@ -47,11 +47,10 @@ import Data.ByteString.Lazy qualified as LBS
 import Control.Monad.Trans.Except (ExceptT(..), withExceptT)
 import Network.HTTP.Types.Header (hLocation)
 import Control.Monad.Trans.Maybe (MaybeT(..))
-import Filehub.Session.Pool qualified as Session.Pool
 import Filehub.Cookie (FromCookies(..))
 import Filehub.SharedLink (SharedLinkPermit)
 import Filehub.Session qualified as Session
-import Filehub.Session (withSession, getDisplay)
+import Filehub.Session (withSession, getDisplay, getSession)
 import Network.HTTP.Headers.Extended (parseHeader')
 
 
@@ -90,7 +89,7 @@ sessionHandler env = mkAuthHandler handler
         header <- toEither "cookie not found" $ lookup "Cookie" (requestHeaders req)
         cookie <- first (TL.encodeUtf8 . TL.fromStrict) $ parseHeader header
         toEither "can't get sessionId" (Cookie.fromCookies cookie)
-      _ <- toServantHandler env (Session.Pool.get sessionId)
+      _ <- toServantHandler env (getSession sessionId)
       pure sessionId
 
 
@@ -145,7 +144,7 @@ loginHandler env
         cookie    <- MaybeT . pure $ lookup "Cookie" (requestHeaders req)
         sessionId <- MaybeT . pure $ parseHeader' cookie >>= fromCookies
         authId    <- MaybeT . pure $ parseHeader' cookie >>= fromCookies
-        eSession  <- liftIO $ runFilehub env (Session.Pool.get sessionId >>= atomically)
+        eSession  <- liftIO $ runFilehub env (getSession sessionId >>= atomically)
         session   <- MaybeT . pure $ either (const Nothing) Just eSession
         guard (session.authId == Just authId)
         pure ConfirmLogin

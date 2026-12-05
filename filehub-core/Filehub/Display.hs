@@ -1,8 +1,17 @@
-module Filehub.Display (Resolution(..), Display(..), classify) where
+{-# LANGUAGE MultiWayIf #-}
+module Filehub.Display
+  ( Resolution(..)
+  , Display(..)
+  , DeviceType(..)
+  , classify
+  , detectDeviceType
+  , toReadableSize
+  ) where
 
 import Filehub.Prelude
 import Servant (ToHttpApiData(..), FromHttpApiData(..))
 import Web.FormUrlEncoded (FromForm(..), parseUnique)
+import Text.Printf (printf)
 import Text.Read (readMaybe)
 
 
@@ -61,3 +70,41 @@ classify (Resolution w h)
   where
     aspect   = fromIntegral w / fromIntegral h :: Double
     isMobile = w < 768 || aspect < 0.75
+
+
+data DeviceType
+  = DeviceMobile
+  | DeviceTablet
+  | DeviceBot
+  | DeviceDesktop
+  | DeviceUnknown
+  deriving (Show, Eq)
+
+
+detectDeviceType :: ByteString -> DeviceType
+detectDeviceType ua
+  | hasAny ["bot", "crawl", "spider", "slurp", "facebookexternalhit"]         = DeviceBot
+  | hasAny ["mobile", "iphone", "android"] && not (hasAny ["ipad", "tablet"]) = DeviceMobile
+  | hasAny ["ipad", "tablet"]                                                 = DeviceTablet
+  | hasAny ["windows", "macintosh", "x11", "linux"]                           = DeviceDesktop
+  | otherwise                                                                 = DeviceUnknown
+  where
+    t = txt_toLower (txt_decode ua)
+    hasAny keywords = any (`txt_isInfixOf` t) keywords
+
+
+toReadableSize :: Integer -> String
+toReadableSize nbytes =
+  if | nB  == 0  -> "0 B"
+     | nTb >= 1  -> printf "%.1f TB" (nTb :: Double)
+     | nGb >= 1  -> printf "%.1f GB" (nGb :: Double)
+     | nMb >= 1  -> printf "%.1f MB" (nMb :: Double)
+     | nKb >= 1  -> printf "%.1f KB" (nKb :: Double)
+     | nB  >= 1  -> printf "%.0f B" (nB :: Double)
+     | otherwise -> "unknown"
+  where
+    nB  = fromIntegral nbytes
+    nKb = fromIntegral nbytes / (2 ^ (10 :: Integer))
+    nMb = fromIntegral nbytes / (2 ^ (20 :: Integer))
+    nGb = fromIntegral nbytes / (2 ^ (30 :: Integer))
+    nTb = fromIntegral nbytes / (2 ^ (40 :: Integer))

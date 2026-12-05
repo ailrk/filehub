@@ -9,12 +9,12 @@
 module Filehub.Config.Toml (parseConfigFile, serializeConfig) where
 
 import Filehub.Prelude
-import Filehub.Auth.Types.OIDC qualified as Auth.OIDC
-import Filehub.Auth.Types.Simple qualified as Auth.Simple
+import Filehub.Auth.Types qualified as Auth.OIDC
+import Filehub.Auth.Types qualified as Auth.Simple
 import Filehub.Config
 import Filehub.Locale (Locale(..))
-import Filehub.Plugin.Toml qualified as Plugin.Toml
-import Filehub.Plugin.Types (StaticPlugins(..))
+import Filehub.Plugin qualified as Plugin
+import Filehub.Plugin (StaticPlugins(..))
 import Filehub.Theme (Theme (..), CustomTheme(..))
 import Data.Map.Strict qualified as Map
 import Network.URI qualified as URI
@@ -69,7 +69,7 @@ decodeConfig tbl = do
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
-  plugins               <- StaticPlugins         <$> traverse Plugin.Toml.decodePlugin pluginTbls
+  plugins               <- StaticPlugins         <$> traverse Plugin.decodePlugin pluginTbls
   pure Config
     { port                  = port
     , theme                 = theme_
@@ -161,7 +161,7 @@ configToTable cfg = Map.fromList $ concat
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
   , aoTs  "login"     (map loginToTable   (coerce cfg.simpleAuthUserRecords))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
-  , aoTs  "plugin"    (map Plugin.Toml.pluginToTable (coerce cfg.plugins))
+  , aoTs  "plugin"    (map Plugin.pluginToTable (coerce cfg.plugins))
   , pluginJsKV cfg.pluginJsFiles
   , darkThemeEntry
   , lightThemeEntry

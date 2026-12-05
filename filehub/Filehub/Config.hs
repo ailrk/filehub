@@ -11,10 +11,10 @@ module Filehub.Config
   where
 
 import Filehub.Prelude
-import Filehub.Auth.Types.OIDC qualified as Auth.OIDC
-import Filehub.Auth.Types.Simple qualified as Auth.Simple
+import Filehub.Auth.Types qualified as Auth.OIDC
+import Filehub.Auth.Types qualified as Auth.Simple
 import Filehub.Locale (Locale (..))
-import Filehub.Plugin.Types (StaticPlugins)
+import Filehub.Plugin (StaticPlugins)
 import Filehub.Theme (Theme (..), CustomTheme)
 import Target.File (FileSys)
 import Target.Types qualified as Target

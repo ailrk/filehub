@@ -10,12 +10,11 @@ module Filehub.Template
 import Filehub.Prelude
 import Control.Monad.Reader (ReaderT, runReader, asks, MonadReader (..))
 import Data.ClientPath (AbsPath, Root)
-import Filehub.Auth.Types.OIDC (OIDCAuthProviders)
-import Filehub.Auth.Types.Simple (SimpleAuthUserDB)
+import Filehub.Auth.Types (OIDCAuthProviders, SimpleAuthUserDB)
 import Filehub.Env qualified as Env
 import Filehub.Locale (Locale)
 import Filehub.Monad (Filehub)
-import Filehub.Plugin.Types (StaticPlugin)
+import Filehub.Plugin (StaticPlugin)
 import Filehub.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
 import Target.Types (TargetId)
 import Filehub.Sort (SortFileBy)

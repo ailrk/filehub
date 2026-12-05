@@ -11,11 +11,11 @@ module Filehub (main , mainDev)
 import Filehub.Prelude
 import Cache.InMemory
 import Data.ClientPath (Root(..), AbsPath(..))
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
-import Filehub.Auth.Types.OIDC (OIDCAuthProviders(..))
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.Auth.Types (OIDCAuthProviders(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
-import Filehub.Plugin.Types (StaticPlugins(..), StaticPlugin(..))
+import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..))
 import Filehub.Config qualified as Config
 import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
@@ -25,9 +25,8 @@ import Filehub.History qualified as History
 import Filehub.RateLimit qualified as RateLimit
 import Filehub.Locale (Locale)
 import Filehub.Log qualified as Log
-import Filehub.Orphan ()
 import Filehub.Server (application)
-import Filehub.Session.Pool qualified as Session.Pool
+import Filehub.Session qualified as Session
 import Filehub.SharedLink qualified as SharedLink
 import Filehub.Theme (Theme)
 import LockManager.Local qualified
@@ -37,12 +36,11 @@ import Prelude hiding (init, readFile)
 import Servant.Conduit ()
 import System.Directory (doesFileExist)
 import System.Environment (withArgs)
-import Target.Home qualified as Home
 import Target.File qualified as FS
 import Target.File (Target(..), FileSys)
 import Target.S3 qualified as S3
 import Target.S3 (Target(..), S3)
-import Target.Types (AnyTarget (..), getTargetId, handleTarget, targetHandler)
+import Target.Types (AnyTarget (..), getTargetId, handleTarget, targetHandler, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr)
 import Log (logInfo_, runLogT)
 import Control.Handle.Cache qualified as Cache
@@ -104,11 +102,11 @@ main = Log.withColoredStdoutLogger \logger -> do
 #endif
 
   env <- do
-    sessionPool    <- Session.Pool.new
-    activeUserPool <- ActiveUser.Pool.new
+    sessionPool    <- Session.newPool
+    activeUserPool <- ActiveUser.new
 
     -- Home virtual target — always present, always first
-    let homeTarget = Home.newHomeTarget
+    let homeTarget = newHomeTarget
     let homeEntry = (getTargetId (AnyTarget homeTarget), AnyTarget homeTarget)
 
     -- Static targets from CLI + file config

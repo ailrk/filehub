@@ -6,19 +6,16 @@ module Filehub.Server.Login where
 import Filehub.Prelude
 import Data.Time (UTCTime (..))
 import Data.UUID qualified as UUID
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
+import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.OIDC qualified as Auth.OIDC
 import Filehub.Auth.Simple qualified as Auth.Simple
-import Filehub.Auth.Types (AuthId(..))
-import Filehub.Auth.Types.OIDC (AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
+import Filehub.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
 import Filehub.Cookie qualified as Cookies
 import Filehub.Error ( FilehubError(..), Error' (..) )
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitLogin(..))
 import Filehub.Locale (Locale (..))
 import Filehub.Monad
-import Filehub.Orphan ()
-import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId)
-import Filehub.Session.Pool qualified as Session.Pool
+import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId, getSession)
 import Filehub.Template (runTemplate, TemplateContext(..), makeTemplateContext)
 import Filehub.Template.Login qualified as Template.Login
 import Filehub.Theme qualified as Theme
@@ -151,7 +148,7 @@ loginAuthOIDCCallback sessionId _ (Just code) (Just state) _ _ _ _ = do
     _ -> do
       logAttention_ "[s9vf9d] OIDC Error: invalid stage"
       pure ()
-  session <- Session.Pool.get sessionId >>= atomically
+  session <- getSession sessionId >>= atomically
   case session.authId of
     Just (AuthId authId) -> do
       let bytes = UUID.toASCIIBytes authId
@@ -191,7 +188,7 @@ logout :: SessionId -> ConfirmLogin -> Filehub (Headers '[ Header "Set-Cookie" S
                                                          , Header "HX-Redirect" Text
                                                          ] NoContent)
 logout sessionId _ = do
-  session <- Session.Pool.get sessionId >>= atomically
+  session <- getSession sessionId >>= atomically
   let mSetCookie =
         fmap (\(AuthId authId) -> do
           let bytes = UUID.toASCIIBytes authId
@@ -216,7 +213,7 @@ logout sessionId _ = do
         s { authId = Nothing
           , oidcFlow = Nothing
           }
-      ActiveUser.Pool.removeSession authId sessionId
+      ActiveUser.removeSession authId sessionId
       addHeader
         (setCookie
           { setCookieExpires = Just (UTCTime (time_fromGregorian 1970 1 1) 0) })

@@ -9,14 +9,13 @@ import Data.ClientPath (Root(..), AbsPath(..))
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
 import Control.Handle.EvtLog qualified as EvtLog
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
-import Filehub.Auth.Types.OIDC (OIDCAuthProviders(..))
-import Filehub.Auth.Types.Simple (SimpleAuthUserDB(..))
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.Auth.Types (OIDCAuthProviders(..), SimpleAuthUserDB(..))
 import Filehub.Env (Env(..))
 import Filehub.History qualified as History
 import Filehub.Locale (Locale(..))
 import Filehub.RateLimit qualified as RateLimit
-import Filehub.Session.Pool qualified as Session.Pool
+import Filehub.Session qualified as Session
 import Filehub.SharedLink qualified as SharedLink
 import Filehub.Theme (Theme(..))
 import LockManager.Local qualified
@@ -28,8 +27,8 @@ import Target.Types (TargetId(..), AnyTarget(..))
 
 defaultEnv :: IO Env
 defaultEnv = do
-  sessionPool    <- Session.Pool.new
-  activeUserPool <- ActiveUser.Pool.new
+  sessionPool    <- Session.newPool
+  activeUserPool <- ActiveUser.new
   logger         <- nullLogger
   httpManager    <- newTlsManager
   cache          <- Cache.makeInMemoryCache <$> Cache.InMemory.new 1000

@@ -27,14 +27,13 @@ import Crypto.PubKey.RSA qualified as RSA
 import Data.Aeson (FromJSON, Value, (.:))
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteString.Base64.URL qualified as Base64.URL
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
-import Filehub.ActiveUser.Types (ActiveUser(..))
-import Filehub.Auth.Types (AuthId, Auth (..), authIdFromText)
-import Filehub.Auth.Types.OIDC
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.ActiveUser (ActiveUser(..))
+import Filehub.Auth.Types
 import Filehub.Env (Env(..))
 import Filehub.Error (FilehubError (..), Error' (..))
 import Filehub.Monad (Filehub)
-import Filehub.Orphan ()
+import Filehub.Types ()
 import Network.URI (URI(..), URIAuth(..), relativeTo)
 import Network.URI qualified as URI
 import Prelude hiding (init, readFile)
@@ -272,7 +271,7 @@ authenticateSession sessionId (TokenVerified token) = do
       authId = authIdFromText (fromMaybe "" user.sub)
   modifySession sessionId \s -> pure $ s { authId = (Just authId) }
   activeUser <- createActiveUser authId sessionId user
-  ActiveUser.Pool.add activeUser
+  ActiveUser.add activeUser
   pure SessionAuthenticated
 
 

@@ -12,11 +12,9 @@ import Filehub.Handler (ConfirmLogin, ConfirmReadOnly)
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
-import Filehub.Orphan ()
 import Filehub.Server.UI qualified as UI
-import Filehub.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession)
+import Filehub.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession, getAllSelected)
 import Target.Types (getTargetId)
-import Filehub.Session.Selected qualified as Selected
 import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
 import Prelude hiding (init, readFile)
@@ -50,7 +48,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
     , AllSelected { count , allSelected }
     ) <- withSession sessionId \s -> do
     root        <- getRoot env s targetId
-    allSelected <- Selected.getAllSelected =<< getTargetViews env s
+    allSelected <- getAllSelected =<< getTargetViews env s
     pure ( s.notifications
          , root
          , allSelected
@@ -162,7 +160,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
   UI.clear sessionId
 
   AllSelected { count = newCount } <- withSession sessionId \s -> do
-      Selected.getAllSelected =<< getTargetViews env s
+      getAllSelected =<< getTargetViews env s
 
   htmx <- mkHtmx sessionId targetId
   putMVar lk ()

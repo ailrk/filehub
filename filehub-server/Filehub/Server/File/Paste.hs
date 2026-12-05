@@ -16,9 +16,7 @@ import Filehub.Notification.Types (Notification(..), newTaskId)
 import Filehub.Server.UI qualified as UI
 import Filehub.Server.Util (throttle, withQueryParam)
 import Data.ClientPath qualified as ClientPath
-import Filehub.Session (Session(..), SessionId(..), TargetView(..), makeStorageForTarget, targetRoot, getTarget, getTargetViews, makeStorage, withSession, withSession_, AllSelected(..), CopyState(..), Storage(..))
-import Filehub.Session.Copy qualified as Copy
-import Filehub.Session.Selected qualified as Selected
+import Filehub.Session (Session(..), SessionId(..), TargetView(..), makeStorageForTarget, targetRoot, getTarget, getTargetViews, makeStorage, withSession, withSession_, AllSelected(..), CopyState(..), Storage(..), clearCopyState, clearSelectedAllTargets, getAllSelected)
 import Filehub.Types (TargetSessionData (..))
 import Log (logAttention_)
 import Lucid hiding (for_)
@@ -153,7 +151,7 @@ paste sessionId _ _ mTargetId = do
 
       cleanup = do
         withSession_ sessionId \s -> pure (s { copyState = NoCopyPaste } , ())
-        Selected.clearSelectedAllTargets sessionId
+        clearSelectedAllTargets sessionId
         UI.clear sessionId
 
       handleErr (e :: SomeException) = do
@@ -240,11 +238,11 @@ paste sessionId _ _ mTargetId = do
       logAttention_ [i|[v8dsaz] #{sessionId}, not in pastable state.|]
       throwIO (FilehubError SelectError "Not in a pastable state")
 
-  Copy.clearCopyState sessionId
+  clearCopyState sessionId
   UI.clear sessionId
 
   AllSelected { count } <- withSession sessionId \s -> do
-    Selected.getAllSelected =<< getTargetViews env s
+    getAllSelected =<< getTargetViews env s
 
   htmx <- mkHtmx sessionId targetId
   _    <- putMVar lk ()

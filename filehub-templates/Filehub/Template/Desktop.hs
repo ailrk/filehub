@@ -22,10 +22,8 @@ import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
 import Data.File (File(..), FileType(..), FileInfo, IsLink (..))
 import Data.String.Interpolate (iii)
 import Filehub.Locale (Locale(..), Phrase (..), phrase)
-import Filehub.Routes (Api(..))
-import Filehub.Routes.Links ( apiLinks )
-import Filehub.Session (TargetView(..), Layout(..), Selected(..))
-import Filehub.Session.Selected qualified as Selected
+import Filehub.Routes (Api(..), apiLinks)
+import Filehub.Session (TargetView(..), Layout(..), Selected(..), selectedElem)
 import Filehub.Template (Template, TemplateContext(..), runTemplate)
 import Filehub.Template.Htmx (asHtmx)
 import Filehub.Template.Common
@@ -511,7 +509,7 @@ entry file = do
           , class_ "table-item "
           , draggable_ "true"
           ]
-        <> [ class_ "selected confirmed " | clientPath `Selected.elem` selected ]
+        <> [ class_ "selected confirmed " | clientPath `selectedElem` selected ]
         <> case file.content of
              Dir     -> [ class_ "dir " ]
              Regular -> []
@@ -566,7 +564,7 @@ thumbnail file = do
         , class_ "thumbnail table-item "
         , draggable_ "true"
         ]
-      <> [ class_ "selected confirmed " | clientPath `Selected.elem` selected ]
+      <> [ class_ "selected confirmed " | clientPath `selectedElem` selected ]
       <> case file.content of
            Dir     -> [ class_ "dir " ]
            Regular -> []

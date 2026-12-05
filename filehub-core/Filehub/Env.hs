@@ -13,8 +13,9 @@ module Filehub.Env
   where
 
 import Filehub.Prelude
-import Filehub.ActiveUser.Types qualified as ActiveUser
-import Filehub.Auth.Types.AuthId (AuthId)
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.ActiveUser (HasActiveUsers(..))
+import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), SimpleAuthUserDB(..))
 import Filehub.Locale (Locale)
 import Data.Aeson (Value)
 import Filehub.Session.Types qualified as Session
@@ -23,13 +24,11 @@ import Filehub.Theme (Theme, CustomTheme)
 import Log (Logger, LogLevel)
 import Network.HTTP.Client qualified as HTTP
 import Target.Types (AnyTarget, TargetId)
-import Filehub.Auth.Types.OIDC (OIDCAuthProviders(..))
-import Filehub.Auth.Types.Simple (SimpleAuthUserDB(..))
 import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import Control.Handle.EvtLog (EvtLog)
-import Filehub.History.Types (History)
-import Filehub.Plugin.Types (StaticPlugin)
+import Filehub.History (History, HasHistory(..))
+import Filehub.Plugin (StaticPlugin)
 import Filehub.RateLimit (RateLimiters)
 
 
@@ -106,3 +105,11 @@ data Env = Env
 hasNoLogin :: Env -> Bool
 hasNoLogin (Env { simpleAuthUserDB = SimpleAuthUserDB db
                 , oidcAuthProviders = OIDCAuthProviders providers}) = map_null db && null providers
+
+
+instance HasHistory Env where
+  getHistoryHandle env = env.history
+
+
+instance HasActiveUsers Env where
+  getActiveUsersPool env = env.activeUsers

@@ -3,16 +3,15 @@ module Filehub.Server.Workspace (getWorkspaceState, putWorkspaceState) where
 import Filehub.Prelude
 import Data.Aeson qualified as Aeson
 import Data.Aeson ((.=))
-import Filehub.ActiveUser.Pool qualified as ActiveUser.Pool
-import Filehub.Auth.Types.AuthId (AuthId)
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.Auth.Types (AuthId)
 import Filehub.Env (Env(..))
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Monad (Filehub)
 import Filehub.Notification.Types (Notification(..))
-import Filehub.ActiveUser.Types (ActiveUser(..))
-import Filehub.Session (SessionId, Session(..), withSession)
-import Filehub.Session.Pool (Pool(..))
+import Filehub.ActiveUser (ActiveUser(..))
+import Filehub.Session (Pool(..), SessionId, Session(..), withSession)
 import Control.Monad.Reader (ask, asks)
 import Servant (err403, errBody)
 import UnliftIO.STM (writeTBQueue, readTVar, writeTVar)
@@ -50,7 +49,7 @@ putWorkspaceState sessionId _ payload = do
 
 broadcastToOtherSessions :: SessionId -> AuthId -> Notification -> Filehub ()
 broadcastToOtherSessions senderSid aid notification = do
-  mUser <- ActiveUser.Pool.lookupUser aid
+  mUser <- ActiveUser.lookupUser aid
   case mUser of
     Nothing   -> pure ()
     Just user -> do

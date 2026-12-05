@@ -17,8 +17,8 @@ import Data.File (File(..), FileInfo, IsLink (..))
 import Data.String.Interpolate (iii)
 import Filehub.Locale (Phrase(..), phrase, Locale (..))
 import Filehub.Routes (Api(..))
-import Filehub.Session.Selected qualified as Selected
-import Filehub.Size (toReadableSize)
+import Filehub.Session (selectedElem, selectedToList)
+import Filehub.Display (toReadableSize)
 import Filehub.Template (Template, TemplateContext(..), runTemplate)
 import Filehub.Template.Common qualified as Template
 import Filehub.Template.Common
@@ -160,7 +160,7 @@ entry file = do
         , term "data-size" sizeStr
         , term "data-mime" mimeStr
         ]
-        <> [class_ "selected " | clientPath `Selected.elem` selected]
+        <> [class_ "selected " | clientPath `selectedElem` selected]
       ClientPathView { clientPath, hashPath  } = asClientPathView root file.path
 
   pure do
@@ -352,7 +352,7 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
       selected <- asks (.selected)
       Phrase { control_panel_delete, confirm_delete_all } <- phrase <$> asks (.locale)
       pure do
-        button_ (asHtmx @"delete" hxDelete (Selected.toList selected, True)
+        button_ (asHtmx @"delete" hxDelete (selectedToList selected, True)
                 [ class_ "action-btn urgent "
                 , hxConfirm confirm_delete_all
                 ]) do

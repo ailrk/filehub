@@ -23,12 +23,9 @@ import Filehub.Error (FilehubError(..), Error' (..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Locale (Locale)
 import Filehub.Monad
-import Filehub.Orphan ()
 import Filehub.Server.UI.Render (index, UIPartialUpdate (..), runUIPartialUpdate)
 import Filehub.Server.Util (withQueryParam)
-import Filehub.Session (TargetView (..), getTargetViews, getTarget, withSession, withSession_, modifySession, AllSelected(..), Selected(..), Layout(..))
-import Filehub.Session.Copy qualified as Copy
-import Filehub.Session.Selected qualified as Selected
+import Filehub.Session (TargetView (..), getTargetViews, getTarget, withSession, withSession_, modifySession, AllSelected(..), Selected(..), Layout(..), clearCopyState, clearSelectedAllTargets, getAllSelected)
 import Filehub.Theme qualified as Theme
 import Filehub.Types
 import Lucid hiding ()
@@ -43,7 +40,7 @@ import Target.Types (TargetId)
 -- remains available after the user navigates to the destination target.
 clear :: SessionId -> Filehub ()
 clear sessionId =
-  Selected.clearSelectedAllTargets sessionId
+  clearSelectedAllTargets sessionId
 
 
 selectLayout :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe Layout -> Filehub (Headers '[ Header "HX-Trigger" FilehubEvent ] (Html ()))
@@ -111,7 +108,7 @@ selectRows sessionId _ mTargetId selected = do
         writeTVar td.selected selected
 
   AllSelected { count } <- withSession sessionId \s -> do
-    Selected.getAllSelected =<< getTargetViews env s
+    getAllSelected =<< getTargetViews env s
 
   addHeader count <$> runUIPartialUpdate sessionId targetId
     [ UpdateSideBar
@@ -125,10 +122,10 @@ cancel sessionId _ mTargetId = do
   targetId <- withQueryParam mTargetId
 
   count <- withSession sessionId \s -> do
-    AllSelected { count } <- Selected.getAllSelected =<< getTargetViews env s
+    AllSelected { count } <- getAllSelected =<< getTargetViews env s
     pure count
 
-  Copy.clearCopyState sessionId
+  clearCopyState sessionId
   clear sessionId
   addHeader count <$> runUIPartialUpdate sessionId targetId
     [ UpdateControlPanel

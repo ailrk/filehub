@@ -12,8 +12,8 @@ module Filehub.Template.Settings
 
 import Filehub.Prelude
 import Filehub.Locale (Locale(..))
-import Filehub.Plugin.Types
-import Filehub.Plugin.Toml qualified as Plugin.Toml
+import Filehub.Plugin
+import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
 import Lucid
 import Target.File (FileSys, Target(..))
@@ -169,7 +169,7 @@ pluginItemStatic p =
 
 
 pluginItem :: StaticPlugin -> Html ()
-pluginItem p = pluginItemRaw False Nothing p.name (Plugin.Toml.serializePlugins [p])
+pluginItem p = pluginItemRaw False Nothing p.name (Plugin.serializePlugins [p])
 
 
 pluginItemError :: Text -> Text -> Text -> Html ()

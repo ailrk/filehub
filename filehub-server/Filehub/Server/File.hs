@@ -33,16 +33,14 @@ import Filehub.Error ( FilehubError(..), Error' (..) )
 import Filehub.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
 import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
-import Filehub.Orphan ()
 import Filehub.Server.File.Paste (paste)
 import Filehub.Server.File.Delete (delete)
 import Filehub.Server.UI qualified as UI
 import Filehub.Server.Util (withQueryParam)
 import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
-import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), firstTargetId)
+import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), firstTargetId, selectFiles, cutFiles)
 import Target.Types (TargetId)
-import Filehub.Session.Copy qualified as Copy
 import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)
@@ -177,7 +175,7 @@ newFolder sessionId _ _ mTargetId (NewFolder name) = do
 copy :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> [ClientPath] -> Filehub (Html ())
 copy sessionId _ _ mTargetId clientPaths = do
   targetId <- withQueryParam mTargetId
-  Copy.selectFiles sessionId targetId clientPaths
+  selectFiles sessionId targetId clientPaths
   count <- withSession sessionId \s -> do
     pure $ case s.copyState of
       Paste sels -> sum (map (length . snd) sels)
@@ -190,7 +188,7 @@ copy1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe
 copy1 sessionId _ _ mTargetId mClientPath = do
   targetId   <- withQueryParam mTargetId
   clientPath <- withQueryParam mClientPath
-  Copy.selectFiles sessionId targetId [clientPath]
+  selectFiles sessionId targetId [clientPath]
   count <- withSession sessionId \s -> do
     pure $ case s.copyState of
       Paste sels -> sum (map (length . snd) sels)
@@ -202,7 +200,7 @@ copy1 sessionId _ _ mTargetId mClientPath = do
 cut :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> [ClientPath] -> Filehub (Html ())
 cut sessionId _ _ mTargetId clientPaths = do
   targetId <- withQueryParam mTargetId
-  Copy.cutFiles sessionId targetId clientPaths
+  cutFiles sessionId targetId clientPaths
   count <- withSession sessionId \s -> do
     pure $ case s.copyState of
       Cut sels -> sum (map (length . snd) sels)
@@ -215,7 +213,7 @@ cut1 :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe 
 cut1 sessionId _ _ mTargetId mClientPath = do
   targetId   <- withQueryParam mTargetId
   clientPath <- withQueryParam mClientPath
-  Copy.cutFiles sessionId targetId [clientPath]
+  cutFiles sessionId targetId [clientPath]
   count <- withSession sessionId \s -> do
     pure $ case s.copyState of
       Cut sels -> sum (map (length . snd) sels)

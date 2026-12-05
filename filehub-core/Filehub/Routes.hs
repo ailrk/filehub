@@ -1,8 +1,10 @@
+{-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE CPP #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
+{-# OPTIONS_GHC -Wno-unused-type-patterns #-}
 -- |
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
@@ -23,11 +25,17 @@ module Filehub.Routes
   ( Api(..)
   , API
   , api
+  , apiLinks
+  , apiLinksConf
+  , LinkConf(..)
+  , AsLinkConf
   )
   where
 
 import Filehub.Prelude
 import Data.Data (Proxy(..))
+import GHC.Generics (M1(..), K1(..), (:*:)(..), to)
+import Lucid.Htmx (Swap(..))
 import Servant
     ( (:>),
       Get,
@@ -53,7 +61,10 @@ import Servant
       QueryParams,
       Capture,
       Raw,
+      GenericMode(..),
+      Link,
     )
+import Servant.Links (AsLink, allFieldLinks)
 import Lucid
 import Servant.Multipart (Mem, MultipartForm, MultipartData(..))
 import Servant.HTML.Lucid (HTML)
@@ -673,3 +684,100 @@ type API = NamedRoutes Api
 
 api :: Proxy API
 api = Proxy @API
+
+
+apiLinks :: Api (AsLink Link)
+apiLinks = allFieldLinks @Api
+
+
+data LinkConf = LinkConf
+  { hxTarget :: Maybe Text
+  , hxSwap   :: Swap
+  , hxOn     :: Maybe (FilehubEvent, Text)
+  }
+
+
+data AsLinkConf
+
+
+instance GenericMode AsLinkConf where
+  type AsLinkConf :- api = HFromApi api
+
+
+type family HFromApi api where
+  HFromApi ("cd" :> r)                = LinkConf
+  HFromApi ("files" :> r)             = LinkConf
+  HFromApi ("modal" :> r)             = LinkConf
+  HFromApi ("folders" :> r)           = LinkConf
+  HFromApi ("search" :> r)            = LinkConf
+  HFromApi ("table" :> r)             = LinkConf
+  HFromApi ("layout" :> r)            = LinkConf
+  HFromApi ("upload" :> r)            = LinkConf
+  HFromApi ("cancel" :> r)            = LinkConf
+  HFromApi ("logout" :> r)            = LinkConf
+  HFromApi ("theme" :> r)             = LinkConf
+  HFromApi ("target" :> r)            = LinkConf
+  HFromApi ("sidebar" :> r)           = LinkConf
+  HFromApi ("login" :> "theme" :> r)  = LinkConf
+  HFromApi ("login" :> "locale" :> r) = LinkConf
+  HFromApi ("locale" :> r)            = LinkConf
+  HFromApi ("settings" :> r)          = LinkConf
+  HFromApi x                          = ()
+
+
+apiLinksConf :: Api AsLinkConf
+apiLinksConf = emptyApiConf
+  { cd                = LinkConf Nothing None Nothing
+  , newFile           = LinkConf Nothing None Nothing
+  , newFolder         = LinkConf Nothing None Nothing
+  , updateFile        = LinkConf Nothing None Nothing
+  , search            = LinkConf (Just "#table") OuterHTML Nothing
+  , editorModal       = LinkConf (Just "#index") BeforeEnd Nothing
+  , changeTarget      = LinkConf (Just "#index") OuterHTML Nothing
+  , upload            = LinkConf (Just "#index") OuterHTML Nothing
+  , copy              = LinkConf (Just "#control-panel") OuterHTML Nothing
+  , cut               = LinkConf (Just "#control-panel") OuterHTML Nothing
+  , cut1              = LinkConf (Just "#control-panel") OuterHTML Nothing
+  , paste             = LinkConf Nothing None Nothing
+  , delete            = LinkConf Nothing None Nothing
+  , cancel            = LinkConf Nothing None Nothing
+  , toggleSidebar     = LinkConf Nothing None Nothing
+  , toggleTheme       = LinkConf (Just "#index") OuterHTML Nothing
+  , selectLayout      = LinkConf (Just "#index") OuterHTML Nothing
+  , changeLocale      = LinkConf (Just "#index") OuterHTML Nothing
+  , rename            = LinkConf (Just "#view") OuterHTML Nothing
+  , sortTable         = LinkConf (Just "#index") OuterHTML Nothing
+  , copy1             = LinkConf (Just "#control-panel") OuterHTML Nothing
+  , loginChangeLocale = LinkConf (Just "#login") OuterHTML Nothing
+  , loginToggleTheme  = LinkConf (Just "#login") OuterHTML Nothing
+  , move              = LinkConf Nothing None Nothing
+  }
+
+
+emptyApiConf :: Api AsLinkConf
+emptyApiConf = to gdefaults
+
+
+-- | A class that builds an Api record by defaulting everything to () or a
+-- baseline LinkConf
+class GDefaults f where
+  gdefaults :: f p
+
+
+instance GDefaults f => GDefaults (M1 i c f) where
+  gdefaults = M1 gdefaults
+
+
+instance (GDefaults a, GDefaults b) => GDefaults (a :*: b) where
+  gdefaults = gdefaults :*: gdefaults
+
+
+instance GDefaults (K1 i ()) where
+  gdefaults = K1 ()
+
+
+instance GDefaults (K1 i LinkConf) where
+  gdefaults = K1 LinkConf { hxTarget = Nothing
+                          , hxSwap   = None
+                          , hxOn     = Nothing
+                          }
