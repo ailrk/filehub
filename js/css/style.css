@@ -395,6 +395,7 @@ hr {
  *   750   node-graph cable SVG
  *  1500   balloon notifications
  *  5000   modals / viewer  ← must exceed Z_WIN_MAX
+ *  6000   session-expired notice (covers everything, incl. modals)
  *  9999   tooltips
  * ---------------------------------------- */
 
@@ -422,6 +423,11 @@ hr {
   overflow: hidden;
   animation: zoomIn 60ms var(--ease);
 }
+
+#session-expired-modal { z-index: 6000; }
+#session-expired-modal .session-expired-content { width: min(92vw, 380px); }
+#session-expired-modal .session-expired-body { margin: 0; padding: 14px 16px 4px; line-height: 1.5; }
+#session-expired-modal .session-expired-actions { display: flex; justify-content: flex-end; padding: 12px 16px 14px; }
 
 .modal.closing         { animation: fadeOut  90ms var(--ease) forwards; }
 .modal.closing > .modal-content { animation: zoomOut 90ms var(--ease) forwards; }

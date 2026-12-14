@@ -102,6 +102,9 @@ let workspaceBtnEl: HTMLElement | null = null;
 let wsPopup: HTMLElement | null = null;
 let _pendingRestore: { windows: WindowSaveState[]; cables: CableSaveState[] } | null = null;
 let _suppressSave = false;
+// Set once the session is gone: stop persisting, broadcasting and applying
+// state, so a logged-out page can't overwrite what other tabs / the server hold.
+let _syncSuspended = false;
 let _forceWorkspaceId: string | null = null;
 let _lastSavedHash = 0;
 let _lastServerVersion = 0;
@@ -157,7 +160,7 @@ function serializeState(): WorkspaceState {
 }
 
 function saveState(): void {
-  if (_suppressSave) return;
+  if (_suppressSave || _syncSuspended) return;
   try {
     const state = serializeState();
     const json  = JSON.stringify(state);
@@ -183,6 +186,11 @@ export function setWindowPluginState(id: string, state: unknown): void {
 }
 export function getLastServerVersion(): number { return _lastServerVersion; }
 export function setLastServerVersion(v: number): void { _lastServerVersion = v; }
+
+export function suspendSync(): void {
+  _syncSuspended = true;
+  _channel.close();
+}
 
 export function beginBatchRestore(): void { _suppressSave = true; }
 export function setRestoreWorkspaceId(id: string | null): void { _forceWorkspaceId = id; }
@@ -287,6 +295,7 @@ export function init(): void {
   });
 
   _channel.onmessage = (e: MessageEvent<WorkspaceState>) => {
+    if (_syncSuspended) return;
     const json = JSON.stringify(e.data);
     const hash = fnv1a(json);
     if (hash === _lastSavedHash) return;

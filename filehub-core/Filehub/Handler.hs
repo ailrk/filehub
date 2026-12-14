@@ -148,9 +148,23 @@ loginHandler env
         session   <- MaybeT . pure $ either (const Nothing) Just eSession
         guard (session.authId == Just authId)
         pure ConfirmLogin
-      maybe redirect pure result
+      maybe (unauthorized req) pure result
   where
-    redirect = throwError (err307 { errHeaders = [(hLocation, "/login")] })
+    -- Only a top-level page navigation should be redirected to /login.
+    -- htmx / fetch / EventSource follow a 307 transparently: htmx would swap the
+    -- login page into #index, fetch would see a 200 HTML body, EventSource would
+    -- fail on the MIME type and reconnect forever. Give those a plain 401 so the
+    -- client can tell the session is gone.
+    unauthorized req
+      | isNavigation req = throwError (err307 { errHeaders = [(hLocation, "/login")] })
+      | otherwise        = throwError (err401 { errBody = "login required" })
+
+    isNavigation req =
+      let hs = requestHeaders req
+       in case lookup "Sec-Fetch-Mode" hs of
+            Just mode -> mode == "navigate"
+            -- Clients without Fetch Metadata: treat as navigation unless htmx says otherwise.
+            Nothing   -> isNothing (lookup "HX-Request" hs)
 
 
 sharedLinkPermitHandler :: Env -> AuthHandler Request (Maybe SharedLinkPermit)

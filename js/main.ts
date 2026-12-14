@@ -43,6 +43,7 @@ const taskLabels: Map<number, string> = new Map();
 document.addEventListener('DOMContentLoaded', () => {
   registerModal();
   Client.init();
+  document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
 
   document.addEventListener('click', onActionClick);
 
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Workspace.onStatePersisted(scheduleRemotePush);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      if (Client.isSessionExpired()) return;
       const stored = Workspace.peekStoredState();
       if (stored) applyExternalState(stored);
       fetchRemoteState();
@@ -167,6 +169,7 @@ if ('serviceWorker' in navigator && window.top === window.self) {
 
 
 window.addEventListener('beforeunload', async () => {
+  if (Client.isSessionExpired()) return;
   await Client.filehubFetch('/init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -176,12 +179,6 @@ window.addEventListener('beforeunload', async () => {
 
 
 startListenSSE();
-setInterval(() => {
-  if (!evtSource || evtSource.readyState === EventSource.CLOSED) {
-    evtSource = null;
-    startListenSSE();
-  }
-}, 5000);
 
 
 function handleThemeChanged() {
@@ -229,6 +226,7 @@ function handleToggleSidebar(): void {
 function handleError(e: any) {
   const xhr = e.detail.xhr;
   const status = xhr.status;
+  if (status === 401) return;  // handled by onSessionExpired
   let message = xhr.responseText as string;
   if (!message) {
     const statusMessages: Record<number, string> = {
@@ -677,12 +675,50 @@ function initPluginToggles() {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
+// Session expiry
+// ---------------------------------------------------------------------------
+
+// Fired once (see Client.markSessionExpired) on the first 401. Stop everything
+// that talks to the server, freeze workspace sync so nothing stale gets saved
+// or pushed, and cover the page with a notice that leads back to /login.
+function onSessionExpired(): void {
+  stopListenSSE();
+  if (_remotePushTimer) { clearTimeout(_remotePushTimer); _remotePushTimer = null; }
+  if (display === 'Desktop') Workspace.suspendSync();
+  showSessionExpiredNotice();
+}
+
+function showSessionExpiredNotice(): void {
+  if (document.getElementById('session-expired-modal')) return;
+  const t = i18n();
+  const modal = document.createElement('div');
+  modal.id = 'session-expired-modal';
+  modal.className = 'modal';
+  modal.innerHTML = `
+    <div class="modal-content session-expired-content">
+      <div class="modal-title-bar"><span></span></div>
+      <p class="session-expired-body"></p>
+      <div class="session-expired-actions">
+        <button type="button" class="btn btn-accent"></button>
+      </div>
+    </div>`;
+  modal.querySelector('.modal-title-bar span')!.textContent = t.session_expired_title;
+  modal.querySelector('.session-expired-body')!.textContent  = t.session_expired_body;
+  const btn = modal.querySelector<HTMLButtonElement>('button')!;
+  btn.textContent = t.session_expired_login;
+  btn.addEventListener('click', () => { window.location.href = '/login'; });
+  document.body.appendChild(modal);
+  btn.focus();
+}
+
+// ---------------------------------------------------------------------------
 // Remote workspace state sync
 // ---------------------------------------------------------------------------
 
 let _remotePushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleRemotePush(state: Workspace.WorkspaceState): void {
+  if (Client.isSessionExpired()) return;
   if (_remotePushTimer) clearTimeout(_remotePushTimer);
   _remotePushTimer = setTimeout(() => pushRemoteState(state), 300);
 }
@@ -709,6 +745,7 @@ async function pushRemoteState(state: Workspace.WorkspaceState): Promise<void> {
 }
 
 async function fetchRemoteState(): Promise<void> {
+  if (Client.isSessionExpired()) return;
   try {
     const res = await Client.filehubFetch('/workspace/state');
     if (!res.ok) { Debug.logWorkspaceRecv(`error ${res.status}`); return; }
@@ -725,17 +762,45 @@ async function fetchRemoteState(): Promise<void> {
   }
 }
 
+// EventSource retries by itself on network errors. It gives up (CLOSED) on a
+// non-200 response, and it can't tell us the status. So when it gives up, ask
+// /listen once with fetch: a 401 means the session is gone (filehubFetch flags
+// it), anything else means try again later.
+let _sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSSEReconnect(delayMs: number): void {
+  if (_sseReconnectTimer || Client.isSessionExpired()) return;
+  _sseReconnectTimer = setTimeout(async () => {
+    _sseReconnectTimer = null;
+    const ac = new AbortController();
+    try {
+      const res = await Client.filehubFetch('/listen', { signal: ac.signal, headers: { Accept: 'text/event-stream' } });
+      if (res.ok) startListenSSE();
+      else if (res.status !== 401) scheduleSSEReconnect(Math.min(delayMs * 2, 30000));
+    } catch {
+      scheduleSSEReconnect(Math.min(delayMs * 2, 30000));
+    } finally {
+      ac.abort();  // we only wanted the status; drop the probe stream
+    }
+  }, delayMs);
+}
+
+function stopListenSSE(): void {
+  evtSource?.close();
+  evtSource = null;
+  if (_sseReconnectTimer) { clearTimeout(_sseReconnectTimer); _sseReconnectTimer = null; }
+}
+
 function startListenSSE() {
+  if (Client.isSessionExpired()) return;
   if (evtSource && evtSource.readyState !== EventSource.CLOSED) return;
 
   evtSource = new EventSource('/listen');
 
   evtSource.onerror = () => {
-    // EventSource auto-reconnects on transient errors; only intervene when
-    // it gives up and enters CLOSED state permanently.
     if (evtSource?.readyState === EventSource.CLOSED) {
       evtSource = null;
-      setTimeout(startListenSSE, 3000);
+      scheduleSSEReconnect(3000);
     }
   };
 
@@ -930,6 +995,7 @@ function openDebugWindow(): void {
   stateEl.querySelector('#debug-logout')!.addEventListener('click', async () => {
     await serverLogout();
     (stateEl.querySelector('#debug-logout') as HTMLButtonElement).textContent = 'done ✓';
+    Client.markSessionExpired();
   });
   stateEl.querySelector('#debug-tabula-rasa')!.addEventListener('click', async () => {
     localStorage.clear();

@@ -39,6 +39,9 @@ export interface I18n {
   share_link_expiry: string;
   share_passcode: string;
   share_create: string;
+  session_expired_title: string;
+  session_expired_body: string;
+  session_expired_login: string;
 }
 
 declare global {
@@ -76,6 +79,9 @@ export const defaultI18n: I18n = {
   share_link_expiry: 'Expires after',
   share_passcode: 'Passcode (optional)',
   share_create: 'Create link',
+  session_expired_title: 'Session expired',
+  session_expired_body: 'You have been logged out. Log in again to continue; your workspace is kept.',
+  session_expired_login: 'Log in',
 };
 
 export function i18n(): I18n {

@@ -6,7 +6,10 @@ import Conduit (ConduitT, yield)
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Monad (Filehub)
 import Filehub.Notification.Types (Notification(..))
-import Filehub.Session (SessionId(..), Session(..), withSession)
+import Filehub.Session (SessionId(..), Session(..), Pool(..), withSession)
+import Filehub.Env (Env(..))
+import Filehub.Auth.Types (AuthId)
+import Control.Monad.Reader (asks)
 import Control.Concurrent.STM (retry)
 import GHC.Conc (registerDelay)
 import Prelude hiding (init, readFile)
@@ -42,23 +45,36 @@ type NotificationStream = ConduitT () Notification IO ()
 -- A Pong is emitted every `pingInterval` microseconds when the queue is idle.
 -- This prevents reverse-proxy idle-timeout from silently dropping the
 -- connection (which the browser sees as a clean close and does not reconnect).
+--
+-- == Session end
+-- The stream holds on to the `Session` it started with, so it would happily keep
+-- running after the session is reaped or logged out. On every heartbeat we check
+-- the pool: if the session is gone or its login changed, the stream ends. The
+-- browser reconnects, gets a 401 from the login check, and the client shows the
+-- session-expired notice.
 listen :: SessionId -> ConfirmLogin -> Filehub (RecommendedEventSourceHeaders NotificationStream)
 listen sessionId _ = recommendedEventSourceHeaders <$> do
   s <- withSession sessionId pure
-  startStream s
+  Pool pool _ <- asks (.sessionPool)
+  startStream pool s
 
 
-startStream :: Session -> Filehub NotificationStream
-startStream s = withRunInIO \runInIO -> pure $ fix \loop -> do
+startStream :: TVar (Map SessionId Session) -> Session -> Filehub NotificationStream
+startStream pool s = withRunInIO \runInIO -> pure $ fix \loop -> do
   timer  <- liftIO $ registerDelay pingInterval
   result <- liftIO . atomically $
     (Just <$> readTBQueue s.notifications)
     `orElse`
     (readTVar timer >>= \fired -> if fired then pure Nothing else retry)
   case result of
-    Nothing -> yield Pong >> loop
+    Nothing -> do
+      alive <- liftIO . atomically $ stillLoggedIn s.sessionId s.authId <$> readTVar pool
+      when alive do yield Pong >> loop
     Just n  -> join . liftIO . runInIO $ atomically (handleN n loop)
   where
+    stillLoggedIn :: SessionId -> Maybe AuthId -> Map SessionId Session -> Bool
+    stillLoggedIn sid aid m = maybe False (\s' -> s'.authId == aid) (map_lookup sid m)
+
     pingInterval = 25_000_000  -- 25 seconds
 
     handleN n loop = case n of

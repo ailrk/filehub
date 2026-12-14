@@ -36,6 +36,22 @@ spec = with (Filehub.application <$> patchedEnv) $ do
         simpleStatus res `shouldBe` status307
         lookup hLocation (simpleHeaders res) `shouldBe` Just "/login"
 
+      request "GET" "/" [("Sec-Fetch-Mode", "navigate")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status307
+        lookup hLocation (simpleHeaders res) `shouldBe` Just "/login"
+
+    it "should return 401 (no redirect) for htmx, fetch and EventSource requests" do
+      request "GET" "/cd?dir=x" [("HX-Request", "true")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status401
+        lookup hLocation (simpleHeaders res) `shouldBe` Nothing
+
+      request "GET" "/workspace/state" [("Sec-Fetch-Mode", "cors")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status401
+        lookup hLocation (simpleHeaders res) `shouldBe` Nothing
+
+      request "GET" "/listen" [("Sec-Fetch-Mode", "cors"), ("Accept", "text/event-stream")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status401
+
   ------------------------------------------------------------
 
   describe "Login" do
