@@ -80,7 +80,8 @@ main = Log.withColoredStdoutLogger \logger -> do
       either
         (\err -> throwIO (userError err))
         pure
-        (Config.merge optionConfig (fileConfig <> dynFileConfig))
+        -- Precedence for scalars: CLI options > dynamic config > config files.
+        (Config.merge (fileConfig <> dynFileConfig) optionConfig)
 
   jsFileContents <- traverse txt_readFile pluginJsFilePaths
 

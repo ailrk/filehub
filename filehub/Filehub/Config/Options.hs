@@ -106,22 +106,25 @@ theme = option auto
       $ [ long "theme"
         , metavar "THEME"
         , help "dark, light"
-        , value Dark
         ]
 
 
-verbosity :: Parser LogLevel
+-- | Nothing when no -v is given, so it doesn't override the config file.
+verbosity :: Parser (Maybe LogLevel)
 verbosity = toVerbosity . length <$> many (flag' () (short 'v' <> help "Increase verbosity"))
   where
-    toVerbosity 0 = LogInfo
-    toVerbosity 1 = LogAttention
-    toVerbosity 2 = LogInfo
-    toVerbosity 3 = LogTrace
-    toVerbosity _ = LogTrace
+    toVerbosity 0 = Nothing
+    toVerbosity n = Just (level n)
+    level :: Int -> LogLevel
+    level 1 = LogAttention
+    level 2 = LogInfo
+    level _ = LogTrace
 
 
+-- | `flag'` rather than `switch`: absent must be Nothing, not False, otherwise
+-- the CLI would silently turn off `readonly = true` from the config file.
 readonly :: Parser Bool
-readonly = switch
+readonly = flag' True
          $ mconcat
          $ [ long "readonly"
            , help "Enable read only mode"
@@ -149,10 +152,9 @@ dynamicConfigPath = optional $ option str
 locale :: Parser Locale
 locale = option auto
       $ mconcat
-      $ [ long "theme"
-        , metavar "THEME"
+      $ [ long "locale"
+        , metavar "LOCALE"
         , help "default en. en | zh_cn | zh_tw | zh_hk | es | fr | de | kr | ru | pt | it"
-        , value EN
         ]
 
 
@@ -170,7 +172,7 @@ config =
   Config
   <$> optional port
   <*> optional theme
-  <*> optional verbosity
+  <*> verbosity
   <*> optional readonly
   <*> optional locale
   <*> pure Nothing

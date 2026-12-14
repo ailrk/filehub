@@ -79,7 +79,7 @@ merge cfg1 cfg2 = do
   port             <- maybe (Left "port is missing") Right (cfg2.port <|> cfg1.port)
   theme            <- maybe (Right Dark)             Right (cfg2.theme <|> cfg1.theme)
   verbosity        <- maybe (Right LogInfo)          Right (cfg2.verbosity <|> cfg1.verbosity)
-  readOnly         <- maybe (Right True)             Right (cfg2.readOnly <|> cfg1.readOnly)
+  readOnly         <- maybe (Right False)            Right (cfg2.readOnly <|> cfg1.readOnly)
   locale           <- maybe (Right EN)               Right (cfg2.locale <|> cfg1.locale)
   let customThemeDark      = (join cfg2.customThemeDark <|> join cfg1.customThemeDark)
   let customThemeLight     = (join cfg2.customThemeLight <|> join cfg1.customThemeLight)
