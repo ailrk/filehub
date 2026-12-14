@@ -50,6 +50,7 @@ defaultEnv = do
   pluginsVar     <- newTVarIO []
   dynPluginsVar  <- newTVarIO []
   dynTargetsVar  <- newTVarIO []
+  wsStatesVar    <- newTVarIO mempty
   let env =
         Env
           { port              = 0
@@ -82,6 +83,7 @@ defaultEnv = do
           , dynamicConfigPath = Nothing
           , rateLimiters      = rateLimiters
           , pluginJsFiles     = []
+          , workspaceStates   = wsStatesVar
           }
   pure env
 
