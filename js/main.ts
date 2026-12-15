@@ -142,6 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     initTomlEditors();
     initPluginToggles();
+    showCurrentFolder();
     if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
   });
 
@@ -155,8 +156,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initTomlEditors();
   initPluginToggles();
+  showCurrentFolder();
   if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
 });
+
+
+/** A long path scrolls sideways: keep its end, the current folder, in view. */
+function showCurrentFolder(): void {
+  const crumb = document.getElementById('path-breadcrumb');
+  if (crumb) crumb.scrollLeft = crumb.scrollWidth;
+}
 
 
 if ('serviceWorker' in navigator && window.top === window.self) {

@@ -1026,6 +1026,11 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   font-variant-numeric: tabular-nums;
 }
 
+/* The current tab is filled with --primary, the bar's own color: use the text color there. */
+.current-target .sidebar-usage-track { background: color-mix(in srgb, currentColor 25%, transparent); }
+.current-target .sidebar-usage-bar:not(.warn):not(.urgent) { background: currentColor; }
+.current-target .sidebar-usage-label { color: inherit; opacity: 0.85; }
+
 
 /* ---------- Debug ---------- */
 

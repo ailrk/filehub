@@ -18,7 +18,7 @@ import Filehub.Theme (Theme(..))
 import Lucid
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3, Target(..))
-import Target.Types (AnyTarget, TargetId, handleTarget, targetHandler)
+import Target.Types (AnyTarget, TargetId, Home, handleTarget, targetHandler)
 import Data.ClientPath (Root(..), AbsPath(..))
 import System.FilePath (takeFileName)
 import Web.HttpApiData (toUrlPiece)
@@ -249,7 +249,10 @@ tomlEditorWidget content =
 settingsTargetsSection :: [(TargetId, AnyTarget)] -> Set TargetId -> Html ()
 settingsTargetsSection allTargets staticTids =
   div_ [id_ targetsListId, class_ "settings-targets-list"] do
-    traverse_ (targetRow staticTids) allTargets
+    traverse_ (targetRow staticTids) (filter (not . isHome . snd) allTargets)
+  where
+    -- Home is built in: nothing to configure or remove.
+    isHome t = isJust (handleTarget t [ targetHandler @Home \_ -> () ])
 
 
 targetRow :: Set TargetId -> (TargetId, AnyTarget) -> Html ()

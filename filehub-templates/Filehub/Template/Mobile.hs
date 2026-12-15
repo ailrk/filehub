@@ -166,7 +166,7 @@ entry file = do
   pure do
     tr_ attrs do
       td_  do
-        fileNameElement file target True `with` [class_ "field"]
+        fileNameElement file True `with` [class_ "field"]
         span_ [class_ "file-meta mobile "] do
           modifiedDateElement file
           sizeElement file

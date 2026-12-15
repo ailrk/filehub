@@ -644,10 +644,25 @@ export function addHLink(
   const id = uid();
   const fields = {
     target: { workspaceId: activeWorkspaceId, targetId, path, clientPath, mime, icon, mtime, atime, size },
-    position: { x: 80, y: 80 },
+    position: freeLinkPosition(),
     label,
   };
   store.edit((doc, stamp) => Doc.create(doc, 'hLinks', id, fields, stamp));
+}
+
+/**
+ * Where a new home link goes: the first free cell of a grid that fills down
+ * from the top left, like icons on a desktop.
+ */
+function freeLinkPosition(): { x: number; y: number } {
+  const CELL_W = 124, CELL_H = 140, MARGIN = 24;
+  const rows = Math.max(1, Math.floor((window.innerHeight - 120) / CELL_H));
+  const taken = getHLinks();
+  for (let i = 0; ; i++) {
+    const x = MARGIN + Math.floor(i / rows) * CELL_W;
+    const y = MARGIN + (i % rows) * CELL_H;
+    if (!taken.some(l => Math.abs(l.x - x) < CELL_W / 2 && Math.abs(l.y - y) < CELL_H / 2)) return { x, y };
+  }
 }
 
 export function moveHLink(id: string, x: number, y: number): void {

@@ -292,7 +292,7 @@ tfoot td {
 #tool-bar #path-breadcrumb {
   white-space: nowrap;
   scrollbar-width: none;
-  overflow-y: auto;
+  overflow-x: auto;
   flex: 1;
   min-width: 0;
 }

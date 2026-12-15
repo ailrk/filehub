@@ -507,7 +507,7 @@ entry file = do
   pure do
     tr_ do
       td_ [ class_ "entry-preview " ] do
-        fileNameElement file target True
+        fileNameElement file True
           `with` Template.open plugins root clientPath file
           `with`  [ class_ "field "]
       td_ $ modifiedDateElement file
@@ -566,7 +566,7 @@ thumbnail file = do
   pure $
     (div_ do
       previewElement clientPath file targetId
-      fileNameElement file target False `with` [ class_ "thumbnail-name" ])
+      fileNameElement file False `with` [ class_ "thumbnail-name" ])
     `with`
       ( [ term "data-path" (txt_pack (coerce clientPath))
         , term "data-ftype" (fileType file)

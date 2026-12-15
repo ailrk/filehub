@@ -16,6 +16,7 @@ module Filehub.Template.Common
   , bold
   , modal
   , fileNameElement
+  , fileDisplayName
   , sizeElement
   , modifiedDateElement
   , sortIconName
@@ -52,11 +53,11 @@ import Filehub.Types (Display(..), SearchWord(..), SortFileBy (..))
 import Lucid
 import Lucid.Htmx (hxGet, HxTrigger (..), HxPost (..))
 import Network.Mime.Extended (isMime)
-import System.FilePath (splitPath, takeFileName)
+import System.FilePath (splitPath, takeFileName, dropTrailingPathSeparator)
 import Data.DiskUsage (DiskUsage(..))
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3, Target(..))
-import Target.Types (targetHandler, handleTarget, AnyTarget, TargetId, Home, DummyTarget)
+import Target.Types (targetHandler, handleTarget, AnyTarget, Home, DummyTarget)
 import Target.Types qualified as Target
 import Data.Ord (comparing, Down (..))
 import Text.Fuzzy qualified as Fuzzy
@@ -403,8 +404,8 @@ modal attrs body = do
       body
 
 
-fileNameElement :: FileInfo -> AnyTarget -> Bool -> Html ()
-fileNameElement file target withIcon = do
+fileNameElement :: FileInfo -> Bool -> Html ()
+fileNameElement file withIcon = do
   span_ do
     if withIcon
        then icon file
@@ -413,13 +414,13 @@ fileNameElement file target withIcon = do
     `with` [ title_ (txt_pack displayName) ]
   where
     name = span_ (toHtml displayName)
-    displayName =
-      fromMaybe "-" $ handleTarget target
-        [ targetHandler @Home     \_ -> coerce takeFileName file.path
-        , targetHandler @S3          \_ -> coerce file.path
-        , targetHandler @FileSys     \_ -> coerce takeFileName file.path
-        , targetHandler @DummyTarget \_ -> coerce takeFileName file.path
-        ]
+    displayName = fileDisplayName file
+
+
+-- | What a file is called in the UI: the last part of its path. S3 keys are
+-- paths too, now that buckets are browsed by folder.
+fileDisplayName :: FileInfo -> String
+fileDisplayName file = takeFileName (dropTrailingPathSeparator (coerce file.path))
 
 
 sizeElement :: FileInfo -> Html ()

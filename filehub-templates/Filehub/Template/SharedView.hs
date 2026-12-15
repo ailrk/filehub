@@ -16,7 +16,7 @@ import Data.File (File(..), FileType(..), FileInfo, IsLink(..))
 import Data.String.Interpolate (iii)
 import Filehub.Session (targetRoot)
 import Filehub.SharedLink (SharedLink(..), SharedLinkHash(..), SharedLinkType(..))
-import Filehub.Template.Common (icon, sizeElement, modifiedDateElement, withDefault)
+import Filehub.Template.Common (icon, sizeElement, modifiedDateElement, withDefault, fileDisplayName)
 import Filehub.Types (Display(..))
 import Lucid
 import Network.Mime.Extended (isMime)
@@ -94,11 +94,7 @@ fileRow link target file = do
     fileClientPath = ClientPath.toClientPath (targetRoot target) file.path
     ClientPath fileCP = fileClientPath
     downloadUrl = [iii|/s/#{hashText}/file?file=#{fileCP}|]
-    displayName = fromMaybe "-" $ handleTarget target
-      [ targetHandler @S3      \_ -> coerce file.path
-      , targetHandler @FileSys \_ -> coerce takeFileName file.path
-      , targetHandler @DummyTarget \_ -> coerce takeFileName file.path
-      ]
+    displayName = fileDisplayName file
     rowAttrs f =
       let clientPath = ClientPath.toClientPath (targetRoot target) f.path
           ClientPath cp = clientPath
@@ -129,11 +125,7 @@ sharedPreviewPage link target file clientPath mTextContent = do
     fileUrl = [iii|/s/#{hashText}/file?file=#{cp}|] :: Text
     inlineUrl = [iii|/s/#{hashText}/file?inline&file=#{cp}|] :: Text
     backUrl  = [iii|/s/#{hashText}|] :: Text
-    displayName = fromMaybe "-" $ handleTarget target
-      [ targetHandler @S3          \_ -> coerce file.path
-      , targetHandler @FileSys     \_ -> coerce takeFileName file.path
-      , targetHandler @DummyTarget \_ -> coerce takeFileName file.path
-      ]
+    displayName = fileDisplayName file
     previewHeader = div_ [ id_ "shared-header" ] do
       a_ [ href_ backUrl, class_ "btn btn-control" ] do
         i_ [ class_ "bx bx-arrow-back" ] mempty
