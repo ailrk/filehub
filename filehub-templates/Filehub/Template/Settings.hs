@@ -1,5 +1,5 @@
 module Filehub.Template.Settings
-  ( settingsModal
+  ( settingsPanel
   , pluginsPanel
   , pluginsPanelWithNewForm
   , pluginItem
@@ -79,11 +79,11 @@ appearanceSectionId = "settings-appearance"
 
 
 ------------------------------------
--- Full settings modal
+-- Settings panel (shown in a window, see js/main.ts)
 ------------------------------------
 
 
-settingsModal
+settingsPanel
   :: [StaticPlugin]
   -> Set Text
   -> [(TargetId, AnyTarget)]
@@ -91,14 +91,8 @@ settingsModal
   -> Theme
   -> Locale
   -> Html ()
-settingsModal allPlugins dynNames allTargets staticTids theme locale =
-  div_ [class_ "modal settings-modal"] do
-    div_ [class_ "modal-underlay"] mempty
-    div_ [class_ "modal-content settings-content"] do
-      div_ [class_ "settings-header"] do
-        span_ [class_ "settings-title"] "Settings"
-        div_ [class_ "btn-modal-close", term "data-close-modal" "true"] do
-          i_ [class_ "bx bx-x"] mempty
+settingsPanel allPlugins dynNames allTargets staticTids theme locale =
+  div_ [class_ "settings-panel"] do
       div_ [class_ "settings-body"] do
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do

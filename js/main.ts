@@ -198,6 +198,7 @@ function onActionClick(e: MouseEvent): void {
     case 'toggle-theme':   handleToggleTheme(btn); break;
     case 'toggle-sidebar': handleToggleSidebar();  break;
     case 'debug-window':    openDebugWindow();        break;
+    case 'settings-window': openSettingsWindow();     break;
   }
 }
 
@@ -681,6 +682,26 @@ function startListenSSE() {
     const data = JSON.parse(e.data) as { state: unknown };
     workspaceStore?.fromServer(data.state);
   });
+}
+
+
+let settingsWindowId: string | null = null;
+
+/**
+ * Settings, in a window of its own (local to this tab, like the debug window).
+ * Opening it again brings the open one to the front. The panel comes from the
+ * server; htmx.ajax swaps it in, so the usual after-swap setup (plugin editors,
+ * toggles) runs.
+ */
+function openSettingsWindow(): void {
+  if (settingsWindowId) { Workspace.focusWindow(settingsWindowId); return; }
+  const handle = Workspace.openWindow('__settings__', { title: 'Settings', width: 720, height: 640, transient: true });
+  handle.body.classList.add('settings-window-body');
+  settingsWindowId = handle.id;
+  const prevOnClose = handle.onClose;
+  handle.onClose = () => { settingsWindowId = null; prevOnClose?.(); };
+  handle.show();
+  htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' });
 }
 
 

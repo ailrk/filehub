@@ -1549,42 +1549,20 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 
-/* ───── Settings modal ───── */
+/* ───── Settings (a window, see openSettingsWindow in main.ts) ───── */
 
-.settings-modal {
-  flex-direction: row;
-  align-items: stretch;
-  justify-content: flex-end;
-}
-
-.settings-modal > .modal-content {
-  margin-top: 0;
-  border-radius: 0;
-  height: 100%;
-}
-
-.settings-content {
-  width: 720px;
-  max-width: 95vw;
-  overflow: hidden;
+.settings-window-body {
+  padding: 0 !important;
+  overflow: hidden !important;
   display: flex;
   flex-direction: column;
-  background: var(--background1);
 }
 
-.settings-header {
+.settings-panel {
+  flex: 1;
+  min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px 10px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.settings-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--frontground);
+  flex-direction: column;
 }
 
 .settings-body {

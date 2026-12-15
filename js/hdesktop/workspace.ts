@@ -414,6 +414,15 @@ function markUsesState(id: string): void {
   updateBadge(id);
 }
 
+/** Bring a window to the front: switch to its workspace and restore it if minimised. */
+export function focusWindow(id: string): void {
+  const mw = windows.get(id);
+  if (!mw) return;
+  if (mw.workspaceId !== activeWorkspaceId) switchWorkspace(mw.workspaceId);
+  if (mw.minimized) restoreWindow(id);
+  else mw.handle.restore();
+}
+
 /** Close without animation. Used when the doc says the window is gone. */
 function closeWindowNow(id: string): void {
   const mw = windows.get(id);
@@ -624,9 +633,7 @@ function makeTaskbarPanel(): HTMLElement {
   const settingsBtn = document.createElement('button');
   settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
   settingsBtn.setAttribute('data-tooltip', 'Settings');
-  settingsBtn.setAttribute('hx-get', '/settings');
-  settingsBtn.setAttribute('hx-target', 'body');
-  settingsBtn.setAttribute('hx-swap', 'beforeend');
+  settingsBtn.setAttribute('data-action', 'settings-window');
   settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
   panel.appendChild(settingsBtn);
 

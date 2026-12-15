@@ -48,7 +48,7 @@ settingsPanel _ _ = do
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
-  pure $ Template.settingsModal
+  pure $ Template.settingsPanel
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 
