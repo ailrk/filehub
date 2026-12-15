@@ -156,14 +156,14 @@ ensureUnslash path =
 
 
 -- | Check whether an AbsPath is within (or equal to) a Root.
--- S3 targets use an empty root string; for those we always return True because
--- S3 object keys cannot traverse the local filesystem.
+-- Empty root or "/" root: always True (used by S3 targets whose keys can't
+-- traverse the local filesystem).
 withinRoot :: Root -> AbsPath -> Bool
 withinRoot (Root (AbsPath root)) (AbsPath path)
   | null root = True
   | otherwise =
       let r = dropTrailingPathSeparator (normalise root)
-      in (r ++ "/") `isPrefixOf` path || r == path
+      in r == "/" || (r ++ "/") `isPrefixOf` path || r == path
 
 
 -- TODO: doesn't work with S3 paths — currently a noop that just wraps the path.
