@@ -733,7 +733,17 @@ body.has-taskbar #index {
  * Node graph — ports
  * ---------------------------------------------------------------------- */
 
-/* Output = green triangle-pill; Input = amber circle */
+/* Data kinds: ports and cables take the colour of what they carry (--kind).
+   'any' = undeclared; 'mixed' = an input taking several kinds. */
+.kind-file   { --kind: #3b82f6; }
+.kind-text   { --kind: #22a06b; }
+.kind-buffer { --kind: #a855f7; }
+.kind-stream { --kind: #e8871e; }
+.kind-json   { --kind: #c9a00c; }
+.kind-signal { --kind: #d6409f; }
+.kind-any, .kind-mixed { --kind: #8a9399; }
+
+/* Output = filled circle; input = hollow circle, both in the kind's colour */
 .node-port {
   position: fixed;
   /* z-index set dynamically to windowZIndex + 1 so ports always sit
@@ -750,14 +760,14 @@ body.has-taskbar #index {
   width:  14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--secondary);
-  border: 2px solid var(--secondary);
+  background: var(--kind, var(--secondary));
+  border: 2px solid var(--kind, var(--secondary));
   cursor: grab;
   transition: box-shadow 100ms var(--ease), transform 100ms var(--ease);
 }
 .node-port-output:hover,
 .node-port-output.node-port-snap {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 35%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind, var(--secondary)) 35%, transparent);
   transform: scale(1.2);
 }
 
@@ -767,15 +777,15 @@ body.has-taskbar #index {
   height: 14px;
   border-radius: 50%;
   background: var(--background2);
-  border: 2px solid var(--secondary);
+  border: 2px solid var(--kind, var(--secondary));
   cursor: cell;
   transition: background 100ms var(--ease), box-shadow 100ms var(--ease),
               transform 100ms var(--ease);
 }
 .node-port-input:hover,
 .node-port-input.node-port-snap {
-  background: var(--secondary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 35%, transparent);
+  background: var(--kind, var(--secondary));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind, var(--secondary)) 35%, transparent);
   transform: scale(1.2);
 }
 
@@ -794,6 +804,13 @@ body.has-taskbar #index {
   top: 50%;
   transform: translateY(-50%);
 }
+/* An input taking several kinds: a dashed ring */
+.node-port-input.kind-mixed { border-style: dashed; }
+
+/* A minimised window's ports, docked on its taskbar chip: smaller, no labels */
+.node-port.node-port-docked { width: 10px; height: 10px; border-width: 2px; box-sizing: border-box; }
+.node-port.node-port-docked .node-port-label { display: none; }
+
 .node-port-output .node-port-label { right: 18px; }
 .node-port-input  .node-port-label { left:  18px; }
 
@@ -805,7 +822,7 @@ body.has-taskbar #index {
 
 .node-cable {
   fill:            none;
-  stroke:          var(--secondary);
+  stroke:          var(--kind, var(--secondary));
   stroke-width:    2;
   stroke-linecap:  round;
   transition:      stroke 80ms;

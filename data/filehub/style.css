@@ -780,6 +780,16 @@ hr {
 }
 .filehub-window-badge[hidden] { display: none; }
 .filehub-window-badge[data-tone="warning"] { color: var(--secondary); opacity: 1; }
+/* Live (CRDT plugin state): a green, pulsing light */
+.filehub-window-badge[data-tone="live"] { color: #22c55e; opacity: 1; }
+.filehub-window-badge[data-tone="live"] i { animation: filehub-live 1.6s ease-in-out infinite; }
+@keyframes filehub-live {
+  0%, 100% { opacity: 1;   filter: drop-shadow(0 0 3px #22c55e); }
+  50%      { opacity: 0.4; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filehub-window-badge[data-tone="live"] i { animation: none; }
+}
 
 .filehub-window-title {
   flex: 1;

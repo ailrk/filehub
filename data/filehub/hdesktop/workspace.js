@@ -72,6 +72,10 @@ export function init(theStore, theKinds) {
         }
     });
     NodeGraph.onCableChangedListener(writeCables);
+    // A minimised node window keeps its ports and cables, docked on its chip.
+    NodeGraph.setDockLookup(id => windows.get(id)?.minimized ? chipEls.get(id) ?? null : null);
+    window.addEventListener('resize', () => NodeGraph.relayout());
+    chipContainer.addEventListener('transitionend', () => NodeGraph.relayout());
     store.onStatus(() => { for (const id of windows.keys())
         updateBadge(id); });
     store.onRender(render);
@@ -321,7 +325,7 @@ function syncBadge(mw) {
             label: 'Synced, but offline: changes are kept and sent when the server is back' };
     }
     return mw.usesState
-        ? { icon: 'bx-git-merge', label: 'Synced, with shared plugin state (CRDT): follows you across tabs and devices' }
+        ? { icon: 'bx-git-merge', tone: 'live', label: 'Live: shared plugin state (CRDT), follows you across tabs and devices' }
         : { icon: 'bx-cloud', label: 'Synced: position and size follow you across tabs and devices' };
 }
 function updateBadge(id) {
@@ -374,13 +378,12 @@ function setMinimized(id, minimized) {
         mw.handle.root.style.display = 'none';
         if (focusedWindowId === id)
             focusedWindowId = null;
-        NodeGraph.onWindowVisible(id, false);
     }
     else {
-        NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
         mw.handle.restore(); // display='', bring to front, focus, windowmoved
     }
     updateChip(id);
+    NodeGraph.relayout(id);
 }
 function minimizeWindow(id) {
     setMinimized(id, true);
@@ -427,7 +430,7 @@ function applyVisibility() {
         layer.style.display = wsId === activeWorkspaceId ? '' : 'none';
     }
     for (const [id, mw] of windows) {
-        NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId && !mw.minimized);
+        NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
     }
 }
 function addWorkspace() {
@@ -661,6 +664,7 @@ function createChip(mw, id) {
     chipContainer.appendChild(chip);
     chipEls.set(id, chip);
     updateChip(id);
+    NodeGraph.relayout(); // docked ports of the chips around it
 }
 function updateChip(id) {
     const chip = chipEls.get(id);
@@ -684,8 +688,10 @@ function refreshChips() {
             createChip(mw, id);
         }
     }
+    NodeGraph.relayout();
 }
 function removeChip(id) {
     chipEls.get(id)?.remove();
     chipEls.delete(id);
+    NodeGraph.relayout(); // the other chips moved
 }

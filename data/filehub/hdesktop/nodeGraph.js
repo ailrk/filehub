@@ -65,37 +65,88 @@ function isCompatible(produces, accepts) {
         return true;
     return accepts.includes(produces);
 }
+function inputKind(accepts) {
+    if (!accepts || accepts.length === 0)
+        return 'any';
+    return accepts.length === 1 ? accepts[0] : 'mixed';
+}
+/** A cable carries what its output produces; failing that, what its input takes. */
+function cableKind(produces, accepts) {
+    if (produces)
+        return produces;
+    const k = inputKind(accepts);
+    return k === 'mixed' ? 'any' : k;
+}
+function setKind(el, kind) {
+    for (const c of [...el.classList])
+        if (c.startsWith('kind-'))
+            el.classList.remove(c);
+    el.classList.add(`kind-${kind}`);
+}
 const portRegistry = new Map();
 const windowVisible = new Map(); // false = workspace-hidden
+const windowEls = new Map();
+/**
+ * Where a minimised window's ports go: its taskbar chip, given by the
+ * workspace (see setDockLookup). Null means the window itself.
+ */
+let dockOf = () => null;
+/** Tell the graph where minimised windows are docked. */
+export function setDockLookup(f) { dockOf = f; }
+/** Re-place one window's ports and cables (e.g. it was minimised), or every window's. */
+export function relayout(windowId) {
+    for (const id of windowId ? [windowId] : [...portRegistry.keys()]) {
+        placeAll(id);
+        redrawForWindow(id);
+    }
+}
 function portRegisterWindow(windowId, winEl, inputs, output, onMoved) {
     const records = [];
     if (output) {
         const el = makePortEl('output', windowId, '');
+        setKind(el, output.produces ?? 'any');
+        el.title = `output: ${output.produces ?? 'any'}`;
         document.body.appendChild(el);
         records.push({ el, windowId, kind: 'output', portName: '', placed: false, produces: output.produces });
     }
     inputs.forEach(def => {
         const el = makePortEl('input', windowId, def.name);
+        setKind(el, inputKind(def.accepts));
+        el.title = `${def.name}: ${def.accepts?.length ? def.accepts.join(' | ') : 'any'}`;
         document.body.appendChild(el);
         records.push({ el, windowId, kind: 'input', portName: def.name, placed: false, accepts: def.accepts });
     });
     portRegistry.set(windowId, records);
-    placeAll(windowId, winEl);
-    const ro = new ResizeObserver(() => { placeAll(windowId, winEl); onMoved(); });
+    windowEls.set(windowId, winEl);
+    placeAll(windowId);
+    const ro = new ResizeObserver(() => { placeAll(windowId); onMoved(); });
     ro.observe(winEl);
-    winEl.addEventListener('filehub:windowmoved', () => { placeAll(windowId, winEl); onMoved(); });
+    winEl.addEventListener('filehub:windowmoved', () => { placeAll(windowId); onMoved(); });
 }
 function portUnregisterWindow(windowId) {
     portRegistry.get(windowId)?.forEach(r => r.el.remove());
     portRegistry.delete(windowId);
     windowVisible.delete(windowId);
+    windowEls.delete(windowId);
 }
-function placeAll(windowId, winEl) {
+function placeAll(windowId) {
     const recs = portRegistry.get(windowId);
-    if (!recs)
+    const winEl = windowEls.get(windowId);
+    if (!recs || !winEl)
         return;
-    if (winEl.getAnimations().some(a => a.playState === 'running'))
+    const dock = dockOf(windowId);
+    for (const r of recs)
+        r.el.classList.toggle('node-port-docked', !!dock);
+    if (dock) {
+        placeDocked(windowId, recs, dock);
         return;
+    }
+    // Mid-animation (e.g. restoring from the taskbar) the rect is wrong: place once it ends.
+    const running = winEl.getAnimations().filter(a => a.playState === 'running');
+    if (running.length > 0) {
+        Promise.all(running.map(a => a.finished)).then(() => relayout(windowId), () => relayout(windowId));
+        return;
+    }
     const rect = winEl.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0)
         return;
@@ -118,6 +169,27 @@ function placeAll(windowId, winEl) {
             r.el.style.top = (cy - SOCKET_D / 2) + 'px';
             inputIdx++;
         }
+    }
+}
+/**
+ * Ports of a minimised window, on its taskbar chip: the output at the right
+ * end, the inputs spread down the left end. Above the taskbar, below windows.
+ */
+const DOCKED_Z = '760';
+function placeDocked(windowId, recs, chip) {
+    const rect = chip.getBoundingClientRect();
+    const visible = windowVisible.get(windowId) !== false && rect.width > 0;
+    const inputs = recs.filter(r => r.kind === 'input');
+    const d = SOCKET_D * 0.7;
+    for (const r of recs) {
+        r.el.style.zIndex = DOCKED_Z;
+        r.placed = true;
+        r.el.style.visibility = visible ? '' : 'hidden';
+        const i = inputs.indexOf(r);
+        const cx = r.kind === 'output' ? rect.right : rect.left;
+        const cy = r.kind === 'output' ? rect.top + rect.height / 2 : rect.top + (i + 1) * rect.height / (inputs.length + 1);
+        r.el.style.left = (cx - d / 2) + 'px';
+        r.el.style.top = (cy - d / 2) + 'px';
     }
 }
 function getCenter(windowId, kind, portName) {
@@ -184,6 +256,12 @@ function cableInit() {
 }
 function addCable(cableId, fromWindowId, toWindowId, toPortName) {
     const path = makeCablePath(false);
+    const accepts = portRegistry.get(toWindowId)?.find(r => r.kind === 'input' && r.portName === toPortName)?.accepts;
+    const kind = cableKind(getOutputProduces(fromWindowId), accepts);
+    setKind(path, kind);
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = `${kind} → ${toPortName} (click to disconnect)`;
+    path.appendChild(title);
     path.addEventListener('click', (e) => {
         e.stopPropagation();
         disconnect(cableId);
@@ -223,10 +301,11 @@ function redrawCable(cableId) {
 }
 function beginDrag(fromWindowId) {
     const ghost = makeCablePath(true);
+    const produces = getOutputProduces(fromWindowId);
+    setKind(ghost, produces ?? 'any');
     cableSvg.appendChild(ghost);
     drag = { fromWindowId, ghost, snap: null };
     // Dim the ports this output can't connect to for the duration of the drag.
-    const produces = getOutputProduces(fromWindowId);
     for (const inp of getAllInputPorts()) {
         if (inp.windowId !== fromWindowId && !isCompatible(produces, inp.accepts)) {
             inp.el.classList.add('node-port-incompatible');

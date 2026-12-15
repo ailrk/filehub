@@ -207,7 +207,7 @@ function bringToFront(el: HTMLElement) {
 export interface WindowBadge {
   icon: string;          // boxicons class, e.g. 'bx-cloud'
   label: string;         // tooltip and accessible name
-  tone?: 'normal' | 'warning';
+  tone?: 'normal' | 'warning' | 'live';
 }
 
 export interface WindowHandle {
