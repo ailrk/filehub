@@ -33,7 +33,7 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
   const register = <T>(value: Gen<T>) => record({ value, stamp });
   const fieldsOf: Record<TableName, string[]> = {
     workspaces: ['name'],
-    windows: ['meta', 'geometry', 'minimized', 'pluginState'],
+    windows: ['meta', 'geometry', 'minimized'],
     hLinks: ['target', 'position', 'label'],
     cables: ['ends'],
     windowState: ['owner', 'value'],
@@ -160,7 +160,7 @@ test('every delivery order gives the latest-action-wins result', () => {
   // Shared start: one window W, seen by three replicas.
   const base = Doc.create(Doc.emptyDoc(), 'windows', 'W', {
     meta: { pluginName: 'p', title: 't', workspaceId: Doc.DEFAULT_WORKSPACE_ID },
-    geometry: geometry(0), minimized: false, pluginState: null,
+    geometry: geometry(0), minimized: false,
   }, { wall: 1, counter: 0, replica: 'base' });
 
   // What each edit writes, as plain (field -> value) pairs: the oracle's view.
@@ -170,8 +170,8 @@ test('every delivery order gives the latest-action-wins result', () => {
       apply: (d, s) => Doc.update(d, 'windows', 'W', 'geometry', geometry(5), s) },
     { name: 'minimize', writes: [{ field: 'alive', value: true }, { field: 'minimized', value: true }],
       apply: (d, s) => Doc.update(d, 'windows', 'W', 'minimized', true, s) },
-    { name: 'navigate', writes: [{ field: 'alive', value: true }, { field: 'pluginState', value: { path: '/b' } }],
-      apply: (d, s) => Doc.update(d, 'windows', 'W', 'pluginState', { path: '/b' }, s) },
+    { name: 'retitle', writes: [{ field: 'alive', value: true }, { field: 'meta', value: { pluginName: 'p', title: 'B', workspaceId: Doc.DEFAULT_WORKSPACE_ID } }],
+      apply: (d, s) => Doc.update(d, 'windows', 'W', 'meta', { pluginName: 'p', title: 'B', workspaceId: Doc.DEFAULT_WORKSPACE_ID }, s) },
     { name: 'close', writes: [{ field: 'alive', value: false }],
       apply: (d, s) => Doc.remove(d, 'windows', 'W', s) },
   ];
@@ -239,7 +239,7 @@ const at = (r: Replica, now: number, f: (doc: WorkspaceDoc, s: Stamp) => Workspa
 };
 const windowFields = (x = 0): Tables['windows'] => ({
   meta: { pluginName: 'p', title: 't', workspaceId: Doc.DEFAULT_WORKSPACE_ID },
-  geometry: geometry(x), minimized: false, pluginState: null,
+  geometry: geometry(x), minimized: false,
 });
 const linkFields: Tables['hLinks'] = {
   target: { workspaceId: Doc.DEFAULT_WORKSPACE_ID, targetId: 't', path: '/f', clientPath: 'f', mime: '', icon: '', mtime: '', atime: '', size: '' },
@@ -292,10 +292,10 @@ test('bug 3: v1 provisional workspaces from two devices migrate into the one def
 test('bug 6: a move in one tab and a viewer navigation in another both survive', () => {
   const base = at(newReplica('base'), 100, (d, st) => Doc.create(d, 'windows', 'V', windowFields(), st));
   const a = at(receive(newReplica('a'), base.doc), 200, (d, st) => Doc.update(d, 'windows', 'V', 'geometry', geometry(42), st));
-  const b = at(receive(newReplica('b'), base.doc), 201, (d, st) => Doc.update(d, 'windows', 'V', 'pluginState', { path: '/next.png' }, st));
-  const v = Doc.get(Doc.mergeDocs(a.doc, b.doc), 'windows', 'V')!;
-  assert.equal(v.geometry.x, 42);
-  assert.deepEqual(v.pluginState, { path: '/next.png' });
+  const b = at(receive(newReplica('b'), base.doc), 201, (d, st) => Doc.setWindowState(d, 'V', Doc.VIEWER_LOCATION_KEY, { path: '/next.png' }, st));
+  const merged = Doc.mergeDocs(a.doc, b.doc);
+  assert.equal(Doc.get(merged, 'windows', 'V')!.geometry.x, 42);
+  assert.deepEqual(Doc.getWindowState(merged, 'V', Doc.VIEWER_LOCATION_KEY), { path: '/next.png' });
 });
 
 test('bug 7: a device with a clock an hour fast cannot win forever', () => {
@@ -351,6 +351,30 @@ test('a v2 doc from before windowState still parses', () => {
   assert.ok(parsed);
   assert.deepEqual(parsed.windowState, {});
   assert.equal(Doc.parseDoc({ ...older, windowState: [] }), null, 'a table that is not an object is rejected');
+});
+
+test("the viewer's location moves from the old pluginState field into windowState", () => {
+  // v1: the window's pluginState.
+  const v1: Doc.DocV1 = {
+    version: 1, workspaces: [], cables: [],
+    windows: [{ id: 'V', pluginName: Doc.VIEWER_PLUGIN, title: 'Viewer', workspaceId: 'x', minimized: false,
+                x: 0, y: 0, width: 1, height: 1, updatedAt: 7, pluginState: { path: '/a.png' } }],
+  };
+  assert.deepEqual(Doc.getWindowState(Doc.fromV1(v1), 'V', Doc.VIEWER_LOCATION_KEY), { path: '/a.png' });
+
+  // First v2 docs: a pluginState register on the window entry.
+  const stamp = { wall: 5, counter: 0, replica: 'old' };
+  const early = Doc.create(Doc.emptyDoc(), 'windows', 'V', windowFields(), stamp) as any;
+  early.windows.V.meta = { value: { pluginName: Doc.VIEWER_PLUGIN, title: 'Viewer', workspaceId: 'default' }, stamp };
+  early.windows.V.pluginState = { value: { path: '/b.png' }, stamp };
+  const parsed = Doc.parseDoc(JSON.parse(JSON.stringify(early)))!;
+  assert.deepEqual(Doc.getWindowState(parsed, 'V', Doc.VIEWER_LOCATION_KEY), { path: '/b.png' });
+  assert.ok(!('pluginState' in parsed.windows.V), 'the old field is gone');
+
+  // Two replicas converting the same old doc agree, and a newer location wins.
+  const newer = Doc.setWindowState(parsed, 'V', Doc.VIEWER_LOCATION_KEY, { path: '/c.png' }, { wall: 9, counter: 0, replica: 'new' });
+  const again = Doc.mergeDocs(newer, Doc.parseDoc(JSON.parse(JSON.stringify(early)))!);
+  assert.deepEqual(Doc.getWindowState(again, 'V', Doc.VIEWER_LOCATION_KEY), { path: '/c.png' });
 });
 
 test('pruneTombstones drops only old tombstones', () => {

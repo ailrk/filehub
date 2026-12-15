@@ -11,7 +11,6 @@ export type Op =
   | { t: 'openWindow'; ws: string }
   | { t: 'moveWindow'; id: string; x: number }
   | { t: 'minimize'; id: string; on: boolean }
-  | { t: 'pluginState'; id: string; n: number }
   | { t: 'closeWindow'; id: string }
   | { t: 'addWorkspace' }
   | { t: 'renameWorkspace'; id: string; name: string }
@@ -40,7 +39,6 @@ export function genOp(doc: WorkspaceDoc): Gen<Op> {
     options.push(
       [3, map(tuple(win, int(0, 9)), ([id, x]) => ({ t: 'moveWindow', id, x }))],
       [2, map(tuple(win, bool()), ([id, on]) => ({ t: 'minimize', id, on }))],
-      [2, map(tuple(win, int(0, 9)), ([id, n]) => ({ t: 'pluginState', id, n }))],
       [2, map(win, id => ({ t: 'closeWindow', id }))],
       [2, map(tuple(win, win), ([from, to]) => ({ t: 'connect', from, to }))],
       [3, map(tuple(win, elements('a', 'b'), int(0, 9)), ([id, key, n]) => ({ t: 'setState', id, key, n }))],
@@ -63,11 +61,10 @@ export function applyOp(doc: WorkspaceDoc, op: Op, s: Stamp): WorkspaceDoc {
   const newId = (kind: string) => `${kind}-${s.replica}-${s.wall}-${s.counter}`;
   switch (op.t) {
     case 'openWindow': return Doc.create(doc, 'windows', newId('w'), {
-      meta: { pluginName: 'p', title: 't', workspaceId: op.ws }, geometry: geometry(0), minimized: false, pluginState: null,
+      meta: { pluginName: 'p', title: 't', workspaceId: op.ws }, geometry: geometry(0), minimized: false,
     }, s);
     case 'moveWindow': return Doc.update(doc, 'windows', op.id, 'geometry', geometry(op.x), s);
     case 'minimize': return Doc.update(doc, 'windows', op.id, 'minimized', op.on, s);
-    case 'pluginState': return Doc.update(doc, 'windows', op.id, 'pluginState', { n: op.n }, s);
     case 'closeWindow': return Doc.remove(doc, 'windows', op.id, s);
     case 'addWorkspace': return Doc.create(doc, 'workspaces', newId('ws'), { name: 'new' }, s);
     case 'renameWorkspace': return Doc.update(doc, 'workspaces', op.id, 'name', op.name, s);

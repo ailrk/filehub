@@ -143,6 +143,13 @@ export function remove(doc, table, id, stamp) {
 export function cableId(ends) {
     return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
 }
+/**
+ * Where the viewer keeps its location ({ path, mime, targetId }), as one value
+ * because the three must change together. Named here because older formats
+ * kept it in a per-window field that migration moves into windowState.
+ */
+export const VIEWER_PLUGIN = '__viewer__';
+export const VIEWER_LOCATION_KEY = 'location';
 export function windowStateId(windowId, key) {
     return `${windowId}/${key}`;
 }
@@ -224,8 +231,11 @@ export function fromV1(v1) {
             meta: { pluginName: w.pluginName, title: w.title, workspaceId: toWsId(w.workspaceId) },
             geometry: { x: w.x, y: w.y, width: w.width, height: w.height },
             minimized: w.minimized,
-            pluginState: w.pluginState ?? null,
         }, stampOf(w.updatedAt));
+        // Only the viewer used v1's pluginState: it was the viewer's location.
+        if (w.pluginName === VIEWER_PLUGIN && w.pluginState != null) {
+            doc = setWindowState(doc, w.id, VIEWER_LOCATION_KEY, w.pluginState, stampOf(w.updatedAt));
+        }
     }
     for (const { updatedAt, ...ends } of v1.cables) {
         doc = create(doc, 'cables', cableId(ends), { ends }, stampOf(updatedAt));
@@ -261,6 +271,26 @@ export function parseDoc(raw) {
             out[name] = doc[name];
         else
             return null;
+    }
+    return movePluginStateField(out);
+}
+/**
+ * The first v2 docs kept the viewer's location in a `pluginState` register of
+ * the window. Move it to windowState, keeping its stamp, so every replica makes
+ * the same change and a newer location set since still wins.
+ */
+function movePluginStateField(doc) {
+    let out = doc;
+    for (const [id, entry] of Object.entries(doc.windows)) {
+        const legacy = entry.pluginState;
+        if (!legacy)
+            continue;
+        const { pluginState: _, ...rest } = entry;
+        out = { ...out, windows: { ...out.windows, [id]: rest } };
+        const plugin = entry.meta?.value?.pluginName;
+        if (plugin === VIEWER_PLUGIN && legacy.value != null) {
+            out = setWindowState(out, id, VIEWER_LOCATION_KEY, legacy.value, legacy.stamp);
+        }
     }
     return out;
 }

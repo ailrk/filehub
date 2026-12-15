@@ -15,6 +15,7 @@
  *
  * A window is synced only if main.ts knows how to reopen it (node plugins, the
  * viewer). Other windows (debug, one-off plugin scripts) stay local to the tab.
+ * Plugins keep their own state with windowState (`win.state` in pluginUI.ts).
  * Also local, never synced: which workspace this tab shows, focus, stacking.
  *
  * Each window's titlebar badge says which of these it is: local to the tab,
@@ -125,10 +126,8 @@ function reopenFromDoc(win) {
         reopeningInWorkspace = null;
     }
     const open = windows.get(win.id);
-    if (!open)
-        return;
-    open.pluginState = win.pluginState; // the window was opened with it
-    applyToWindow(win.id, open, win);
+    if (open)
+        applyToWindow(win.id, open, win);
 }
 function applyToWindow(id, open, win) {
     const root = open.handle.root;
@@ -144,10 +143,6 @@ function applyToWindow(id, open, win) {
         ensureWorkspaceLayer(open.workspaceId).appendChild(root);
     }
     setMinimized(id, win.minimized);
-    if (!sameValue(open.pluginState, win.pluginState)) {
-        open.pluginState = win.pluginState;
-        kinds?.onPluginState(id, open.pluginName, win.pluginState);
-    }
 }
 function renderCables(doc) {
     const wanted = byCableId(Doc.visibleCables(doc).map(c => c.ends).filter(bothWindowsOpen));
@@ -197,7 +192,6 @@ function writeOpened(id) {
         meta: { pluginName: w.pluginName, title: w.title, workspaceId: w.workspaceId },
         geometry: readGeometry(w.handle.root),
         minimized: w.minimized,
-        pluginState: w.pluginState ?? null,
     };
     store.edit((doc, stamp) => Doc.create(doc, 'windows', id, fields, stamp));
 }
@@ -266,15 +260,6 @@ function writeState(windowId, key, value) {
         return;
     store.edit((doc, stamp) => Doc.setWindowState(doc, windowId, key, value, stamp));
 }
-/** Set by plugins (e.g. the viewer navigating). */
-export function setWindowPluginState(id, state) {
-    const w = windows.get(id);
-    if (!w)
-        return;
-    markUsesState(id);
-    w.pluginState = state ?? null;
-    writeWindowField(id, 'pluginState', w.pluginState);
-}
 // ---------------------------------------------------------------------------
 // Windows
 // ---------------------------------------------------------------------------
@@ -291,7 +276,6 @@ export function openWindow(pluginName, opts = {}) {
         workspaceId,
         minimized: false,
         synced: !opts.transient && (kinds?.canReopen(pluginName) ?? false),
-        pluginState: null,
         usesState: false,
     };
     windows.set(id, mw);

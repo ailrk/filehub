@@ -113,13 +113,14 @@ export interface WorkspaceFields {
   name: string;
 }
 
-/** A window. Field groups that change independently get their own register. */
+/**
+ * A window. Field groups that change independently get their own register.
+ * A plugin's own state lives in the windowState table, not here.
+ */
 export interface WindowFields {
   meta: { pluginName: string; title: string; workspaceId: string };
   geometry: { x: number; y: number; width: number; height: number };
   minimized: boolean;
-  /** Owned by the plugin. One register for now; a plugin-level CRDT can refine it later. */
-  pluginState: unknown;
 }
 
 /** A file shortcut ("home link") placed on a workspace's home desktop. */
@@ -271,6 +272,14 @@ export function cableId(ends: CableEnds): string {
   return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
 }
 
+/**
+ * Where the viewer keeps its location ({ path, mime, targetId }), as one value
+ * because the three must change together. Named here because older formats
+ * kept it in a per-window field that migration moves into windowState.
+ */
+export const VIEWER_PLUGIN = '__viewer__';
+export const VIEWER_LOCATION_KEY = 'location';
+
 export function windowStateId(windowId: string, key: string): string {
   return `${windowId}/${key}`;
 }
@@ -380,8 +389,11 @@ export function fromV1(v1: DocV1): WorkspaceDoc {
       meta: { pluginName: w.pluginName, title: w.title, workspaceId: toWsId(w.workspaceId) },
       geometry: { x: w.x, y: w.y, width: w.width, height: w.height },
       minimized: w.minimized,
-      pluginState: w.pluginState ?? null,
     }, stampOf(w.updatedAt));
+    // Only the viewer used v1's pluginState: it was the viewer's location.
+    if (w.pluginName === VIEWER_PLUGIN && w.pluginState != null) {
+      doc = setWindowState(doc, w.id, VIEWER_LOCATION_KEY, w.pluginState, stampOf(w.updatedAt));
+    }
   }
   for (const { updatedAt, ...ends } of v1.cables) {
     doc = create(doc, 'cables', cableId(ends), { ends }, stampOf(updatedAt));
@@ -415,7 +427,27 @@ export function parseDoc(raw: unknown): WorkspaceDoc | null {
     else if (isTable(doc[name])) out[name] = doc[name];
     else return null;
   }
-  return out as WorkspaceDoc;
+  return movePluginStateField(out as WorkspaceDoc);
+}
+
+/**
+ * The first v2 docs kept the viewer's location in a `pluginState` register of
+ * the window. Move it to windowState, keeping its stamp, so every replica makes
+ * the same change and a newer location set since still wins.
+ */
+function movePluginStateField(doc: WorkspaceDoc): WorkspaceDoc {
+  let out = doc;
+  for (const [id, entry] of Object.entries(doc.windows as AnyTable)) {
+    const legacy = entry.pluginState;
+    if (!legacy) continue;
+    const { pluginState: _, ...rest } = entry;
+    out = { ...out, windows: { ...out.windows, [id]: rest } } as WorkspaceDoc;
+    const plugin = (entry.meta?.value as { pluginName?: string } | undefined)?.pluginName;
+    if (plugin === VIEWER_PLUGIN && legacy.value != null) {
+      out = setWindowState(out, id, VIEWER_LOCATION_KEY, legacy.value, legacy.stamp);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

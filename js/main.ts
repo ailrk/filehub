@@ -22,6 +22,7 @@ import * as Home from './hdesktop/home.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
 import * as WorkspaceStore from './workspace/browser.js';
+import * as Doc from './workspace/doc.js';
 import type { Live, WindowFields } from './workspace/doc.js';
 import Viewer, { setWindowProvider, ViewerSaveState } from './viewer.js';
 import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, TaskFailed, UploadProgressed } from './def.js';
@@ -62,9 +63,15 @@ document.addEventListener('DOMContentLoaded', () => {
     NodeGraph.init();
     patchRegisterPlugin();  // node plugin defs first, so their windows can be reopened
     setWindowProvider((title, winOpts) => {
-      const h = Workspace.openWindow('__viewer__', {
+      const h = Workspace.openWindow(Doc.VIEWER_PLUGIN, {
         title, width: winOpts?.width ?? 680, height: winOpts?.height ?? 460,
         id: winOpts?.id, x: winOpts?.x, y: winOpts?.y,
+      });
+      // The viewer's synced state is its location: set when it navigates here,
+      // followed when another tab or device navigates.
+      const viewerLocation = Workspace.windowState<ViewerSaveState | null>(h.id, Doc.VIEWER_LOCATION_KEY, null);
+      viewerLocation.subscribe(vs => {
+        if (vs?.path && viewer && vs.path !== viewer.currentPath) viewer.navigateTo(vs.path, vs.mime, vs.targetId);
       });
       return {
         body: h.body,
@@ -75,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const prev = h.onClose;
           h.onClose = () => { prev?.(); cb(); };
         },
-        updateState(s: ViewerSaveState) { Workspace.setWindowPluginState(h.id, s); },
+        updateState(s: ViewerSaveState) { viewerLocation.set(s); },
       };
     });
     workspaceStore = WorkspaceStore.start();
@@ -468,13 +475,8 @@ function updatePluginToolbarActions() {
 // ---------------------------------------------------------------------------
 
 const windowKinds: Workspace.WindowKinds = {
-  canReopen: pluginName => pluginName === '__viewer__' || NodeGraph.getDef(pluginName) !== undefined,
-  reopen: win => win.meta.pluginName === '__viewer__' ? reopenViewerWindow(win) : reopenNodeWindow(win),
-  onPluginState: (_id, pluginName, state) => {
-    if (pluginName !== '__viewer__' || !viewer) return;
-    const vs = state as ViewerSaveState | null;
-    if (vs?.path && vs.path !== viewer.currentPath) viewer.navigateTo(vs.path, vs.mime, vs.targetId);
-  },
+  canReopen: pluginName => pluginName === Doc.VIEWER_PLUGIN || NodeGraph.getDef(pluginName) !== undefined,
+  reopen: win => win.meta.pluginName === Doc.VIEWER_PLUGIN ? reopenViewerWindow(win) : reopenNodeWindow(win),
 };
 
 /** Run the node plugin again, with its window opened at the saved id and geometry. */
@@ -487,7 +489,8 @@ function reopenNodeWindow(win: Live<WindowFields>): void {
 }
 
 function reopenViewerWindow(win: Live<WindowFields>): void {
-  const vs = win.pluginState as ViewerSaveState | null;
+  if (!workspaceStore) return;
+  const vs = Doc.getWindowState(workspaceStore.doc(), win.id, Doc.VIEWER_LOCATION_KEY) as ViewerSaveState | undefined;
   if (!vs?.path) return;
   const v = new Viewer(vs.path, undefined, vs.mime, vs.targetId);
   v.setWinOpts({ id: win.id, ...win.geometry });
