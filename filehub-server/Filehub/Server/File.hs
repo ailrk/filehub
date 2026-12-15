@@ -45,7 +45,7 @@ import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)
 import Network.HTTP.Types (ByteRange(..), parseByteRanges)
-import Network.HTTP.Types.Status (status404, status206, status200)
+import Network.HTTP.Types.Status (status404, status206, status200, status416)
 import Network.Wai (Request(..), responseLBS, responseStream)
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader, Tagged (..), Application, ServerError (..), FromHttpApiData (..), err404)
@@ -466,16 +466,18 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
   case res of
     Left err                         -> throwIO err
     Right Nothing                    -> respond $ responseLBS status404 [] "File not found"
+    Right (Just (fileInfo, _)) | Unsatisfiable <- requestedRange req (fromMaybe 0 fileInfo.size) ->
+      respond $ responseLBS status416
+        [ ("Content-Range", bs_packChars (printf "bytes */%d" (fromMaybe 0 fileInfo.size)))
+        , ("Accept-Ranges", "bytes")
+        ] ""
     Right (Just (fileInfo, storage)) -> do
       let fileSize = fromMaybe 0 fileInfo.size
 
-          mReqRange = lookup "Range" (requestHeaders req) >>= parseByteRanges
-
           -- We need handle the Range header to support video seek.
-          (status, mOff, mLen) = case mReqRange of
-                                   Just (ByteRangeFromTo s e : _) -> (status206, Just s, Just (e - s + 1))
-                                   Just (ByteRangeFrom s : _)     -> (status206, Just s, Just (fileSize - s))
-                                   _                              -> (status200, Nothing, Nothing)
+          (status, mOff, mLen) = case requestedRange req fileSize of
+                                   Partial s e -> (status206, Just s, Just (e - s + 1))
+                                   _           -> (status200, Nothing, Nothing)
 
           renderRangeHeader s e t = bs_packChars $ printf "bytes %d-%d/%d" s e t
 
@@ -504,3 +506,26 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
               runResourceT . runConduit
                 $ stream
                 .| Conduit.mapM_C \chunk -> liftIO do send (BB.fromByteString chunk); flush
+
+
+-- | How to answer a request's Range header, given the file size.
+data RangeRequest
+  = FullContent             -- ^ no usable Range header: send the whole file (200)
+  | Partial Integer Integer -- ^ inclusive byte range, already clamped to the file (206)
+  | Unsatisfiable           -- ^ the range starts past the end of the file (416)
+
+
+-- | Only the first range is honoured. Following RFC 9110 §14.1.2: a last-byte-pos
+-- past EOF is clamped to the last byte, a first-byte-pos at or past EOF is
+-- unsatisfiable, and a malformed range (last < first) is ignored.
+requestedRange :: Request -> Integer -> RangeRequest
+requestedRange req fileSize =
+  case lookup "Range" (requestHeaders req) >>= parseByteRanges of
+    Just (ByteRangeFromTo s e : _)
+      | e < s         -> FullContent
+      | s >= fileSize -> Unsatisfiable
+      | otherwise     -> Partial s (min e (fileSize - 1))
+    Just (ByteRangeFrom s : _)
+      | s >= fileSize -> Unsatisfiable
+      | otherwise     -> Partial s (fileSize - 1)
+    _                 -> FullContent
