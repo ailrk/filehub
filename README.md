@@ -1,64 +1,331 @@
-<img src="./doc/filehub-chan.png" alt="filehub chan" style="display:block; width:240px; margin:auto;" />
+<p align="center">
+  <img src="./doc/filehub-chan.png" alt="filehub chan" width="200" />
+</p>
 
 # Filehub
 
-Filehub is a simple, no-frills, web-based, self-hosted file browser. It provides a unified interface for managing files across multiple backends simultaneously—for example, allowing you to browse and operate on files from both S3 and the local filesystem as if they were in the same place.
+Filehub is a self-hosted file browser that runs in your web browser. Point it at local
+folders and S3 buckets, and it shows them side by side in one interface. You can browse,
+preview, upload, move and share files, and copy files from one place to another, for
+example from a local folder into a bucket.
 
+It's a single binary with no database. Configure it with command line flags or a TOML file.
 
-![demo1](./doc/filehub-demo0.png)
+## What it does
 
-<div style="display: flex; gap: 10px;">
-  <img src="./doc/filehub-demo1.png" width="390"/>
-  <img src="./doc/filehub-demo2.png" width="390"/>
-</div>
+- **Local folders and S3 buckets in one place.** Each one shows up as a tab in the
+  sidebar. S3 buckets are browsed by folder, like a normal disk.
+- **The usual file operations:** upload (button or drag and drop), new file or folder,
+  rename, delete, copy, cut and paste, drag files into folders. Copy and paste works
+  between folders and buckets too.
+- **Previews** for images, video, audio and PDF, with a slideshow for photos. Text files
+  open in an editor.
+- **Thumbnail and list views**, sorting by name, date or size, and search as you type.
+- **Share links** for a file: permanent, single use, or expiring after some hours, with
+  an optional passcode.
+- **A desktop.** Files and the viewer open in windows that you can move, resize and
+  minimize. Pin files to the Home desktop. Your windows and layout follow you across
+  tabs and devices.
+- **Plugins**, from a one-line "open in another site" menu entry up to small apps
+  written in JavaScript.
+- **Login** with usernames and passwords, or with an OpenID Connect provider.
+- **A phone layout**, light and dark themes, and 12 languages.
+- **Read-only mode**, for when you only want people to look.
 
-<div style="display: flex; gap: 10px;">
-  <img src="./doc/filehub-demo4.png" width="390"/>
-  <img src="./doc/filehub-demo3.png" width="390"/>
-</div>
+## Install
 
+**Binary.** Download a build for your platform from the
+[releases page](https://github.com/ailrk/filehub/releases) and put `filehub` somewhere
+on your `PATH`.
 
-<div style="display: flex; gap: 10px;">
-  <img src="./doc/filehub-demo5.png" width="200"/>
-  <img src="./doc/filehub-demo6.png" width="200"/>
-  <img src="./doc/filehub-demo7.png" width="200"/>
-</div>
+**Nix.** The flake provides the package (`packages.default`) and a NixOS module
+(`nixosModules.default`). See [Nix](#nix) below.
 
+**Docker.** The repository has a `Dockerfile`. Build it with `docker build -t filehub .`
+and pass Filehub's options after the image name.
 
+## Quick start
 
-### Download
-You can download binary from the release.
-
-
-### Setup
-To start an instance, run the following command:
-
+```sh
+filehub --port 8080 --fs ~/Documents --fs ~/Pictures
 ```
-filehub --port 8080 --theme dark --fs $HOME
+
+Then open <http://localhost:8080>. Each `--fs` adds a folder; each `--s3 <bucket>` adds
+a bucket. `--port` is the only required option.
+
+Other useful flags:
+
+| Flag | What it does |
+| --- | --- |
+| `--theme dark\|light` | Default theme (dark if not set) |
+| `--locale <code>` | Default language: `en`, `zh_cn`, `zh_tw`, `zh_hk`, `ja`, `es`, `fr`, `de`, `ko`, `ru`, `pt`, `it` |
+| `--readonly` | Hide everything that changes files |
+| `--login user,password` | Require a login (repeat for more users) |
+| `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
+| `--config <file>` | Read a TOML config file (repeatable) |
+| `--dynamic-config <file>` | Where the Settings window saves its changes |
+| `-v`, `-vv`, `-vvv` | More logging |
+
+## Config file
+
+Anything beyond a quick test is easier to keep in a file:
+
+```toml
+port      = 8080
+theme     = "light"        # or "dark"
+locale    = "en"
+readonly  = false
+verbosity = "info"         # "attention", "info" or "trace"
+
+# Load JavaScript plugins
+plugin_js = ["/etc/filehub/plugins/word-count.js"]
+
+[[target]]
+type = "fs"
+root = "$HOME/Documents"   # environment variables are expanded
+
+[[target]]
+type   = "s3"
+bucket = "photos"
+
+[[login]]
+username = "alice"
+password = "correct horse battery staple"
 ```
 
-
-Now you can access the local `$HOME` directory on `http://localhost:8080`.
-
-
-To add a S3 target, you can use the `--s3 <bucket>` option
-
-```
-filehub --port 8080 --theme dark --s3 book --s3 files
+```sh
+filehub --config filehub.toml
 ```
 
-Filehub will search for the AWS credentials from the standard locations. Note: if you use a third party S3 provider, you can provide the endpoint via `AWS_ENDPOINT_URL`.
+You can pass `--config` more than once. Later files override single values and add to
+lists (targets, logins, plugins). Command line flags override the files.
 
+### S3
 
-### Features
-- File manager style interface
-- Multiple storage backend (curently supports posix file system and S3)
-- Copy/paste files across storage backends.
-- Image viewer.
-- PDF, Video, audio supports.
-- Sorting
-- Read only mode
+Filehub finds AWS credentials the standard way (`AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, or your AWS config files). For other
+S3-compatible services such as Cloudflare R2, MinIO or SeaweedFS, also set
+`AWS_ENDPOINT_URL`:
 
+```sh
+AWS_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com filehub --port 8080 --s3 backups
+```
 
-### Nix
-There is a nix module defined in `/nix` folder.
+S3 has no real folders. Filehub treats `/` in object keys as folder separators, so a
+bucket looks and behaves like a disk: open folders, move files between them, and so on.
+Listing a folder only asks S3 for that folder's contents, so large buckets stay fast.
+
+### Login
+
+With no `[[login]]` or `[[oidc]]` entries, anyone who can reach the server can use it.
+Add users with `[[login]]` (passwords are written in plain text in the file and hashed
+with bcrypt when Filehub starts), or log in through an OpenID Connect provider:
+
+```toml
+[[oidc]]
+name          = "Authelia"
+issuer        = "https://auth.example.com"
+client_id     = "filehub"
+client_secret = "..."
+grant_type    = "authorization_code"
+redirect_uri  = "https://files.example.com/login/auth/oidc/callback"
+allowed_users = ["alice", "bob"]
+```
+
+Logging in also turns on desktop sync between devices (see [The desktop](#the-desktop)).
+
+### Changing settings from the UI
+
+The gear icon in the bottom right opens the Settings window. There you can add and remove
+targets and plugins, and change the default theme and language, without restarting. Start
+Filehub with `--dynamic-config <file>` to keep these changes: Filehub writes them to that
+file and reads it back on the next start. Targets from your own config files show up there
+too, locked: Filehub never edits your config files.
+
+### Themes
+
+Besides `theme = "dark" | "light"`, you can change the colors of either theme:
+
+```toml
+[dark-theme]
+frontground = "#e0e0e0"
+background1 = "#1b2426"
+background2 = "#202b2d"
+background3 = "#2a3739"
+primary     = "#2aa198"
+secondary   = "#f06292"
+tertiary    = "#b58900"
+dark        = "#101618"
+light       = "#f4f8f8"
+```
+
+All nine colors are needed, as `#rrggbb`.
+
+## The desktop
+
+On a computer, Filehub works like a small desktop. Files and plugins open in windows with
+a taskbar at the bottom. The **Home** tab in the sidebar is the desktop itself: pin any
+file or folder there with **Add to Home** in its menu, and arrange the icons however you
+like. Workspaces (bottom left) let you keep separate sets of windows.
+
+Windows, Home icons and workspaces are synced. Open Filehub in a second tab and you see
+the same desktop; when login is configured, it also follows you to other devices. Each
+window's title bar has a small badge saying whether it's local to the tab, synced, or
+offline and catching up.
+
+This works without a central lock: every change carries a timestamp and the replicas
+merge what they have, so edits made at the same time in two places both survive. The code
+is in `js/workspace/` and `filehub-core/Filehub/WorkspaceDoc.hs`, if you're curious.
+
+## Plugins
+
+### TOML plugins
+
+The simplest plugins are menu entries that open a URL or run a short script. They go in
+a config file, or in the Settings window:
+
+```toml
+[[plugin]]
+name = "Photopea"
+
+# In the menu of every image
+[[plugin.context_menu]]
+mime  = "image"
+label = "Edit in Photopea"
+url   = "https://www.photopea.com#src={share_url}"
+
+# A button in the top bar when a single PDF is selected
+[[plugin.toolbar]]
+mime  = "application/pdf"
+label = "Print"
+url   = "https://example.com/print?file={share_url}"
+
+# An icon on the Home desktop
+[[plugin.desktop]]
+label  = "Hello"
+icon   = "bx-wrench"
+script = "function run(_, ui) { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); }"
+```
+
+`mime` matches by prefix (`image` matches `image/png`). An empty `mime` puts the entry in
+the menu you get by right-clicking empty space. URLs can use `{file_path}`, `{file_name}`,
+`{mime_type}` and `{share_url}`. `{share_url}` is a public share link to the file, so the
+other site can download it; Filehub reuses an existing link, or asks you before creating
+one. `[[plugin.viewer]]` opens matching files with your URL or script instead of the
+built-in viewer. Icons are [Boxicons](https://boxicons.com) class names.
+
+### JavaScript plugins
+
+For anything bigger, write a JavaScript file and load it with `plugin_js` or
+`--plugin-js`. A plugin registers itself, and can add menu entries, a desktop tool, or a
+**node**: a window with inputs and an output that you connect to other nodes by dragging
+a cable between them, for example a text box feeding a word counter.
+
+```js
+window.filehub.registerPlugin({
+  name: 'Shout',
+  node: {
+    inputs: [{ name: 'text', accepts: ['text'] }],
+    output: { produces: 'text' },
+    run(inputs, output, ui) {
+      const win = ui.window({ title: 'Shout', width: 240, height: 120 });
+      const out = document.createElement('pre');
+      win.body.append(out);
+      win.show();
+      inputs.on('text', async (data) => {
+        const loud = data.value.toUpperCase();
+        out.textContent = loud;
+        return { kind: 'text', value: loud };   // passed on to whatever is connected
+      });
+    },
+  },
+});
+```
+
+Values flowing between nodes have a `kind`: `file`, `text`, `json`, `buffer`, `stream` or
+`signal`. A cable only connects to an input that accepts its kind.
+
+The `ui` object gives a plugin:
+
+| | |
+| --- | --- |
+| `ui.window({ title, width, height })` | A window: `body` (an element), `show()`, `close()` |
+| `win.state(key, initial)` | A value saved with the window and synced across tabs and devices: `get()`, `set(v)`, `subscribe(cb)` |
+| `win.text(key)` | Synced text that several people can edit at once without overwriting each other |
+| `ui.notify(message, 'info' \| 'error')` | A notification |
+| `ui.fetch(path, options)` | `fetch` against the Filehub server |
+| `ui.selectedFiles()` | Paths of the selected files |
+| `ui.refresh()` | Reload the file list |
+
+`win.state` keeps the last value written. `win.text` merges concurrent edits character by
+character, for things like a shared notepad:
+
+```js
+const text = win.text('body');
+textarea.value = text.get();
+textarea.oninput = () => text.set(textarea.value);
+text.subscribe((value, moveIndex) => {
+  // Someone else edited it: keep the caret where it was.
+  const [start, end] = [moveIndex(textarea.selectionStart), moveIndex(textarea.selectionEnd)];
+  textarea.value = value;
+  textarea.setSelectionRange(start, end);
+});
+```
+
+If a plugin fails to load or throws, Filehub shows the error instead of failing silently.
+
+## Nix
+
+The NixOS module runs one systemd service per entry in `services.filehub`:
+
+```nix
+{
+  inputs.filehub.url = "github:ailrk/filehub";
+
+  outputs = { nixpkgs, filehub, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      modules = [
+        filehub.nixosModules.default
+        {
+          services.filehub.home = {
+            enable      = true;
+            port        = 8080;
+            fs          = [ "/srv/files" ];
+            s3          = [ "backups" ];
+            theme       = "dark";
+            readonly    = false;
+            environment = "/run/secrets/filehub.env";   # AWS keys, AWS_ENDPOINT_URL, ...
+            configFile  = ./filehub.toml;               # optional
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+`extraConfigs` adds more TOML files, and `plugins` declares TOML plugins in Nix.
+
+## Development
+
+Filehub is written in Haskell (server, HTML rendering with htmx) and TypeScript (the
+desktop). `nix develop` gives you GHC, cabal and TypeScript. You also need
+[just](https://github.com/casey/just), and Node.js for the frontend tests.
+
+```sh
+just buildjs                 # compile the TypeScript into data/filehub
+just run                     # build and run with _cache/config.toml
+cabal test all               # Haskell unit and integration tests
+just test_js                 # frontend tests
+```
+
+The built JavaScript in `data/filehub` is checked in, because the server embeds it at
+compile time. Run `just buildjs` after changing anything in `js/`.
+
+The code is split into a few libraries: `filehub-core` (storage backends, sessions, auth,
+routes), `filehub-server` (request handlers), `filehub-templates` (HTML) and
+`filehub-utils`. The frontend is in `js/`.
+
+## License
+
+See [LICENSE](./LICENSE).
