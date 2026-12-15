@@ -76,14 +76,13 @@ module Filehub.Session
   , makeStorageForTargetId
   , makeStorageAt
   , fromClientPathChecked
+  , sweepPool
   )
   where
 
 import Filehub.Prelude
 import Conduit (yield)
 import Control.Concurrent.STM (throwSTM)
-import Control.Concurrent.Suspend qualified as Suspend
-import Control.Concurrent.Timer qualified as Timer
 import Control.Monad ((>=>))
 import Control.Monad.Reader (MonadReader(..), asks)
 import Data.ClientPath (AbsPath(..), ClientPath, Root(..), fromClientPath, withinRoot)
@@ -114,6 +113,7 @@ import Prelude hiding (read, readFile, writeFile)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, IsTarget(..), TargetId, execTarget, handleTarget, targetHandler)
+import UnliftIO (forConcurrently)
 import UnliftIO.Directory (doesDirectoryExist)
 import Filehub.Notification.Notifier (newNotifier)
 
@@ -171,40 +171,39 @@ createTargets ts = do
 
 
 newPool :: MonadIO m => m Pool
-newPool = do
-  tvar <- newTVarIO map_empty
-  let cleanUp = do
-        now <- time_now
-        atomically do
-          modifyTVar tvar (map_filter (\session -> now <= session.expireDate))
-  gc <- liftIO $ Timer.repeatedTimer cleanUp (Suspend.sDelay 60)
-  pure $ Pool tvar gc
+newPool = Pool <$> newTVarIO map_empty
+
+
+sweepPool :: Pool -> IO ()
+sweepPool p = do
+  now <- time_now
+  atomically $ modifyTVar p.pool (map_filter (\s -> now <= s.expireDate))
 
 
 newSession :: Filehub Session
 newSession = do
-  Pool pool _ <- asks (.sessionPool)
-  session     <- createSession
+  p       <- asks (.sessionPool)
+  session <- createSession
   atomically do
-    modifyTVar pool (map_insert session.sessionId session)
+    modifyTVar p.pool (map_insert session.sessionId session)
   pure session
 
 
 extendSession :: SessionId -> Filehub ()
 extendSession sessionId = do
-  duration    <- asks (.sessionDuration)
-  Pool pool _ <- asks (.sessionPool)
-  now         <- liftIO time_now
+  duration <- asks (.sessionDuration)
+  p        <- asks (.sessionPool)
+  now      <- liftIO time_now
   let up = maybe Nothing \session -> Just session { expireDate = duration `time_add` now }
   atomically do
-    modifyTVar pool (map_alter up sessionId)
+    modifyTVar p.pool (map_alter up sessionId)
 
 
 deleteSession :: SessionId -> Filehub ()
 deleteSession sessionId = do
-  Pool pool _ <- asks (.sessionPool)
+  p <- asks (.sessionPool)
   atomically do
-    modifyTVar pool (map_delete sessionId)
+    modifyTVar p.pool (map_delete sessionId)
 
 
 -- | Get a session.
@@ -218,7 +217,7 @@ deleteSession sessionId = do
 -- unrecoverable exception and there's not much to do about it.
 getSession :: SessionId -> Filehub (STM Session)
 getSession sessionId = do
-  Pool pool _ <- asks (.sessionPool)
+  Pool pool <- asks (.sessionPool)
   pure do
     m <- readTVar pool
     case map_lookup sessionId m of
@@ -229,7 +228,7 @@ getSession sessionId = do
 
 withSession_ :: SessionId -> (Session -> STM (Session, a)) -> Filehub a
 withSession_ sessionId f = do
-  Pool pool _ <- asks (.sessionPool)
+  Pool pool <- asks (.sessionPool)
   getSTM <- getSession sessionId
   atomically do
     s <- getSTM
@@ -328,7 +327,7 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
   paths      <- traverse (fromClientPathChecked root) clientPaths
   targetView <- withSession sessionId \s -> getTarget env s target
   storage    <- makeStorage targetView
-  files      <- traverse storage.get paths
+  files      <- forConcurrently paths storage.get
   withSession_ sessionId \s ->
     pure (s { copyState = mkState [(target, files)] }, ())
 

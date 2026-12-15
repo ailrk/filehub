@@ -19,6 +19,7 @@ module Filehub.SharedLink
   , newShareLinkPool
   , newSharedLinkPermit
   , issuePermit
+  , gcSweep
   ) where
 
 import Filehub.Prelude
@@ -190,6 +191,17 @@ newShareLinkPool :: MonadIO m => m SharedLinkPool
 newShareLinkPool = do
   tvar <- newTVarIO mempty
   pure $ SharedLinkPool tvar
+
+
+gcSweep :: MonadIO m => SharedLinkPool -> m ()
+gcSweep (SharedLinkPool pool) = do
+  now <- liftIO time_now
+  atomically $ modifyTVar' pool $ map_filter \link ->
+    not link.revoked &&
+    case link.linkType of
+      SingleUse   -> True
+      Indefinite  -> True
+      Expiry date -> date > now
 
 
 newSharedLinkPermit :: MonadIO m => m SharedLinkPermit

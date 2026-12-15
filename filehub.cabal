@@ -236,6 +236,7 @@ library filehub-core
                           Filehub.RateLimit
                           Filehub.QQ
                           Filehub.Routes
+                          Filehub.GC
                           Filehub.Session
                           Filehub.Session.Types
                           Filehub.SharedLink

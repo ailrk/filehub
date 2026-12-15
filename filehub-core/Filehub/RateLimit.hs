@@ -5,11 +5,11 @@ module Filehub.RateLimit
   , new
   , newRateLimiters
   , check
+  , sweep
+  , sweepAll
   ) where
 
 import Filehub.Prelude
-import Control.Monad (forever)
-import UnliftIO.Concurrent (forkIO, threadDelay)
 
 
 data RateLimiter = RateLimiter
@@ -19,13 +19,9 @@ data RateLimiter = RateLimiter
   }
 
 
--- | Create a rate limiter allowing at most `maxR` requests per `win` seconds,
--- and start a background thread that evicts stale entries once per window.
+-- | Create a rate limiter allowing at most `maxR` requests per `win` seconds.
 new :: Int -> NominalDiffTime -> IO RateLimiter
-new maxR win = do
-  rl <- RateLimiter maxR win <$> newTVarIO mempty
-  startEviction rl
-  pure rl
+new maxR win = RateLimiter maxR win <$> newTVarIO mempty
 
 
 -- | Returns True (allowed) or False (rate-limited).
@@ -39,7 +35,7 @@ check rl key = do
     let ts     = fromMaybe [] (map_lookup key m)
         cutoff = time_add (negate rl.window) now
         recent = filter (> cutoff) ts
-        ok     = length recent < rl.maxRequests
+        ok     = not (atLeast rl.maxRequests recent)
     if ok
       then do
         writeTVar rl.store (map_insert key (now : recent) m)
@@ -47,19 +43,28 @@ check rl key = do
       else pure False
 
 
--- | Remove all keys whose timestamps have all expired.  Runs in the background
--- every `window` seconds so the map does not grow without bound under a
--- distributed flood from many unique source IPs.
-startEviction :: RateLimiter -> IO ()
-startEviction rl = void $ forkIO $ forever do
-  threadDelay intervalUs
+-- | True when the list has at least @n@ elements.  Short-circuits at @n@
+-- so it is O(min(n, length xs)) instead of O(n).
+atLeast :: Int -> [a] -> Bool
+atLeast 0 _      = True
+atLeast _ []     = False
+atLeast n (_:xs) = atLeast (n - 1) xs
+
+
+-- | Evict all stale entries from a single rate limiter.
+sweep :: RateLimiter -> IO ()
+sweep rl = do
   now <- time_now
   atomically do
     let cutoff = time_add (negate rl.window) now
-    modifyStore (map_filter (any (> cutoff)))
-  where
-    intervalUs  = round (realToFrac rl.window * 1_000_000 :: Double)
-    modifyStore f = readTVar rl.store >>= writeTVar rl.store . f
+    modifyTVar' rl.store (map_filter (any (> cutoff)))
+
+
+-- | Evict stale entries from every limiter.
+sweepAll :: RateLimiters -> IO ()
+sweepAll rls = traverse_ sweep
+  [ rls.login, rls.sharedLink, rls.upload
+  , rls.download, rls.search, rls.global ]
 
 
 data RateLimiters = RateLimiters

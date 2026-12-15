@@ -49,7 +49,7 @@ import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import Target.File (Target(..), FileSys)
-import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
+import UnliftIO (withFile, IOMode (..), hClose, withTempFile, forConcurrently)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
 
@@ -437,11 +437,11 @@ ls path = do
       -- thread of the server.)
       (files, cacheDeps) <-
         unzip <$> do
-          listDirectory (coerce path)
-            >>= traverse (\name -> get (AbsPath (coerce path </> name)))
-            >>= traverse \file -> do
-              let depKey = SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 file.path))
-              pure (file, depKey)
+          names <- listDirectory (coerce path)
+          forConcurrently names \name -> do
+            file <- get (AbsPath (coerce path </> name))
+            let depKey = SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 file.path))
+            pure (file, depKey)
       cacheInsert cacheKey cacheDeps cacheTTL files
       pure files
   where

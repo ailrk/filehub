@@ -391,7 +391,7 @@ delete' s3@S3Backend { targetId } filePath = do
 
 
 ls :: Target S3 -> AbsPath -> Filehub [FileInfo]
-ls s3@S3Backend { targetId } _ = do
+ls s3@S3Backend { targetId } filePath = do
     mCached <- cacheLookup cacheKey
     case mCached of
       Just cached -> do
@@ -400,17 +400,20 @@ ls s3@S3Backend { targetId } _ = do
         -- S3 returns at most 1000 keys per request: follow the continuation
         -- token until the listing is complete.
         let bucket = BucketName s3.bucket
-            page token = do
+            prefix = normalizeDirPrefix (coerce filePath)
+            page acc token = do
               let request = (Amazonka.listObjectsV2_continuationToken .~ token)
-                          . (Amazonka.listObjectsV2_prefix ?~ txt_pack "")
+                          . (Amazonka.listObjectsV2_prefix    ?~ txt_pack prefix)
+                          . (Amazonka.listObjectsV2_delimiter ?~ coerce '/')
                           $ Amazonka.newListObjectsV2 bucket
               resp <- send s3.env request
               let files = maybe [] (fmap toFile) (resp ^. Amazonka.listObjectsV2Response_contents)
                   dirs  = maybe [] (fmap toDir)  (resp ^. Amazonka.listObjectsV2Response_commonPrefixes)
+                  chunk = files <> dirs
               case resp ^. Amazonka.listObjectsV2Response_nextContinuationToken of
-                Just next -> ((files <> dirs) <>) <$> page (Just next)
-                Nothing   -> pure (files <> dirs)
-        result <- page Nothing
+                Just next -> page (chunk : acc) (Just next)
+                Nothing   -> pure (concat (reverse (chunk : acc)))
+        result <- page [] Nothing
         cacheInsert
           cacheKey
           (fmap (\r -> SomeCacheKey (createCacheKey @"file" @FileInfo targetId (coerce Builder.string8 r.path))) result)
@@ -418,8 +421,16 @@ ls s3@S3Backend { targetId } _ = do
           result
         pure result
   where
-    cacheKey = createCacheKey @"dir" @[FileInfo] targetId ""
+    cacheKey = createCacheKey @"dir" @[FileInfo] targetId (coerce Builder.string8 filePath)
     cacheTTL = Just (time_fromSeconds 10)
+
+    -- Strip leading '/' and add trailing '/' for non-empty prefixes.
+    normalizeDirPrefix :: String -> String
+    normalizeDirPrefix ""       = ""
+    normalizeDirPrefix ('/':xs) = normalizeDirPrefix xs
+    normalizeDirPrefix xs
+      | last xs == '/' = xs
+      | otherwise      = xs <> "/"
 
     toDir (commonPrefix :: CommonPrefix) =
       let dirPath = fromMaybe mempty (commonPrefix ^. Amazonka.commonPrefix_prefix)
@@ -477,12 +488,13 @@ upload :: Target S3 -> FileData Mem -> Filehub ()
 upload s3 file = do
   let mimetype = txt_encode file.fdFileCType
       name     = coerce txt_unpack file.fdFileName
-      bytes    = lBS_toStrict (file.fdPayload)
+      payload  = file.fdPayload
   for_ (invalidFileName (coerce name)) \why -> throwIO (FilehubError InvalidPath why)
   write s3 $ defaultFileWithContent
     { path     = name
     , mimetype = mimetype
-    , content  = FileContentRaw bytes
+    , size     = Just (fromIntegral (lBS_length payload))
+    , content  = FileContentConduit (Conduit.yieldMany (lBS_toChunks payload))
     }
 
 

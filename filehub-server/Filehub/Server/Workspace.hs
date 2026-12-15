@@ -58,7 +58,7 @@ broadcastToOtherSessions senderSid aid notification = do
   case mUser of
     Nothing   -> pure ()
     Just user -> do
-      Pool pool _ <- asks (.sessionPool)
+      Pool pool <- asks (.sessionPool)
       let otherSids = filter (/= senderSid) user.sessions
       for_ otherSids \sid -> do
         mSession <- atomically $ map_lookup sid <$> readTVar pool

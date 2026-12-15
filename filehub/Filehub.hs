@@ -21,6 +21,7 @@ import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
 import Filehub.Config.Toml qualified as Config.Toml
 import Filehub.Env (Env(..))
+import Filehub.GC qualified as GC
 import Filehub.History qualified as History
 import Filehub.RateLimit qualified as RateLimit
 import Filehub.Locale (Locale)
@@ -177,6 +178,12 @@ main = Log.withColoredStdoutLogger \logger -> do
       , pluginJsFiles     = jsFileContents
       , workspaceStates   = workspaceStates
       }
+
+  _gc <- GC.start 60
+    [ Session.sweepPool env.sessionPool
+    , SharedLink.gcSweep env.sharedLinkPool
+    , RateLimit.sweepAll env.rateLimiters
+    ]
 
   go env `catch` handler
   where

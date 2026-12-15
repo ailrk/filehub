@@ -15,7 +15,6 @@ module Filehub.Session.Types
   where
 
 import Filehub.Prelude
-import Control.Concurrent.Timer qualified as Timer
 import Data.ClientPath (AbsPath, ClientPath)
 import Data.File (FileInfo)
 import Data.Hashable (Hashable)
@@ -70,8 +69,6 @@ instance Eq Session where
 
 data Pool = Pool
   { pool :: TVar (Map SessionId Session)
-  , gc   :: Timer.TimerIO
-  -- ^ garbage collector, periodically clean up expired sessions.
   }
 
 
