@@ -133,6 +133,17 @@ interface PortRecord {
   kind:       'input' | 'output'
   portName: string
   placed:     boolean
+  // input: kinds this port takes (undefined = anything)
+  // output: kind this window emits (undefined = unknown)
+  accepts?:   NodeDataKind[]
+  produces?:  NodeDataKind
+}
+
+// A cable may connect an output to an input only if the input accepts what the
+// output produces. Either side left undeclared means "don't know", so allow it.
+function isCompatible(produces: NodeDataKind | undefined, accepts: NodeDataKind[] | undefined): boolean {
+  if (!produces || !accepts || accepts.length === 0) return true
+  return accepts.includes(produces)
 }
 
 const portRegistry   = new Map<string, PortRecord[]>()
@@ -141,22 +152,22 @@ const windowVisible  = new Map<string, boolean>()   // false = workspace-hidden
 function portRegisterWindow(
   windowId:  string,
   winEl:     HTMLElement,
-  inputs:    { name: string }[],
-  hasOutput: boolean,
+  inputs:    NodePortDef[],
+  output:    NodePluginDef['output'],
   onMoved:   () => void,
 ): void {
   const records: PortRecord[] = []
 
-  if (hasOutput) {
+  if (output) {
     const el = makePortEl('output', windowId, '')
     document.body.appendChild(el)
-    records.push({ el, windowId, kind: 'output', portName: '', placed: false })
+    records.push({ el, windowId, kind: 'output', portName: '', placed: false, produces: output.produces })
   }
 
   inputs.forEach(def => {
     const el = makePortEl('input', windowId, def.name)
     document.body.appendChild(el)
-    records.push({ el, windowId, kind: 'input', portName: def.name, placed: false })
+    records.push({ el, windowId, kind: 'input', portName: def.name, placed: false, accepts: def.accepts })
   })
 
   portRegistry.set(windowId, records)
@@ -209,14 +220,18 @@ function getCenter(windowId: string, kind: 'input' | 'output', portName: string)
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
 }
 
-function getAllInputPorts(): { windowId: string; portName: string; el: HTMLElement }[] {
-  const out: { windowId: string; portName: string; el: HTMLElement }[] = []
+function getAllInputPorts(): { windowId: string; portName: string; el: HTMLElement; accepts?: NodeDataKind[] }[] {
+  const out: { windowId: string; portName: string; el: HTMLElement; accepts?: NodeDataKind[] }[] = []
   for (const recs of portRegistry.values()) {
     for (const r of recs) {
-      if (r.kind === 'input') out.push({ windowId: r.windowId, portName: r.portName, el: r.el })
+      if (r.kind === 'input') out.push({ windowId: r.windowId, portName: r.portName, el: r.el, accepts: r.accepts })
     }
   }
   return out
+}
+
+function getOutputProduces(windowId: string): NodeDataKind | undefined {
+  return portRegistry.get(windowId)?.find(r => r.kind === 'output')?.produces
 }
 
 function portSetWindowVisible(windowId: string, visible: boolean): void {
@@ -326,6 +341,13 @@ function beginDrag(fromWindowId: string): void {
   const ghost = makeCablePath(true)
   cableSvg.appendChild(ghost)
   drag = { fromWindowId, ghost, snap: null }
+  // Dim the ports this output can't connect to for the duration of the drag.
+  const produces = getOutputProduces(fromWindowId)
+  for (const inp of getAllInputPorts()) {
+    if (inp.windowId !== fromWindowId && !isCompatible(produces, inp.accepts)) {
+      inp.el.classList.add('node-port-incompatible')
+    }
+  }
 }
 
 function onCableMove(e: MouseEvent): void {
@@ -336,8 +358,10 @@ function onCableMove(e: MouseEvent): void {
   let tx = e.clientX, ty = e.clientY
   let snap: typeof drag.snap = null
 
+  const produces = getOutputProduces(drag.fromWindowId)
   for (const inp of getAllInputPorts()) {
     if (inp.windowId === drag.fromWindowId) continue
+    if (!isCompatible(produces, inp.accepts)) continue
     const c = getCenter(inp.windowId, 'input', inp.portName)
     if (!c) continue
     if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < 28) {
@@ -364,7 +388,7 @@ function onCableUp(_e: MouseEvent): void {
     _cableChangedCb?.()
   }
 
-  getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'))
+  getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap', 'node-port-incompatible'))
   drag = null
 }
 
@@ -472,7 +496,7 @@ export function onWindowCreated(windowId: string, root: HTMLElement, pluginName:
     windowId,
     root,
     def.inputs ?? [],
-    hasOutput,
+    def.output,
     () => redrawForWindow(windowId),
   )
 
