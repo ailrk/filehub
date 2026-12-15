@@ -49,7 +49,7 @@ import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import Target.File (Target(..), FileSys)
-import UnliftIO (withFile, IOMode (..), hClose, withTempFile, forConcurrently)
+import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
 

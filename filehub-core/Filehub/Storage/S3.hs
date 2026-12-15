@@ -39,7 +39,7 @@ import Data.ByteString.Builder qualified as Builder
 import Data.ClientPath (AbsPath (..))
 import Data.Conduit ( ConduitT, (.|), await, runConduit, yield )
 import Data.File (File (..), FileType (..), FileInfo, FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
-import Data.List (sort, uncons)
+import Data.List (sort)
 import Data.List.NonEmpty qualified as NonEmpty
 import Filehub.Error (Error'(InvalidPath, CopyError, S3Error, FileExists), FilehubError(FilehubError))
 import Filehub.Storage (invalidFileName)
@@ -86,6 +86,21 @@ cacheKeyPrefix :: Builder
 cacheKeyPrefix = "st:s3:"
 
 
+-- | Strip the leading '/' from an AbsPath to get a bare S3 object key.
+toS3Key :: AbsPath -> Text
+toS3Key (AbsPath p) = txt_pack (dropWhile (== '/') p)
+
+-- | Convert an AbsPath to an S3 prefix string: no leading '/', trailing '/'.
+-- Root (AbsPath "/") → "" (list whole bucket).
+toS3Prefix :: AbsPath -> Text
+toS3Prefix (AbsPath p) =
+  let bare = dropWhile (== '/') p
+   in txt_pack $ case bare of
+        "" -> ""
+        s  | last s == '/' -> s
+           | otherwise     -> s ++ "/"
+
+
 createCacheKey :: forall s a . CacheKeyComponent s a => TargetId -> Builder -> CacheKey a
 createCacheKey targetId identifier = Cache.mkCacheKey
   [cacheKeyPrefix, Target.targetIdBuilder targetId, toCacheKeyComponent @s @a, identifier]
@@ -98,7 +113,7 @@ get (s3@S3Backend { targetId }) path = do
     Just cached -> pure cached
     Nothing -> do
       let bucket  = BucketName s3.bucket
-          key     = ObjectKey (coerce txt_pack path)
+          key     = ObjectKey (toS3Key path)
           request = Amazonka.newHeadObject bucket key
       resp <- send s3.env request `catch` \(e :: AWS.Error) ->
         if isNotFound e
@@ -138,7 +153,7 @@ isDirectory s3@S3Backend { targetId } filePath = do
     Just _                        -> pure False
     Nothing -> do
       let bucket  = BucketName s3.bucket
-          request = (Amazonka.listObjectsV2_prefix ?~ txt_pack (coerce normalizeDirPath filePath))
+          request = (Amazonka.listObjectsV2_prefix ?~ toS3Prefix filePath)
                   . (Amazonka.listObjectsV2_maxKeys ?~ 1)
                   $ Amazonka.newListObjectsV2 bucket
       resp <- send s3.env request
@@ -172,7 +187,7 @@ readStream :: Target S3
            -> Filehub (ConduitT () ByteString (ResourceT IO) ())
 readStream s3 file mOff mMax = do
   let bucket  = BucketName s3.bucket
-      key     = ObjectKey (coerce txt_pack file.path)
+      key     = ObjectKey (toS3Key file.path)
       range   = case (mOff, mMax) of
                   (Just off, Just len) -> Just $ mconcat [ "bytes="
                                                          , bs_packChars (show off)
@@ -202,7 +217,7 @@ new s3@S3Backend { targetId } path = do
     , content  = FileContentRaw ""
     }
 
-  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId ""))
+  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId (Builder.string8 (coerce takeDirectory path))))
 
   file <- get s3 path
   pure file
@@ -214,9 +229,7 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
     case content of
       FileContentRaw bytes -> do
         writePutObject path (toBody bytes)
-        cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo targetId (coerce Builder.string8 path)))
-        cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId ""))
-        cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer targetId ""))
+        invalidatePath path
       FileContentConduit conduit -> do
         case mSize of
           Nothing -> writeMultipart conduit
@@ -225,18 +238,22 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
                 lazyBytes <- liftIO . runResourceT . runConduit $ conduit .| sinkLazy
                 writePutObject path (toBody lazyBytes)
             | otherwise -> writeMultipart conduit
-        cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo targetId (coerce Builder.string8 path)))
-        cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId ""))
-        cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer targetId ""))
+        invalidatePath path
         where
           threshold = 5 * 1024 * 1024 -- use putObject if it's smaller than single part.
       FileContentDir _ -> pure ()
       FileContentNull -> pure ()
   where
+    invalidatePath :: AbsPath -> Filehub ()
+    invalidatePath p = do
+      cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo   targetId (coerce Builder.string8 p)))
+      cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId (Builder.string8 (coerce takeDirectory p))))
+      cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer    targetId ""))
+
     writePutObject :: AbsPath -> RequestBody -> Filehub ()
     writePutObject filePath body =
       let bucket  = BucketName s3.bucket
-          key     = ObjectKey (coerce txt_pack filePath)
+          key     = ObjectKey (toS3Key filePath)
           request = (Amazonka.putObject_contentType ?~ txt_decode mimetype)
                       (Amazonka.newPutObject bucket key body) :: PutObject
        in void $ send s3.env request
@@ -244,7 +261,7 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
     writeMultipart :: ConduitT () ByteString (ResourceT IO) () -> Filehub ()
     writeMultipart conduit = do
       let bucket   = BucketName s3.bucket
-          key      = ObjectKey (coerce txt_pack path)
+          key      = ObjectKey (toS3Key path)
           partSize = 5 * 1024 * 1024
           request  = (Amazonka.createMultipartUpload_contentType ?~ txt_decode mimetype)
                        (Amazonka.newCreateMultipartUpload bucket key) :: CreateMultipartUpload
@@ -341,7 +358,7 @@ mv s3@S3Backend { targetId } cpPairs = do
                    else (fmap LockManager.mkLockKey [src, dst])
     LockManager.withLocks locks do
       let bucket  = BucketName s3.bucket
-          destKey = ObjectKey (coerce txt_pack dst)
+          destKey = ObjectKey (toS3Key dst)
           request = Amazonka.newCopyObject bucket (copySourceOf s3 src) destKey
       resp <- send s3.env request
       case resp.copyObjectResult of
@@ -383,10 +400,10 @@ delete s3 filePath = LockManager.withLock (LockManager.mkLockKey filePath) do
 delete' :: Target S3 -> AbsPath -> Filehub ()
 delete' s3@S3Backend { targetId } filePath = do
   let bucket = BucketName s3.bucket
-      key    = ObjectKey (coerce txt_pack filePath)
+      key    = ObjectKey (toS3Key filePath)
   void $ send s3.env (Amazonka.newDeleteObject bucket key)
-  cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo targetId (coerce Builder.string8 filePath)))
-  cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId ""))
+  cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo   targetId (coerce Builder.string8 filePath)))
+  cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId (Builder.string8 (coerce takeDirectory filePath))))
   cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer targetId ""))
 
 
@@ -400,10 +417,9 @@ ls s3@S3Backend { targetId } filePath = do
         -- S3 returns at most 1000 keys per request: follow the continuation
         -- token until the listing is complete.
         let bucket = BucketName s3.bucket
-            prefix = normalizeDirPrefix (coerce filePath)
             page acc token = do
               let request = (Amazonka.listObjectsV2_continuationToken .~ token)
-                          . (Amazonka.listObjectsV2_prefix    ?~ txt_pack prefix)
+                          . (Amazonka.listObjectsV2_prefix    ?~ toS3Prefix filePath)
                           . (Amazonka.listObjectsV2_delimiter ?~ coerce '/')
                           $ Amazonka.newListObjectsV2 bucket
               resp <- send s3.env request
@@ -424,30 +440,27 @@ ls s3@S3Backend { targetId } filePath = do
     cacheKey = createCacheKey @"dir" @[FileInfo] targetId (coerce Builder.string8 filePath)
     cacheTTL = Just (time_fromSeconds 10)
 
-    -- Strip leading '/' and add trailing '/' for non-empty prefixes.
-    normalizeDirPrefix :: String -> String
-    normalizeDirPrefix ""       = ""
-    normalizeDirPrefix ('/':xs) = normalizeDirPrefix xs
-    normalizeDirPrefix xs
-      | last xs == '/' = xs
-      | otherwise      = xs <> "/"
 
     toDir (commonPrefix :: CommonPrefix) =
       let dirPath = fromMaybe mempty (commonPrefix ^. Amazonka.commonPrefix_prefix)
+          -- S3 returns "photos/2024/" — normalize to "/photos/2024" for consistency
+          normalized = AbsPath ('/' : reverse (dropWhile (== '/') (reverse (txt_unpack dirPath))))
        in File
-         { path     = coerce txt_unpack dirPath
+         { path     = normalized
          , atime    = Nothing
          , mtime    = Nothing
          , size     = Nothing
-         , mimetype = "" -- content type can be unreliable because it's derived from the extension.
+         , mimetype = ""
          , isLink   = NotLink
          , content  = Dir
          }
 
     toFile (object :: Object) =
       let filePath = Amazonka.toText (object ^. Amazonka.object_key)
+          -- S3 returns "photos/file.jpg" — normalize to "/photos/file.jpg"
+          normalized = AbsPath ('/' : txt_unpack filePath)
        in File
-         { path     = coerce txt_unpack filePath
+         { path     = normalized
          , atime    = Nothing
          , mtime    = Just (object ^. Amazonka.object_lastModified)
          , size     = Just (object ^. Amazonka.object_size)
@@ -517,14 +530,6 @@ download s3 path = do
 --
 
 
--- | Convert a file path to a dir path that ends with /
-normalizeDirPath :: FilePath -> FilePath
-normalizeDirPath path =
-  case uncons (reverse path) of
-    Just (l, _) | l /= '/' -> path ++ "/"
-    _ -> path
-
-
 -- | A 404 from S3 (e.g. HeadObject on a key that doesn't exist).
 isNotFound :: AWS.Error -> Bool
 isNotFound = \case
@@ -535,8 +540,9 @@ isNotFound = \case
 -- | The CopySource of a CopyObject request: "bucket/key", the key URL-encoded
 -- (its slashes kept).
 copySourceOf :: Target S3 -> AbsPath -> Text
-copySourceOf s3 (AbsPath key) =
-  s3.bucket <> "/" <> txt_intercalate "/" (map (txt_pack . URI.Encode.encode) (splitOn '/' key))
+copySourceOf s3 path =
+  let key = dropWhile (== '/') (coerce path)
+   in s3.bucket <> "/" <> txt_intercalate "/" (map (txt_pack . URI.Encode.encode) (splitOn '/' key))
   where
     splitOn c xs = case break (== c) xs of
       (seg, [])       -> [seg]

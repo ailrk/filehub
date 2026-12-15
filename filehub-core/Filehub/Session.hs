@@ -159,6 +159,9 @@ createTargets ts = do
       [ targetHandler @FileSys \(x :: Target FileSys) -> do
           atomically do
             writeTVar td.currentDir (coerce x.root)
+      , targetHandler @S3 \(_ :: Target S3) -> do
+          atomically do
+            writeTVar td.currentDir (AbsPath "/")
       ]
     pure (tid, td)
   pure $ map_fromList tds
@@ -321,7 +324,7 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
     TargetView t _ <- getTarget env s targetId
     let root' = fromMaybe (Root (AbsPath "")) $ handleTarget t
           [ targetHandler @FileSys \(FileBackend { root }) -> root
-          , targetHandler @S3      \_ -> Root (AbsPath "")
+          , targetHandler @S3      \_ -> Root (AbsPath "/")
           ]
     pure (t, root')
   paths      <- traverse (fromClientPathChecked root) clientPaths
@@ -392,7 +395,7 @@ getRoot env s targetId = do
   (TargetView (AnyTarget tgt) _) <- getTarget env s targetId
   fromMaybe (pure $ Root (AbsPath "")) . asum $
     [ cast tgt <&> \(x :: Target FileSys) -> pure x.root
-    , cast tgt <&> \(_ :: Target S3) -> pure (Root (AbsPath ""))
+    , cast tgt <&> \(_ :: Target S3) -> pure (Root (AbsPath "/"))
     ]
 
 
@@ -401,7 +404,7 @@ targetRoot :: AnyTarget -> Root
 targetRoot (AnyTarget tgt) =
   fromMaybe (Root (AbsPath "")) . asum $
     [ cast tgt <&> \(x :: Target FileSys) -> x.root
-    , cast tgt <&> \(_ :: Target S3) -> Root (AbsPath "")
+    , cast tgt <&> \(_ :: Target S3) -> Root (AbsPath "/")
     ]
 
 
@@ -533,7 +536,7 @@ makeStorageS3 target currentDir =
 
     , download = \clientPath -> do
         s3 <- getS3
-        S3.download s3 (fromClientPath (Root (AbsPath "")) clientPath)
+        S3.download s3 (fromClientPath (Root (AbsPath "/")) clientPath)
 
     , isDirectory = \filePath -> do
         s3 <- getS3
