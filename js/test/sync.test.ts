@@ -391,6 +391,19 @@ test('an edit saves, posts, renders and schedules exactly one push', () => {
   assert.deepEqual(again.effects.map(e => e.kind), ['save', 'post', 'render'], 'no second timer while one is pending');
 });
 
+test('a tab opened after an edit was posted still gets it, even when storage lost the edit', () => {
+  // Tab A edits and posts to tab B; its storage write is lost. A reloads as C,
+  // which starts empty and says hello. B answers before A's post reaches it.
+  const posted = (s: Sync.Step) => s.effects.find(e => e.kind === 'post')!.doc;
+  const fromA = posted(Sync.step(Sync.init('a', null).state, { kind: 'edit', edit: anEdit, now: 1000 }));
+  const c = Sync.init('c', null);
+  const b = Sync.step(Sync.init('b', null).state, { kind: 'fromTab', doc: posted(c) }).state;
+  // A's post arrives at B: B must pass it on, since C wasn't open when A posted.
+  const late = Sync.step(b, { kind: 'fromTab', doc: fromA });
+  const cNow = Sync.step(c.state, { kind: 'fromTab', doc: posted(late) }).state;
+  assert.ok(Doc.sameDoc(cNow.doc, late.state.doc));
+});
+
 test('an edit that changes nothing does nothing', () => {
   const { effects } = Sync.step(fresh(), { kind: 'edit', edit: d => d, now: 1 });
   assert.deepEqual(effects, []);

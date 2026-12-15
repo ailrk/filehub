@@ -12,10 +12,13 @@
  *   Local edit   stamp it; save; post to the other tabs; push to the server soon.
  *   Incoming doc from another tab, the server, or this browser's storage
  *                (which loads asynchronously, after start): merge it in.
- *                - our doc changed: save and render. Unless it came from the server,
- *                  it may be news to the server (e.g. edits stored by a tab that
- *                  closed before pushing), so push. Unless it came from a tab (which
- *                  posted it to everyone itself), post it to the other tabs.
+ *                - our doc changed: save and render, and post it to the other tabs.
+ *                  Even if it came from a tab: that tab only reached the tabs open
+ *                  when it posted, and one opened since may have nothing else to
+ *                  learn it from (its storage load can miss a lost write). Tabs
+ *                  that have it already ignore the copy. Unless it came from the
+ *                  server, it may be news to the server (e.g. edits stored by a
+ *                  tab that closed before pushing), so push.
  *                - the sender lacks something we have: tell it (tab: post, server:
  *                  push). Storage only lacks something after a lost write, and
  *                  heals by itself: other tabs answer a new tab's hello, and the
@@ -127,12 +130,11 @@ function onIncoming(state: SyncState, incoming: WorkspaceDoc | null, from: 'tab'
   const effects: Effect[] = [];
   let needsPush = state.needsPush;
   if (changed) {
-    effects.push({ kind: 'save', doc }, { kind: 'render', doc });
-    if (from !== 'tab') effects.push({ kind: 'post', doc });
+    effects.push({ kind: 'save', doc }, { kind: 'render', doc }, { kind: 'post', doc });
     if (from !== 'server') needsPush = true;
   }
   if (senderBehind) {
-    if (from === 'tab') effects.push({ kind: 'post', doc });
+    if (from === 'tab' && !changed) effects.push({ kind: 'post', doc });
     if (from === 'server') needsPush = true;
   }
   return schedulePush({ ...state, doc, clock, needsPush }, effects);
