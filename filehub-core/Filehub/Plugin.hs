@@ -3,6 +3,7 @@ module Filehub.Plugin
   , ContextMenuEntry(..)
   , ViewerEntry(..)
   , ToolbarEntry(..)
+  , DesktopEntry(..)
   , UrlTemplate(..)
   , EntryAction(..)
   , StaticPlugins(..)
@@ -44,11 +45,19 @@ data ToolbarEntry = ToolbarEntry
   , action :: EntryAction
   } deriving (Show, Eq)
 
+-- | A desktop tool: an icon on the Home desktop that launches the plugin.
+data DesktopEntry = DesktopEntry
+  { label  :: Text
+  , icon   :: Text   -- ^ boxicons class, e.g. "bx-wrench"
+  , action :: EntryAction
+  } deriving (Show, Eq)
+
 data StaticPlugin = StaticPlugin
   { name        :: Text
   , contextMenu :: [ContextMenuEntry]
   , viewer      :: [ViewerEntry]
   , toolbar     :: [ToolbarEntry]
+  , desktop     :: [DesktopEntry]
   } deriving (Show, Eq)
 
 newtype StaticPlugins = StaticPlugins { unStaticPlugins :: [StaticPlugin] }
@@ -107,6 +116,13 @@ pluginHint = txt_unlines
   , "# label = \"Edit in Photopea\""
   , "# url   = \"https://www.photopea.com#src={share_url}\""
   , "#"
+  , "# An empty mime (mime = \"\") puts the entry in the menu of an empty spot, not of files."
+  , "#"
+  , "# [[plugin.desktop]]"
+  , "# label  = \"My Tool\""
+  , "# icon   = \"bx-wrench\""
+  , "# script = \"function run(_, ui) { ui.window({ title: 'My Tool' }).show(); }\""
+  , "#"
   , "# URL placeholders:  {file_path}  {file_name}  {mime_type}  {share_url}"
   , "# Script: define function run({ filePath, fileName, mimeType }, ui) { ... }"
   , "#   ui.window({ title })    →  { body: HTMLElement, show(), close() }"
@@ -126,12 +142,19 @@ pluginToTable p = Map.fromList $
   , ("context_menu", TArrayOfTables (map contextMenuToTable p.contextMenu))
   , ("viewer",       TArrayOfTables (map viewerToTable p.viewer))
   , ("toolbar",      TArrayOfTables (map toolbarToTable p.toolbar))
+  , ("desktop",      TArrayOfTables (map desktopToTable p.desktop))
   ]
 
 contextMenuToTable :: ContextMenuEntry -> TomlTable
 contextMenuToTable e = Map.fromList $
   [ ("mime",  TString e.mime)
   , ("label", TString e.label)
+  ] ++ actionFields e.action
+
+desktopToTable :: DesktopEntry -> TomlTable
+desktopToTable e = Map.fromList $
+  [ ("label", TString e.label)
+  , ("icon",  TString e.icon)
   ] ++ actionFields e.action
 
 viewerToTable :: ViewerEntry -> TomlTable
@@ -158,10 +181,19 @@ decodePlugin tbl = do
   cmTbls      <- Toml.getArrayOfTables "context_menu" tbl
   viewerTbls  <- Toml.getArrayOfTables "viewer" tbl
   toolbarTbls <- Toml.getArrayOfTables "toolbar" tbl
+  desktopTbls <- Toml.getArrayOfTables "desktop" tbl
   contextMenu <- traverse decodeContextMenu cmTbls
   viewer      <- traverse decodeViewer viewerTbls
   toolbar     <- traverse decodeToolbar toolbarTbls
-  pure StaticPlugin { name = name, contextMenu = contextMenu, viewer = viewer, toolbar = toolbar }
+  desktop     <- traverse decodeDesktop desktopTbls
+  pure StaticPlugin { name = name, contextMenu = contextMenu, viewer = viewer, toolbar = toolbar, desktop = desktop }
+
+decodeDesktop :: TomlTable -> Either Toml.TomlError DesktopEntry
+decodeDesktop tbl = do
+  label  <- Toml.getText "label" tbl
+  icon   <- fromMaybe "bx-wrench" <$> Toml.getOptText "icon" tbl
+  action <- decodeAction tbl
+  pure DesktopEntry { label = label, icon = icon, action = action }
 
 decodeContextMenu :: TomlTable -> Either Toml.TomlError ContextMenuEntry
 decodeContextMenu tbl = do

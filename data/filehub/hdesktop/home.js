@@ -1,11 +1,13 @@
 /*
- * Home canvas — renders HLink icons on the spatial Home target canvas.
+ * Home canvas: the home links (file shortcuts) and the desktop tools of the
+ * active workspace, each a movable icon whose position is in the workspace doc.
  */
 import * as Workspace from './workspace.js';
 import { makeMenu, makeClickItem, initMenuFixed } from './contextmenu.js';
 import { showShareModal } from '../hshared-modal.js';
 import { showFileDetailModal } from './modal.js';
 import Viewer from '../viewer.js';
+import * as Plugins from './pluginLaunch.js';
 let canvasEl = null;
 // ---------------------------------------------------------------------------
 // Public API
@@ -35,6 +37,32 @@ function render() {
     for (const lnk of Workspace.getHLinks()) {
         canvasEl.appendChild(makeIcon(lnk));
     }
+    const placed = Workspace.getToolIconPositions();
+    Plugins.desktopTools().forEach((tool, i) => {
+        canvasEl.appendChild(makeToolIcon(tool, placed[tool.key] ?? defaultToolPosition(i)));
+    });
+}
+/** Tools nobody has moved yet stand in a column at the right edge. */
+function defaultToolPosition(i) {
+    const width = canvasEl?.clientWidth || window.innerWidth;
+    return { x: Math.max(0, width - 140), y: 64 + i * 120 };
+}
+function makeToolIcon(tool, pos) {
+    const el = document.createElement('div');
+    el.className = 'hlink-icon tool-icon';
+    el.dataset.tool = tool.key;
+    el.style.left = pos.x + 'px';
+    el.style.top = pos.y + 'px';
+    const icon = document.createElement('i');
+    icon.className = `bx ${tool.icon}`;
+    el.appendChild(icon);
+    const labelEl = document.createElement('span');
+    labelEl.className = 'hlink-label';
+    labelEl.textContent = tool.label;
+    el.appendChild(labelEl);
+    el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });
+    attachDrag(el, pos, (x, y) => Workspace.moveToolIcon(tool.key, x, y), () => Plugins.launchTool(tool));
+    return el;
 }
 function makeIcon(lnk) {
     const el = document.createElement('div');
@@ -52,7 +80,7 @@ function makeIcon(lnk) {
         e.stopPropagation();
         showHLinkMenu(lnk, e.clientX, e.clientY);
     });
-    attachDrag(el, lnk, () => openHLink(lnk));
+    attachDrag(el, lnk, (x, y) => Workspace.moveHLink(lnk.id, x, y), () => openHLink(lnk));
     return el;
 }
 // ---------------------------------------------------------------------------
@@ -94,7 +122,7 @@ function makePreview(lnk) {
 // ---------------------------------------------------------------------------
 // Drag — onClick fires only when pointer didn't move (not a drag)
 // ---------------------------------------------------------------------------
-function attachDrag(el, lnk, onClick) {
+function attachDrag(el, pos, onMove, onClick) {
     let active = false;
     let didMove = false;
     let startX = 0, startY = 0, origX = 0, origY = 0;
@@ -105,8 +133,8 @@ function attachDrag(el, lnk, onClick) {
         didMove = false;
         startX = e.clientX;
         startY = e.clientY;
-        origX = lnk.x;
-        origY = lnk.y;
+        origX = pos.x;
+        origY = pos.y;
         el.setPointerCapture(e.pointerId);
         e.preventDefault();
     });
@@ -132,9 +160,9 @@ function attachDrag(el, lnk, onClick) {
         if (didMove) {
             const dx = e.clientX - startX;
             const dy = e.clientY - startY;
-            Workspace.moveHLink(lnk.id, origX + dx, origY + dy);
-            lnk.x = origX + dx;
-            lnk.y = origY + dy;
+            pos.x = origX + dx;
+            pos.y = origY + dy;
+            onMove(pos.x, pos.y);
         }
         else {
             onClick();

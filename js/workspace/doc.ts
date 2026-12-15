@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------------
  * Model (a state-based CRDT)
  *
- *   doc      = tables: workspaces, windows, hLinks, cables, windowState
+ *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -169,17 +169,28 @@ export interface WindowStateFields {
   value: unknown;
 }
 
+/**
+ * Where a desktop tool's icon sits on a workspace's home desktop. The tools
+ * themselves come from the plugin config; only a moved icon has an entry.
+ * Its id is derived from the owner (toolIconId), so the owner never changes.
+ */
+export interface ToolIconFields {
+  owner: { workspaceId: string; tool: string };
+  position: { x: number; y: number };
+}
+
 export interface Tables {
   workspaces: WorkspaceFields;
   windows: WindowFields;
   hLinks: HLinkFields;
   cables: CableFields;
   windowState: WindowStateFields;
+  toolIcons: ToolIconFields;
 }
 
 export type TableName = keyof Tables;
 
-export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState'];
+export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons'];
 
 export const DOC_VERSION = 2;
 
@@ -196,7 +207,7 @@ export const DEFAULT_WORKSPACE_ID = 'default';
 export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 
 export function emptyDoc(): WorkspaceDoc {
-  const doc: WorkspaceDoc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {} };
+  const doc: WorkspaceDoc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {} };
   return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 
@@ -360,6 +371,15 @@ export function setWindowState(doc: WorkspaceDoc, windowId: string, key: string,
 /** One key of a window's plugin state, or undefined if never set. */
 export function getWindowState(doc: WorkspaceDoc, windowId: string, key: string): unknown {
   return get(doc, 'windowState', windowStateId(windowId, key))?.value;
+}
+
+export function toolIconId(workspaceId: string, tool: string): string {
+  return `${workspaceId}/${tool}`;
+}
+
+/** Move a desktop tool's icon on a workspace's home desktop. */
+export function placeToolIcon(doc: WorkspaceDoc, workspaceId: string, tool: string, position: { x: number; y: number }, stamp: Stamp): WorkspaceDoc {
+  return create(doc, 'toolIcons', toolIconId(workspaceId, tool), { owner: { workspaceId, tool }, position }, stamp);
 }
 
 /** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */

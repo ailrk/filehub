@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------------
  * Model (a state-based CRDT)
  *
- *   doc      = tables: workspaces, windows, hLinks, cables, windowState
+ *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -76,7 +76,7 @@ export function observe(clock, doc) {
     });
     return { replica: clock.replica, wall, counter };
 }
-export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState'];
+export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons'];
 export const DOC_VERSION = 2;
 /**
  * Every doc starts with the default workspace, written at GENESIS. Two fresh
@@ -86,7 +86,7 @@ export const DOC_VERSION = 2;
 export const DEFAULT_WORKSPACE_ID = 'default';
 export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 export function emptyDoc() {
-    const doc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {} };
+    const doc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {} };
     return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 function mergeRegisters(a, b) {
@@ -234,6 +234,13 @@ export function setWindowState(doc, windowId, key, value, stamp) {
 /** One key of a window's plugin state, or undefined if never set. */
 export function getWindowState(doc, windowId, key) {
     return get(doc, 'windowState', windowStateId(windowId, key))?.value;
+}
+export function toolIconId(workspaceId, tool) {
+    return `${workspaceId}/${tool}`;
+}
+/** Move a desktop tool's icon on a workspace's home desktop. */
+export function placeToolIcon(doc, workspaceId, tool, position, stamp) {
+    return create(doc, 'toolIcons', toolIconId(workspaceId, tool), { owner: { workspaceId, tool }, position }, stamp);
 }
 /** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */
 export function pruneTombstones(doc, now, maxAgeMs) {

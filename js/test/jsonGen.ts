@@ -50,8 +50,8 @@ export function richDocOf({ entries, registers, depth }: RichDocSize): Gen<unkno
   const entry = map(array(tuple(elements('alive', 'meta', 'value', 'extra'), registerGen(depth)), { max: registers }),
     pairs => Object.fromEntries(pairs));
   const table = map(array(tuple(elements('x', 'y', '\u{1F600}'), entry), { max: entries }), pairs => Object.fromEntries(pairs));
-  return chain(tuple(table, table, table, table, table), ([workspaces, windows, hLinks, cables, windowState]) =>
-    constant({ version: 2, workspaces, windows, hLinks, cables, windowState }));
+  return chain(tuple(table, table, table, table, table, table), ([workspaces, windows, hLinks, cables, windowState, toolIcons]) =>
+    constant({ version: 2, workspaces, windows, hLinks, cables, windowState, toolIcons }));
 }
 
 export const richDoc: Gen<unknown> = richDocOf({ entries: 3, registers: 3, depth: 2 });

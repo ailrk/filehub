@@ -15,7 +15,7 @@ import Filehub.Locale (Phrase(..), phrase)
 import Filehub.Monad (Filehub)
 import Filehub.Types (Env(..))
 import Control.Monad.Reader (MonadReader(..))
-import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), UrlTemplate(..), EntryAction(..))
+import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..))
 import Filehub.Session (makeStorageForTargetId, makeStorageForTarget, targetRoot, Storage(..), fromClientPathChecked, firstTargetId, withSession)
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
@@ -61,13 +61,11 @@ editorModal sessionId mTargetId mClientPath mFileTargetId = do
 
 index :: SessionId -> TargetId -> Filehub (Html ())
 index sessionId targetId = do
-  ctx@TemplateContext { currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId targetId
+  ctx           <- makeTemplateContext sessionId targetId
   sideBar'      <- sideBar sessionId targetId
   view'         <- view sessionId targetId
   toolBar'      <- toolBar sessionId targetId
-  controlPanel' <- case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> mempty ] of
-    Just empty -> pure empty
-    Nothing    -> pure $ runTemplate ctx Template.Desktop.controlPanel
+  let controlPanel' = runTemplate ctx Template.Desktop.controlPanel
   let i18nScript = script_ [type_ "text/javascript"] $
         i18nPayload ctx.readOnly (phrase ctx.locale)
   pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.plugins ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
@@ -131,10 +129,16 @@ pluginsPayload ps = "window.filehubPlugins=" <> arr <> ";"
       "{\"name\":" <> str p.name <>
       ",\"contextMenu\":[" <> txt_intercalate "," (map encodeContextMenu p.contextMenu) <> "]" <>
       ",\"toolbar\":[" <> txt_intercalate "," (map encodeToolbar p.toolbar) <> "]" <>
+      ",\"desktop\":[" <> txt_intercalate "," (map encodeDesktop p.desktop) <> "]" <>
       "}"
     encodeToolbar (ToolbarEntry { mime, label, action }) =
       "{\"mime\":" <> str mime <>
       ",\"label\":" <> str label <>
+      ",\"action\":" <> encodeAction action <>
+      "}"
+    encodeDesktop (DesktopEntry { label, icon, action }) =
+      "{\"label\":" <> str label <>
+      ",\"icon\":" <> str icon <>
       ",\"action\":" <> encodeAction action <>
       "}"
     encodeContextMenu e =

@@ -40,7 +40,8 @@ const register: Gen<unknown> = frequency<unknown>(
 
 /** A doc where each (table, id, field) cell is present with probability 0.8. */
 const doc: Gen<unknown> = src => {
-  const out: Record<string, unknown> = { version: 2, workspaces: {}, hLinks: {}, cables: {} };
+  // Every table starts empty (a merge needs them all); TABLES get random entries.
+  const out: Record<string, unknown> = { version: 2, ...Object.fromEntries(Doc.TABLE_NAMES.map(n => [n, {}])) };
   for (const table of TABLES) {
     const entries: Record<string, Record<string, unknown>> = {};
     for (const id of IDS) {

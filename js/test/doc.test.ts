@@ -39,6 +39,7 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
     hLinks: ['target', 'position', 'label'],
     cables: ['ends'],
     windowState: ['owner', 'value'],
+    toolIcons: ['owner', 'position'],
   };
   const entry = (fields: string[]) => (src: Parameters<Gen<unknown>>[0]) => {
     const out: Record<string, unknown> = { alive: register(bool())(src) };
@@ -47,8 +48,8 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
   };
   const table = (name: TableName) => map(array(tuple(elements('x', 'y', 'z'), entry(fieldsOf[name])), { max: 4 }),
     pairs => Object.fromEntries(pairs));
-  return map(tuple(table('workspaces'), table('windows'), table('hLinks'), table('cables'), table('windowState')),
-    ([workspaces, windows, hLinks, cables, windowState]) => ({ version: 2, workspaces, windows, hLinks, cables, windowState }) as WorkspaceDoc);
+  return map(tuple(table('workspaces'), table('windows'), table('hLinks'), table('cables'), table('windowState'), table('toolIcons')),
+    ([workspaces, windows, hLinks, cables, windowState, toolIcons]) => ({ version: 2, workspaces, windows, hLinks, cables, windowState, toolIcons }) as WorkspaceDoc);
 })();
 
 // A replica: its doc, its clock, and how far its wall clock is off.

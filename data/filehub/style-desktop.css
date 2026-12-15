@@ -92,6 +92,8 @@ textarea:focus {
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
+#side-bar .sidebar-usage-placeholder { visibility: hidden; }
+
 #side-bar .target-tab-row1 {
   display: flex;
   align-items: center;

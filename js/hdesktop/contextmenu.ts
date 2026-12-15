@@ -1,10 +1,5 @@
 declare var htmx: any;
 
-type EntryAction = { type: 'url'; value: string } | { type: 'script'; value: string };
-interface ContextMenuEntry { mime: string; label: string; action: EntryAction; }
-interface ToolbarEntry    { mime: string; label: string; action: EntryAction; }
-interface FilehubPlugin   { name: string; contextMenu: ContextMenuEntry[]; toolbar: ToolbarEntry[]; }
-declare var filehubPlugins: FilehubPlugin[] | undefined;
 
 import { i18n } from '../i18n.js';
 import * as Client from '../client.js';
@@ -14,8 +9,7 @@ import { showFileDetailModal } from './modal.js';
 import * as Home from './home.js';
 import * as Workspace from './workspace.js';
 import Viewer from '../viewer.js';
-import { createPluginUI } from './pluginUI.js';
-import * as NodeGraph from './nodeGraph.js';
+import * as Plugins from './pluginLaunch.js';
 
 function openViewer(path: string, mime: string) {
   const targetId = Client.getCurrentTargetId();
@@ -56,12 +50,20 @@ function onContextMenu(e: MouseEvent): void {
   const table = document.getElementById('table');
   if (!view?.contains(e.target as Node)) return;
 
-  if (!table) return;
+  // The Home desktop: an empty spot has only the plugins' space entries.
+  if (!table) {
+    if (!document.getElementById('home-canvas')?.contains(e.target as Node)) return;
+    const menu = buildMenuBackground(false);
+    if (!menu) return;
+    document.body.appendChild(menu);
+    initMenuFixed(menu, e.clientX, e.clientY);
+    return;
+  }
 
   const item = (e.target as Element).closest<HTMLElement>('.table-item');
   if (!item) {
-    if (table.hasAttribute('data-readonly')) return;
-    const menu = buildMenuBackground();
+    const menu = buildMenuBackground(!table.hasAttribute('data-readonly'));
+    if (!menu) return;
     table.insertAdjacentElement('afterend', menu);
     initMenu(menu, e.pageX, e.pageY);
     table.style.pointerEvents = 'none';
@@ -192,10 +194,10 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
     }
   }
 
-  const pluginItems = buildPluginItems(path, item.dataset.name ?? '', item.dataset.mime ?? '');
-  if (pluginItems.length > 0) {
+  const plugins = pluginItems({ filePath: path, fileName: item.dataset.name ?? '', mimeType: item.dataset.mime ?? '' });
+  if (plugins.length > 0) {
     menu.appendChild(document.createElement('hr'));
-    for (const el of pluginItems) menu.appendChild(el);
+    for (const el of plugins) menu.appendChild(el);
   }
 
   htmx.process(menu);
@@ -244,10 +246,25 @@ function buildMenuMany(paths: string[], readOnly: boolean): HTMLElement {
 }
 
 
-function buildMenuBackground(): HTMLElement {
-  const t    = i18n();
+/**
+ * The menu of an empty spot: file actions when the folder is writable, then
+ * the plugins' space entries. Null when it would be empty.
+ */
+function buildMenuBackground(withFileActions: boolean): HTMLElement | null {
   const menu = makeMenu();
+  if (withFileActions) appendFileActions(menu);
+  const plugins = pluginItems(null);
+  if (plugins.length > 0) {
+    if (menu.children.length > 0) menu.appendChild(document.createElement('hr'));
+    for (const el of plugins) menu.appendChild(el);
+  }
+  if (menu.children.length === 0) return null;
+  htmx.process(menu);
+  return menu;
+}
 
+function appendFileActions(menu: HTMLElement): void {
+  const t = i18n();
   menu.appendChild(makeClickItem(t.new_folder, 'bxs-folder-plus', () => {
     showNewFolderModal();
   }));
@@ -265,9 +282,6 @@ function buildMenuBackground(): HTMLElement {
       'hx-post': '/files/paste', 'hx-swap': 'none',
     }));
   }
-
-  htmx.process(menu);
-  return menu;
 }
 
 
@@ -304,117 +318,16 @@ function buildMenuSidebar(tab: HTMLElement): HTMLElement {
 }
 
 
-function buildPluginItems(filePath: string, fileName: string, fileMime: string): HTMLElement[] {
+/** Menu items for the plugin entries of a file, or of an empty spot (null). */
+function pluginItems(file: Plugins.FileParams | null): HTMLElement[] {
   const items: HTMLElement[] = [];
-
-  const tomlPlugins: FilehubPlugin[] = (typeof filehubPlugins !== 'undefined' && filehubPlugins) ? filehubPlugins : [];
-  for (const plugin of tomlPlugins) {
-    for (const entry of plugin.contextMenu) {
-      if (!fileMime.startsWith(entry.mime)) continue;
-      const el = makeClickItem(entry.label, 'bx-link-external', () => {
-        if (entry.action.type === 'script') {
-          executePluginScript(entry.action.value, filePath, fileName, fileMime, plugin.name);
-        } else {
-          const needsShare = entry.action.value.includes('{share_url}');
-          if (needsShare) {
-            openWithShare(filePath, fileName, fileMime, entry.action.value);
-          } else {
-            const url = substituteUrl(entry.action.value, filePath, fileName, fileMime, '');
-            window.open(url, '_blank');
-          }
-        }
-      });
-      items.push(el);
-    }
+  let prev: Plugins.PluginEntry | null = null;
+  for (const e of Plugins.menuEntries(file)) {
+    if (prev && !prev.isNode && e.isNode) items.push(document.createElement('hr'));
+    items.push(makeClickItem(e.label, e.icon, e.run));
+    prev = e;
   }
-
-  const jsPlugins: JsPluginDef[] = window.filehub?._jsPlugins ?? [];
-  for (const plugin of jsPlugins) {
-    for (const entry of (plugin.contextMenu ?? [])) {
-      if (!fileMime.startsWith(entry.mime)) continue;
-      const el = makeClickItem(entry.label ?? plugin.name, 'bx-link-external', () => {
-        if (typeof entry.script === 'function') {
-          entry.script({ filePath, fileName, mimeType: fileMime }, createPluginUI(plugin.name));
-        } else if (typeof entry.script === 'string') {
-          executePluginScript(entry.script, filePath, fileName, fileMime, plugin.name);
-        } else if (entry.url) {
-          const url = substituteUrl(entry.url, filePath, fileName, fileMime, '');
-          window.open(url, '_blank');
-        }
-      });
-      items.push(el);
-    }
-  }
-
-  // Node plugins — appear for every file, opt-in by plugin declaration
-  const jsPluginsAll: JsPluginDef[] = window.filehub?._jsPlugins ?? [];
-  const nodePlugins = jsPluginsAll.filter(p => !!p.node);
-  if (nodePlugins.length > 0) {
-    const sep = document.createElement('div');
-    sep.className = 'context-menu-separator';
-    items.push(sep);
-
-    for (const plugin of nodePlugins) {
-      const el = makeClickItem(plugin.name, 'bx-git-network', () => {
-        const def = NodeGraph.getDef(plugin.name);
-        if (!def) return;
-        const { inputs, output } = NodeGraph.preparePorts(plugin.name, def);
-        const ui = createPluginUI(plugin.name);
-        def.run(inputs, output, ui);
-      });
-      items.push(el);
-    }
-  }
-
   return items;
-}
-
-
-async function openWithShare(filePath: string, fileName: string, fileMime: string, urlTemplate: string): Promise<void> {
-  const enc = encodeURIComponent(filePath);
-
-  // Check if a no-passcode share link already exists for this file.
-  const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}`);
-  let hash: string;
-
-  if (lookupRes.ok) {
-    hash = await lookupRes.text();
-  } else {
-    // No existing link — ask the user before creating one.
-    if (!confirm(`"${fileName}" is not shared. Create a public share link to open it in this app?`)) return;
-    const createRes = await Client.filehubFetch(`/share/auto?file=${enc}`, { method: 'POST' });
-    if (!createRes.ok) { alert('Failed to create share link.'); return; }
-    hash = await createRes.text();
-  }
-
-  const shareUrl = `${window.location.origin}/s/${hash}/file?file=${enc}`;
-  const url = substituteUrl(urlTemplate, filePath, fileName, fileMime, shareUrl);
-  window.open(url, '_blank');
-}
-
-
-function executePluginScript(script: string, filePath: string, fileName: string, fileMime: string, pluginName: string): void {
-  try {
-    const run = new Function(script + '\nreturn run;')();
-    if (typeof run !== 'function') {
-      console.error('Plugin script must define a function named "run"');
-      return;
-    }
-    run({ filePath, fileName, mimeType: fileMime }, createPluginUI(pluginName));
-  } catch (e) {
-    console.error('Plugin script error:', e);
-  }
-}
-
-
-function substituteUrl(template: string, filePath: string, fileName: string, fileMime: string, shareUrl: string): string {
-  const downloadUrl = `${window.location.origin}/download?file=${encodeURIComponent(filePath)}`;
-  return template
-    .replace('{file_path}',   encodeURIComponent(filePath))
-    .replace('{file_name}',   encodeURIComponent(fileName))
-    .replace('{mime_type}',   encodeURIComponent(fileMime))
-    .replace('{download_url}', encodeURIComponent(downloadUrl))
-    .replace('{share_url}',   encodeURIComponent(shareUrl));
 }
 
 

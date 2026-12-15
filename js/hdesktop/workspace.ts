@@ -241,7 +241,7 @@ function notifyStateSubscribers(): void {
 }
 
 function notifyHomeIfChanged(): void {
-  const key = activeWorkspaceId + Doc.canonicalJson(getHLinks());
+  const key = activeWorkspaceId + Doc.canonicalJson([getHLinks(), getToolIconPositions()]);
   if (key === lastHomeKey) return;
   lastHomeKey = key;
   for (const cb of homeListeners) cb();
@@ -423,6 +423,14 @@ export function focusWindow(id: string): void {
   else mw.handle.restore();
 }
 
+/** An open window of the plugin in the active workspace, if any. */
+export function findPluginWindow(pluginName: string): string | null {
+  for (const [id, mw] of windows) {
+    if (mw.pluginName === pluginName && mw.workspaceId === activeWorkspaceId) return id;
+  }
+  return null;
+}
+
 /** Close without animation. Used when the doc says the window is gone. */
 function closeWindowNow(id: string): void {
   const mw = windows.get(id);
@@ -566,6 +574,24 @@ export function relabelHLink(id: string, label: string | null): void {
 export function removeHLink(id: string): void {
   if (!store || !Doc.get(store.doc(), 'hLinks', id)) return;
   store.edit((doc, stamp) => Doc.remove(doc, 'hLinks', id, stamp));
+}
+
+/** Where the active workspace's moved tool icons sit, by tool key. */
+export function getToolIconPositions(): Record<string, { x: number; y: number }> {
+  if (!store) return {};
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const t of Doc.live(store.doc(), 'toolIcons')) {
+    if (t.owner.workspaceId === activeWorkspaceId) out[t.owner.tool] = t.position;
+  }
+  return out;
+}
+
+export function moveToolIcon(tool: string, x: number, y: number): void {
+  if (!store) return;
+  const position = { x, y };
+  if (sameValue(getToolIconPositions()[tool], position)) return;
+  const ws = activeWorkspaceId;
+  store.edit((doc, stamp) => Doc.placeToolIcon(doc, ws, tool, position, stamp));
 }
 
 function writeHLinkField<K extends 'position' | 'label'>(id: string, field: K, value: Doc.HLinkFields[K]): void {

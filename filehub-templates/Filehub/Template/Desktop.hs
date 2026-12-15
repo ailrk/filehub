@@ -39,7 +39,7 @@ import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete,
 import Network.Mime.Extended (isMime)
 import Servant.Extended (linkToText)
 import System.FilePath (takeFileName)
-import Target.Types (TargetId)
+import Target.Types (TargetId, Home, handleTarget, targetHandler)
 import Target.Types qualified as Target
 
 
@@ -103,8 +103,24 @@ toolBar = do
       searchBar'
 
 
+-- | The control panel. On the Home desktop there are no files to act on, so
+-- it only has the sidebar toggle.
 controlPanel :: Template (Html ())
-controlPanel = join do
+controlPanel = do
+  TargetView { target } <- asks (.currentTarget)
+  case handleTarget target [ targetHandler @Home \_ -> () ] of
+    Just () -> homeControlPanel
+    Nothing -> fileControlPanel
+
+
+homeControlPanel :: Template (Html ())
+homeControlPanel = do
+  toggle <- toggleSidebarBtn
+  pure (div_ [ id_ Template.controlPanelId ] toggle)
+
+
+fileControlPanel :: Template (Html ())
+fileControlPanel = join do
   Template.controlPanel
     <$> pure localeBtn
     <*> pure mempty

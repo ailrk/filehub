@@ -553,7 +553,12 @@ sideBar targets (TargetView currentTarget _) = do
               (toHtml . txt_pack . show) selectedCount
 
         case mUsage of
-          Nothing -> mempty
+          -- No usage (e.g. Home): an invisible row of the same shape, so every
+          -- tab has the same height.
+          Nothing ->
+            div_ [ class_ "sidebar-usage sidebar-usage-placeholder", term "aria-hidden" "true" ] do
+              div_ [ class_ "sidebar-usage-track" ] mempty
+              span_ [ class_ "sidebar-usage-label" ] (toHtmlRaw ("&nbsp;" :: Text))
           Just DiskUsage { total, used } ->
             if total > 0
               then

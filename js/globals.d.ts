@@ -22,6 +22,14 @@ interface JsPluginDef {
   viewer?: JsPluginEntry[];
   toolbar?: JsPluginEntry[];
   node?: JsPluginNodeDef;
+  /** A desktop tool: an icon on the Home desktop. Clicking it calls run, or for a node plugin, opens the node. */
+  desktop?: JsPluginDesktopDef;
+}
+
+interface JsPluginDesktopDef {
+  label?: string;
+  icon?: string;   // boxicons class, e.g. "bx-wrench"
+  run?(ui: any): void;
 }
 
 interface Window {
