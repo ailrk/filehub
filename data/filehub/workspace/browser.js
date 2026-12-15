@@ -2,24 +2,22 @@
  * Runs workspace sync (sync.ts) in the browser.
  *
  * The state machine decides; this file only carries out its effects:
- *   save    merge into localStorage (merge, not overwrite: see sync.ts)
+ *   save    merge into IndexedDB, in one transaction (atomic across tabs)
  *   post    BroadcastChannel to the other tabs
  *   push    PUT /workspace/state, then report the result; the answer is the
  *           server's merged doc, fed back in as a doc from the server
  *   beacon  the same with keepalive, nobody waits for it
  *   timer   setTimeout, then report
  *   render  hand the doc to whoever renders it
- * and turns what happens in the browser into events: channel messages,
- * pagehide, and (fed in by main.ts) server events and pulls.
+ * and turns what happens in the browser into events: the stored doc once
+ * IndexedDB has loaded it, channel messages, pagehide, and (fed in by main.ts)
+ * server events and pulls.
  */
 import * as Sync from "./sync.js";
 import * as Doc from "./doc.js";
 import * as Client from '../client.js';
 import * as Debug from '../debug.js';
 import { uid } from '../uid.js';
-const STORAGE_KEY = 'filehub-workspace';
-/** Where the v1 format lived. Read once to migrate; never written. */
-const V1_STORAGE_KEY = 'filehub-project';
 const CHANNEL_NAME = 'filehub-workspace';
 export function start() {
     const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -40,7 +38,7 @@ export function start() {
     function perform(effect) {
         switch (effect.kind) {
             case 'save':
-                saveMerged(effect.doc);
+                void db.then(d => d && saveMerged(d, effect.doc));
                 break;
             case 'post':
                 channel.postMessage(effect.doc);
@@ -98,11 +96,20 @@ export function start() {
             Debug.logWorkspaceRecv(`exception: ${err}`);
         }
     }
-    const initial = Sync.init(`tab-${uid()}`, loadStored());
+    // Start empty; the stored doc arrives as `fromStorage` once IndexedDB has it.
+    const db = openDb();
+    const initial = Sync.init(`tab-${uid()}`, null);
     state = initial.state;
     channel.onmessage = (e) => dispatch({ kind: 'fromTab', doc: e.data });
     window.addEventListener('pagehide', () => dispatch({ kind: 'flush' }));
     initial.effects.forEach(perform); // tell the other tabs we're here (render: see onRender)
+    void db.then(async (d) => {
+        const { doc, legacy } = await loadStored(d);
+        dispatch({ kind: 'fromStorage', doc });
+        // Once the localStorage data of older versions is safely stored, drop it.
+        if (d && legacy && await saveMerged(d, state.doc))
+            removeLegacy();
+    });
     return {
         doc: () => state.doc,
         edit: edit => dispatch({ kind: 'edit', edit, now: Date.now() }),
@@ -115,12 +122,87 @@ export function start() {
         },
         isOffline: () => Sync.isOffline(state),
         onStatus: cb => { statusListeners.push(cb); },
+        clearStorage: async () => {
+            (await db)?.close();
+            await new Promise(resolve => {
+                const req = indexedDB.deleteDatabase(DB_NAME);
+                req.onsuccess = req.onerror = req.onblocked = () => resolve();
+            });
+        },
     };
 }
 // ---------------------------------------------------------------------------
-// localStorage
+// Storage: IndexedDB
+//
+// A save is one readwrite transaction that reads the stored doc, merges and
+// writes it back. IndexedDB runs readwrite transactions on the same store one
+// at a time, across tabs, so a save can never overwrite another tab's save.
+// (localStorage, used before, had no such guarantee.)
 // ---------------------------------------------------------------------------
-function readKey(key) {
+const DB_NAME = 'filehub';
+const STORE = 'workspace';
+const DOC_KEY = 'doc';
+/** Where older versions kept the doc (v2, then v1). Merged in on load, then removed. */
+const LEGACY_KEYS = ['filehub-workspace', 'filehub-project'];
+/** The database, or null if IndexedDB is unavailable (then only tabs and the server keep the doc). */
+function openDb() {
+    return new Promise(resolve => {
+        try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        }
+        catch {
+            resolve(null);
+        }
+    });
+}
+/** Merge `doc` into the stored doc in one transaction. Resolves to whether it was written. */
+function saveMerged(db, doc) {
+    return new Promise(resolve => {
+        try {
+            const tx = db.transaction(STORE, 'readwrite');
+            const store = tx.objectStore(STORE);
+            const read = store.get(DOC_KEY);
+            read.onsuccess = () => {
+                const stored = Doc.parseDoc(read.result);
+                store.put(stored ? Doc.mergeDocs(stored, doc) : doc, DOC_KEY);
+            };
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = tx.onabort = () => resolve(false);
+        }
+        catch {
+            resolve(false); // e.g. the database was closed by clearStorage
+        }
+    });
+}
+/** The stored doc, merged with whatever older versions left in localStorage. */
+async function loadStored(db) {
+    let doc = db ? Doc.parseDoc(await readDoc(db)) : null;
+    let legacy = false;
+    for (const key of LEGACY_KEYS) {
+        const old = Doc.parseDoc(readLocal(key));
+        if (!old)
+            continue;
+        legacy = true;
+        doc = doc ? Doc.mergeDocs(doc, old) : old;
+    }
+    return { doc, legacy };
+}
+function readDoc(db) {
+    return new Promise(resolve => {
+        try {
+            const read = db.transaction(STORE, 'readonly').objectStore(STORE).get(DOC_KEY);
+            read.onsuccess = () => resolve(read.result ?? null);
+            read.onerror = () => resolve(null);
+        }
+        catch {
+            resolve(null);
+        }
+    });
+}
+function readLocal(key) {
     try {
         const raw = localStorage.getItem(key);
         return raw ? JSON.parse(raw) : null;
@@ -129,17 +211,11 @@ function readKey(key) {
         return null;
     }
 }
-function loadStored() {
-    return readKey(STORAGE_KEY) ?? readKey(V1_STORAGE_KEY);
-}
-/** Merge into what is stored, so a write never loses another tab's edits. */
-function saveMerged(doc) {
-    const stored = Doc.parseDoc(readKey(STORAGE_KEY));
-    const merged = stored ? Doc.mergeDocs(stored, doc) : doc;
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-    }
-    catch {
-        // Full or unavailable: the other tabs and the server still have it.
+function removeLegacy() {
+    for (const key of LEGACY_KEYS) {
+        try {
+            localStorage.removeItem(key);
+        }
+        catch { }
     }
 }

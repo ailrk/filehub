@@ -813,6 +813,8 @@ function openDebugWindow(): void {
     Client.markSessionExpired();
   });
   stateEl.querySelector('#debug-tabula-rasa')!.addEventListener('click', async () => {
+    workspaceStore?.suspend();  // nothing may write the doc back while it's being deleted
+    await workspaceStore?.clearStorage();
     localStorage.clear();
     sessionStorage.clear();
     await serverLogout();

@@ -1,8 +1,8 @@
 /*
  * Tests for workspace/sync.ts: the sync rules, run over a simulated world.
  *
- * World: two browsers (devices), each with its own storage, cross-tab channel
- * and 1-3 tabs, plus a server that behaves like the real one: it merges each
+ * World: two browsers (devices), each with its own storage (IndexedDB: saves
+ * merge atomically, loading is asynchronous), cross-tab channel and 1-3 tabs, plus a server that behaves like the real one: it merges each
  * push into its doc, answers the sender with the merged doc, and relays it to
  * the user's other sessions (never to the sender's own browser).
  *
@@ -12,16 +12,14 @@
  *
  * Guarantees checked after settling:
  *   Agreement   every live tab, and the server when it's up, hold the same doc.
- *               Always, including with racy storage writes and the server down
+ *               Always, including with lost storage writes and the server down
  *               (then per browser).
  *   No loss     that doc includes every edit ever made, even by tabs that
- *               reloaded before pushing. Holds when storage writes don't race.
+ *               reloaded or closed before pushing. Holds whenever storage
+ *               writes aren't lost.
  *
- * Why "no loss" needs atomic storage: localStorage writes from different tabs
- * can race, so one tab's save can overwrite another's. If the overwritten tab
- * then reloads before its edit reached any tab or the server, the edit is gone
- * everywhere; no sync rule can bring it back. The `flush` on pagehide (save +
- * beacon) makes this need a failed beacon or the server down too.
+ * A lost write (IndexedDB unavailable or full) can lose an edit: if its tab
+ * reloads before the edit reached any tab or the server, nothing has it.
  */
 
 import { test } from 'node:test';
@@ -54,6 +52,7 @@ interface World {
   tabs: Tab[];               // live tabs
   channel: Message[];        // posted to other tabs, not delivered yet
   fromServer: Message[];     // relays and pull answers, not delivered yet
+  storageLoads: number[];    // tabs whose storage load hasn't finished yet
   server: WorkspaceDoc | null;
   allEdits: WorkspaceDoc;    // join of every doc an edit produced
   editsIn: WorkspaceDoc[];   // the same, per browser
@@ -69,8 +68,8 @@ interface Options {
   pPushFails: number;
   /** Server unreachable: every push fails, pulls get no answer. */
   serverDown?: boolean;
-  /** Chance a save overwrites storage instead of merging (a race between tabs). */
-  pRacySave?: number;
+  /** Chance a storage write is lost (IndexedDB unavailable or full). */
+  pLostSave?: number;
 }
 
 function deliver(world: World, tab: Tab, event: SyncEvent, src: Source): void {
@@ -81,10 +80,10 @@ function deliver(world: World, tab: Tab, event: SyncEvent, src: Source): void {
 
 function perform(world: World, tab: Tab, effect: Effect, src: Source): void {
   switch (effect.kind) {
-    case 'save':
-      world.storage[tab.browser] = bool(world.opts.pRacySave ?? 0)(src)
-        ? effect.doc  // another tab's write raced ours and lost
-        : Doc.mergeDocs(world.storage[tab.browser], effect.doc);
+    case 'save':  // an IndexedDB transaction: merges atomically, unless the write is lost
+      if (!bool(world.opts.pLostSave ?? 0)(src)) {
+        world.storage[tab.browser] = Doc.mergeDocs(world.storage[tab.browser], effect.doc);
+      }
       break;
     case 'post':
       for (const other of world.tabs) {
@@ -103,14 +102,22 @@ function perform(world: World, tab: Tab, effect: Effect, src: Source): void {
   }
 }
 
+/** A tab starts empty; its storage load and server pull arrive later. */
 function openTab(world: World, browser: number, src: Source): Tab {
   const id = world.nextTabId++;
-  const { state, effects } = Sync.init(`b${browser}t${id}`, world.storage[browser]);
+  const { state, effects } = Sync.init(`b${browser}t${id}`, null);
   const tab: Tab = { id, browser, state, pushing: null };
   world.tabs.push(tab);
   for (const effect of effects) perform(world, tab, effect, src);
+  world.storageLoads.push(id);
   if (!world.opts.serverDown) world.fromServer.push({ to: id, doc: 'PULL' });  // answered with the server's doc on delivery
   return tab;
+}
+
+/** A tab's storage load finishes: it reads what is stored now. */
+function finishStorageLoad(world: World, id: number, src: Source): void {
+  const tab = tabById(world, id);
+  if (tab) deliver(world, tab, { kind: 'fromStorage', doc: world.storage[tab.browser] }, src);
 }
 
 /** The server receives a push: merge it in, relay the result to other browsers. */
@@ -150,7 +157,7 @@ function newWorld(opts: Options, skew: number[]): World {
     opts,
     storage: [Doc.emptyDoc(), Doc.emptyDoc()],
     skew,
-    tabs: [], channel: [], fromServer: [], server: null,
+    tabs: [], channel: [], fromServer: [], storageLoads: [], server: null,
     allEdits: Doc.emptyDoc(), editsIn: [Doc.emptyDoc(), Doc.emptyDoc()], now: 1000, nextTabId: 0, log: [],
   };
 }
@@ -171,7 +178,7 @@ function history(opts: Options): Gen<World> {
       const timers = world.tabs.filter(t => t.state.timerPending);
       const pushes = world.tabs.filter(t => t.pushing);
 
-      switch (int(0, 7)(src)) {
+      switch (int(0, 8)(src)) {
         case 0: {  // edit
           const tab = pick(world.tabs);
           const op = genOp(tab.state.doc)(src);
@@ -219,6 +226,13 @@ function history(opts: Options): Gen<World> {
           world.log.push(`tab ${tab.id} reloads as tab ${reopened.id}`);
           break;
         }
+        case 8: {  // a tab's storage load finishes
+          if (world.storageLoads.length === 0) break;
+          const id = world.storageLoads.splice(int(0, world.storageLoads.length - 1)(src), 1)[0];
+          finishStorageLoad(world, id, src);
+          world.log.push(`tab ${id} loads storage`);
+          break;
+        }
         case 7: {  // a tab closes for good (keep at least one per browser)
           const tab = pick(world.tabs);
           if (world.tabs.filter(t => t.browser === tab.browser).length < 2) break;
@@ -244,10 +258,12 @@ function history(opts: Options): Gen<World> {
  * is left. With the server down, only the channel is drained.
  */
 function settle(world: World): void {
-  world.opts = { ...world.opts, pDropRelay: 0, pPushFails: 0, pRacySave: 0 };
+  world.opts = { ...world.opts, pDropRelay: 0, pPushFails: 0, pLostSave: 0 };
   const noChoices: Source = { choose: () => 0 };  // relay 'one-tab' picks the first tab
   for (let rounds = 0; ; rounds++) {
     if (rounds > 10_000) throw new Error('sync did not settle (livelock)');
+    const load = world.storageLoads.shift();
+    if (load !== undefined) { finishStorageLoad(world, load, noChoices); continue; }
     const channelMsg = world.channel.shift();
     if (channelMsg) {
       const tab = tabById(world, channelMsg.to);
@@ -285,7 +301,7 @@ function assertNoLoss(world: World): void {
 
 const settled = (pullAtEnd: boolean) => (world: World) => {
   const history = world.log.slice();
-  const racy = (world.opts.pRacySave ?? 0) > 0;
+  const lossy = (world.opts.pLostSave ?? 0) > 0;
   try {
     settle(world);
     if (pullAtEnd) {
@@ -293,7 +309,7 @@ const settled = (pullAtEnd: boolean) => (world: World) => {
       settle(world);
     }
     assertAgreement(world);
-    if (!racy) assertNoLoss(world);
+    if (!lossy) assertNoLoss(world);
   } catch (e) {
     throw new Error(`${(e as Error).message}\nHistory:\n  ${history.join('\n  ')}`);
   }
@@ -323,9 +339,9 @@ test('agreement and no loss within each browser while the server is down', () =>
   forAll(history({ relay: 'every-tab', pDropRelay: 0, pPushFails: 0, serverDown: true }), settled(false), runs);
 });
 
-test('agreement with racy storage writes (server up, and down)', () => {
-  forAll(history({ relay: 'every-tab', pDropRelay: 0.3, pPushFails: 0.2, pRacySave: 0.3 }), settled(true), runs);
-  forAll(history({ relay: 'every-tab', pDropRelay: 0, pPushFails: 0, serverDown: true, pRacySave: 0.3 }), settled(false), runs);
+test('agreement when storage writes are lost (server up, and down)', () => {
+  forAll(history({ relay: 'every-tab', pDropRelay: 0.3, pPushFails: 0.2, pLostSave: 0.3 }), settled(true), runs);
+  forAll(history({ relay: 'every-tab', pDropRelay: 0, pPushFails: 0, serverDown: true, pLostSave: 0.3 }), settled(false), runs);
 });
 
 test('flush saves, beacons only if the server may be behind, and changes no state', () => {

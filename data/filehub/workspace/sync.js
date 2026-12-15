@@ -10,12 +10,16 @@
  *
  * Rules
  *   Local edit   stamp it; save; post to the other tabs; push to the server soon.
- *   Incoming doc merge it in.
- *                - our doc changed: save and render; it may be news to the server
- *                  (e.g. a tab reloaded before pushing), so push too. A doc from the
- *                  server is also posted to the other tabs, because the server never
- *                  sends to other tabs of the same browser.
- *                - the sender lacks something we have: tell it (post / push).
+ *   Incoming doc from another tab, the server, or this browser's storage
+ *                (which loads asynchronously, after start): merge it in.
+ *                - our doc changed: save and render. Unless it came from the server,
+ *                  it may be news to the server (e.g. edits stored by a tab that
+ *                  closed before pushing), so push. Unless it came from a tab (which
+ *                  posted it to everyone itself), post it to the other tabs.
+ *                - the sender lacks something we have: tell it (tab: post, server:
+ *                  push). Storage only lacks something after a lost write, and
+ *                  heals by itself: other tabs answer a new tab's hello, and the
+ *                  new tab saves what it learns.
  *   Pushing      at most one push in flight and one timer pending. Edits made
  *                during a push go out after it. A failed push is retried with
  *                backoff, 1 s doubling up to 30 s.
@@ -52,6 +56,7 @@ export function step(state, event) {
         case 'edit': return onEdit(state, event.edit, event.now);
         case 'fromTab': return onIncoming(state, Doc.parseDoc(event.doc), 'tab');
         case 'fromServer': return onIncoming(state, Doc.parseDoc(event.doc) ?? Doc.emptyDoc(), 'server');
+        case 'fromStorage': return onIncoming(state, Doc.parseDoc(event.doc) ?? Doc.emptyDoc(), 'storage');
         case 'timer': return onTimer(state);
         case 'pushed': return onPushed(state, event.ok);
         case 'flush': return onFlush(state);
@@ -80,15 +85,15 @@ function onIncoming(state, incoming, from) {
     let needsPush = state.needsPush;
     if (changed) {
         effects.push({ kind: 'save', doc }, { kind: 'render', doc });
-        if (from === 'server')
+        if (from !== 'tab')
             effects.push({ kind: 'post', doc });
-        else
+        if (from !== 'server')
             needsPush = true;
     }
     if (senderBehind) {
         if (from === 'tab')
             effects.push({ kind: 'post', doc });
-        else
+        if (from === 'server')
             needsPush = true;
     }
     return schedulePush({ ...state, doc, clock, needsPush }, effects);
