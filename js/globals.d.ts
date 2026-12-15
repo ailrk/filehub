@@ -24,6 +24,8 @@ interface JsPluginDef {
   node?: JsPluginNodeDef;
   /** A desktop tool: an icon on the Home desktop. Clicking it calls run, or for a node plugin, opens the node. */
   desktop?: JsPluginDesktopDef;
+  /** The file that registered it (set by the page's loader). */
+  _file?: string;
 }
 
 interface JsPluginDesktopDef {
@@ -36,5 +38,8 @@ interface Window {
   filehub?: {
     _jsPlugins: JsPluginDef[];
     registerPlugin(def: JsPluginDef): void;
+    /** Load problems the page caught before the app started (see pluginLog.ts). */
+    _pluginErrors?: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }[];
+    _reportPlugin?(e: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }): void;
   };
 }

@@ -28,7 +28,7 @@ import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import Control.Handle.EvtLog (EvtLog)
 import Filehub.History (History, HasHistory(..))
-import Filehub.Plugin (StaticPlugin)
+import Filehub.Plugin (StaticPlugin, PluginJsFile)
 import Filehub.RateLimit (RateLimiters)
 
 
@@ -93,8 +93,8 @@ data Env = Env
   , dynamicConfigPath :: Maybe FilePath
     -- Per-use-case rate limiters (sliding window, keyed by client IP).
   , rateLimiters      :: RateLimiters
-    -- Contents of JS plugin files, pre-loaded at startup.
-  , pluginJsFiles     :: [Text]
+    -- JS plugin files, read at startup.
+  , pluginJsFiles     :: [PluginJsFile]
     -- Workspace state store: latest (serverVersion, WorkspaceState JSON) per AuthId.
     -- Used by PUT /workspace/state to relay state across a user's sessions.
   , workspaceStates   :: TVar (Map AuthId (Int, Value))

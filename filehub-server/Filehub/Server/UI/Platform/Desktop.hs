@@ -15,7 +15,9 @@ import Filehub.Locale (Phrase(..), phrase)
 import Filehub.Monad (Filehub)
 import Filehub.Types (Env(..))
 import Control.Monad.Reader (MonadReader(..))
-import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..))
+import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..), PluginJsFile(..))
+import Data.Aeson qualified as Aeson
+import Data.ByteString.Lazy (toStrict)
 import Filehub.Session (makeStorageForTargetId, makeStorageForTarget, targetRoot, Storage(..), fromClientPathChecked, firstTargetId, withSession)
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
@@ -154,12 +156,41 @@ pluginsPayload ps = "window.filehubPlugins=" <> arr <> ";"
     escape = txt_replace "\t" "\\t" . txt_replace "\r" "\\r" . txt_replace "\n" "\\n" . txt_replace "\"" "\\\"" . txt_replace "\\" "\\\\"
 
 
-pluginsDataEl :: [StaticPlugin] -> [Text] -> Html ()
+-- | The plugins for the page: the TOML plugins as data, then each JS plugin
+-- file. A file's code is passed to a loader as a string, not inlined: then a
+-- syntax error in one file is caught and reported with its name (see
+-- js/pluginLog.ts) instead of the browser silently skipping the file.
+pluginsDataEl :: [StaticPlugin] -> [PluginJsFile] -> Html ()
 pluginsDataEl ps jsFiles =
   div_ [id_ "filehub-plugins"] $ do
-    script_ [type_ "text/javascript"]
-      (pluginsPayload ps <> "\nwindow.filehub=window.filehub||{};window.filehub._jsPlugins=[];window.filehub.registerPlugin=function(d){this._jsPlugins.push(d);};")
-    mapM_ (\src -> script_ [type_ "text/javascript"] ("(function(){\n" <> src <> "\n})();")) jsFiles
+    script_ [type_ "text/javascript"] (pluginsPayload ps <> "\n" <> pluginLoader)
+    flip traverse_ jsFiles \PluginJsFile { file, source } ->
+      script_ [type_ "text/javascript"] case source of
+        Right src -> "window.filehub._loadPlugin(" <> jsString file <> "," <> jsString src <> ");"
+        Left err  -> "window.filehub._reportPlugin({file:" <> jsString file <> ",phase:'load',message:" <> jsString ("couldn't read the file: " <> err) <> "});"
+  where
+    -- A JSON string, safe inside <script>: no '<' at all, so no "</script>".
+    jsString :: Text -> Text
+    jsString = txt_replace "<" "\\u003c" . txt_decode . toStrict . Aeson.encode
+
+-- | Registers plugins, and loads plugin files, keeping their errors until the
+-- app takes over reporting (window.filehub._reportPlugin is replaced then).
+-- `//# sourceURL` names the file in stack traces, also for later errors.
+pluginLoader :: Text
+pluginLoader = txt_intercalate "\n"
+  [ "(function(){"
+  , "var f=window.filehub=window.filehub||{};"
+  , "f._jsPlugins=[];f._pluginErrors=f._pluginErrors||[];f._currentPluginFile=null;"
+  , "f._reportPlugin=f._reportPlugin||function(e){f._pluginErrors.push(e);};"
+  , "f.registerPlugin=function(d){if(d&&typeof d==='object')d._file=f._currentPluginFile;f._jsPlugins.push(d);};"
+  , "f._loadPlugin=function(file,src){"
+  , "  f._currentPluginFile=file;"
+  , "  try{(new Function(src+'\\n//# sourceURL=filehub-plugin/'+file))();}"
+  , "  catch(e){f._reportPlugin({file:file,phase:'load',message:e instanceof Error?e.name+': '+e.message:String(e),stack:String(e&&e.stack||'')});}"
+  , "  f._currentPluginFile=null;"
+  , "};"
+  , "})();"
+  ]
 
 
 view :: SessionId -> TargetId -> Filehub (Html ())

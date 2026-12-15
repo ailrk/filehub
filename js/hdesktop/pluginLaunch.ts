@@ -16,6 +16,7 @@ import * as Client from '../client.js';
 import * as Workspace from './workspace.js';
 import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from './nodeGraph.js';
+import * as PluginLog from '../pluginLog.js';
 
 export type EntryAction = { type: 'url'; value: string } | { type: 'script'; value: string };
 interface TomlEntry      { mime: string; label: string; action: EntryAction; }
@@ -80,10 +81,10 @@ export function desktopTools(): DesktopTool[] {
   for (const plugin of jsPlugins()) {
     const d = plugin.desktop;
     if (!d) continue;
-    const run = d.run ? () => d.run!(createPluginUI(plugin.name))
+    const run = d.run ? () => { PluginLog.guard(plugin.name, () => d.run!(createPluginUI(plugin.name))); }
               : plugin.node ? () => runNode(plugin.name)
               : null;
-    if (!run) { console.error(`Plugin ${plugin.name}: desktop needs run(ui), or the plugin must be a node`); continue; }
+    if (!run) continue;   // reported when it registered (PluginLog.checkDef)
     const label = d.label ?? plugin.name;
     out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? 'bx-wrench', run });
   }
@@ -127,7 +128,8 @@ async function openWithShare(template: string, params: FileParams): Promise<void
 }
 
 function runJsEntry(pluginName: string, e: JsPluginEntry, params: FileParams): void {
-  if (typeof e.script === 'function') e.script(params, createPluginUI(pluginName));
+  const script = e.script;
+  if (typeof script === 'function') PluginLog.guard(pluginName, () => script(params, createPluginUI(pluginName)));
   else if (typeof e.script === 'string') runScript(pluginName, e.script, params);
   else if (e.url) openUrl(e.url, params);
 }
@@ -136,21 +138,16 @@ function runNode(pluginName: string): void {
   const def = NodeGraph.getDef(pluginName);
   if (!def) return;
   const { inputs, output } = NodeGraph.preparePorts(pluginName, def);
-  def.run(inputs, output, createPluginUI(pluginName));
+  PluginLog.guard(pluginName, () => def.run(inputs, output, createPluginUI(pluginName)));
 }
 
 /** A TOML script defines `run(params, ui)`. */
 export function runScript(pluginName: string, script: string, params: FileParams): void {
-  try {
+  PluginLog.guard(pluginName, () => {
     const run = new Function(script + '\nreturn run;')();
-    if (typeof run !== 'function') {
-      console.error('Plugin script must define a function named "run"');
-      return;
-    }
-    run(params, createPluginUI(pluginName));
-  } catch (e) {
-    console.error('Plugin script error:', e);
-  }
+    if (typeof run !== 'function') throw new Error('the script must define a function named "run"');
+    return run(params, createPluginUI(pluginName));
+  });
 }
 
 export function substituteUrl(template: string, params: FileParams, shareUrl: string): string {

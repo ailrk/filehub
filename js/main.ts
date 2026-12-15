@@ -31,6 +31,7 @@ import { createPluginUI } from './hdesktop/pluginUI.js';
 import { i18n } from './i18n.js';
 import * as Client from './client.js';
 import * as Debug from './debug.js';
+import * as PluginLog from './pluginLog.js';
 
 const balloonWaitTime = 2000;
 let display: Display = Cookie.getCookie('display')! as Display;
@@ -44,6 +45,7 @@ let workspaceStore: WorkspaceStore.WorkspaceStore | null = null;
 const taskLabels: Map<number, string> = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
+  PluginLog.install();  // first: report plugins that failed to load
   registerModal();
   Client.init();
   document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
@@ -483,7 +485,7 @@ function reopenNodeWindow(win: Live<WindowFields>): void {
   const def = NodeGraph.getDef(pluginName);
   if (!def) return;
   const { inputs, output } = NodeGraph.preparePorts(pluginName, def);
-  def.run(inputs, output, createPluginUI(pluginName, { id: win.id, title: win.meta.title, ...win.geometry }));
+  PluginLog.guard(pluginName, () => def.run(inputs, output, createPluginUI(pluginName, { id: win.id, title: win.meta.title, ...win.geometry })));
 }
 
 function reopenViewerWindow(win: Live<WindowFields>): void {
@@ -502,18 +504,30 @@ function isCompleteLocation(loc: unknown): loc is ViewerSaveState {
 
 
 // Wrap window.filehub.registerPlugin so node defs are picked up automatically
-// each time plugins are (re-)registered after an htmx swap.
-function patchRegisterPlugin(): void {
-  if (!window.filehub) return;
-  const original = window.filehub.registerPlugin.bind(window.filehub);
-  window.filehub.registerPlugin = (def: JsPluginDef) => {
-    original(def);
-    if (def.node) NodeGraph.registerDef(def.name, def.node as any);
-  };
-  // Re-register already-loaded plugins in case this runs after the IIFEs
-  for (const p of window.filehub._jsPlugins) {
-    if (p.node) NodeGraph.registerDef(p.name, p.node as any);
+// each time plugins are (re-)registered after an htmx swap. A definition that
+// can't work is reported and left out.
+const checkedPlugins = new WeakSet<object>();
+
+function acceptPlugin(def: JsPluginDef): boolean {
+  if (def && typeof def === 'object') {
+    if (checkedPlugins.has(def)) return true;
+    checkedPlugins.add(def);
   }
+  const problem = PluginLog.checkDef(def);
+  if (problem) {
+    PluginLog.report({ phase: 'register', plugin: (def as JsPluginDef | null)?.name, file: (def as JsPluginDef | null)?._file, message: problem });
+    return false;
+  }
+  if (def.node) NodeGraph.registerDef(def.name, def.node as any);
+  return true;
+}
+
+function patchRegisterPlugin(): void {
+  const fh = window.filehub;
+  if (!fh) return;
+  // Already loaded by the page (before this ran): keep the usable ones.
+  fh._jsPlugins = fh._jsPlugins.filter(acceptPlugin);
+  fh.registerPlugin = (def: JsPluginDef) => { if (acceptPlugin(def)) fh._jsPlugins.push(def); };
 }
 
 
@@ -777,9 +791,53 @@ function openDebugWindow(): void {
   }
   logEl.appendChild(logContainer);
 
+  // ---- tab: plugins ----
+  const pluginsEl = document.createElement('div');
+  pluginsEl.className = 'debug-tab-panel';
+  const loadedEl = document.createElement('div');
+  loadedEl.className = 'debug-window-section debug-plugins-loaded';
+  const problemsEl = document.createElement('div');
+  problemsEl.className = 'debug-sync-log debug-plugin-problems';
+  function renderLoaded(): void {
+    const js = window.filehub?._jsPlugins ?? [];
+    const rows = js.map(p => {
+      const kinds = [p.node && 'node', p.desktop && 'desktop', p.contextMenu?.length && 'menu', p.toolbar?.length && 'toolbar'].filter(Boolean).join(', ');
+      return stateRow(p.name, `${p._file ?? ''}${kinds ? ' · ' + kinds : ''}`);
+    });
+    loadedEl.innerHTML = stateBlock(`loaded JS plugins (${js.length})`, rows);
+  }
+  function problemRow(p: PluginLog.PluginProblem): HTMLElement {
+    const row = document.createElement('details');
+    row.className = 'debug-sync-row debug-plugin-problem';
+    const who = [p.plugin, p.file].filter(Boolean).join(' · ') || '?';
+    row.innerHTML =
+      `<summary><span class="debug-sync-time">${esc(new Date(p.at).toISOString().slice(11, 23))}</span>` +
+      `<span class="debug-sync-dir">${esc(p.phase)}</span>` +
+      `<span class="debug-sync-label">${esc(who)}</span>` +
+      `<span class="debug-sync-detail">${esc(p.message)}</span></summary>` +
+      (p.stack ? `<pre class="debug-plugin-stack">${esc(p.stack)}</pre>` : '');
+    return row;
+  }
+  function renderProblems(): void {
+    const all = PluginLog.getProblems();
+    problemsEl.replaceChildren(...(all.length ? all.map(problemRow) : []));
+    if (!all.length) problemsEl.innerHTML = '<div class="debug-sync-log-empty">No plugin problems.</div>';
+  }
+  renderLoaded(); renderProblems();
+  const problemsLabel = document.createElement('div');
+  problemsLabel.className = 'debug-window-section-label';
+  problemsLabel.textContent = 'problems (newest last; click one for the stack)';
+  pluginsEl.append(loadedEl, problemsLabel, problemsEl);
+  const unsubscribePlugins = PluginLog.onProblem(p => {
+    problemsEl.querySelector('.debug-sync-log-empty')?.remove();
+    problemsEl.appendChild(problemRow(p));
+    renderLoaded();
+  });
+
   const tabs = makeTabs([
     { label: 'State', content: stateEl },
     { label: 'Workspace Sync Log', content: logEl },
+    { label: `Plugins${PluginLog.getProblems().length ? ` (${PluginLog.getProblems().length} ⚠)` : ''}`, content: pluginsEl },
   ]);
   content.appendChild(tabs);
 
@@ -802,7 +860,7 @@ function openDebugWindow(): void {
   logContainer.scrollTop = logContainer.scrollHeight;
 
   const prevOnClose = handle.onClose;
-  handle.onClose = () => { unsubscribe(); prevOnClose?.(); };
+  handle.onClose = () => { unsubscribe(); unsubscribePlugins(); prevOnClose?.(); };
 
   async function serverLogout(): Promise<void> {
     try { await fetch('/logout', { method: 'POST' }); } catch {}

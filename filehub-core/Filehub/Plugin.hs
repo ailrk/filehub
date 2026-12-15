@@ -4,6 +4,7 @@ module Filehub.Plugin
   , ViewerEntry(..)
   , ToolbarEntry(..)
   , DesktopEntry(..)
+  , PluginJsFile(..)
   , UrlTemplate(..)
   , EntryAction(..)
   , StaticPlugins(..)
@@ -43,6 +44,13 @@ data ToolbarEntry = ToolbarEntry
   { mime   :: Text
   , label  :: Text
   , action :: EntryAction
+  } deriving (Show, Eq)
+
+-- | A JS plugin file, read at startup. A file that couldn't be read keeps
+-- the reason, so the page can report it instead of the server refusing to start.
+data PluginJsFile = PluginJsFile
+  { file   :: Text                 -- ^ its name, for messages
+  , source :: Either Text Text     -- ^ the code, or why it couldn't be read
   } deriving (Show, Eq)
 
 -- | A desktop tool: an icon on the Home desktop that launches the plugin.

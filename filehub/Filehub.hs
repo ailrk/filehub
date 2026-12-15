@@ -15,7 +15,7 @@ import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.Types (OIDCAuthProviders(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
-import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..))
+import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..))
 import Filehub.Config qualified as Config
 import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
@@ -41,7 +41,7 @@ import Target.File (Target(..), FileSys)
 import Target.S3 qualified as S3
 import Target.S3 (Target(..), S3)
 import Target.Types (AnyTarget (..), getTargetId, handleTarget, targetHandler, newHomeTarget)
-import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr)
+import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
 import Log (logInfo_, runLogT)
 import Control.Handle.Cache qualified as Cache
 import Control.Handle.EvtLog qualified as EvtLog
@@ -83,7 +83,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         -- Precedence for scalars: CLI options > dynamic config > config files.
         (Config.merge (fileConfig <> dynFileConfig) optionConfig)
 
-  jsFileContents <- traverse txt_readFile pluginJsFilePaths
+  jsFileContents <- for pluginJsFilePaths \path -> do
+    r <- tryIO (txt_readFile path)
+    pure PluginJsFile { file = baseName path, source = either (Left . txt_pack . show) Right r }
 
   when (null targetConfigs.unTargets) do
     throwIO (userError "No target specified")
@@ -191,6 +193,10 @@ main = Log.withColoredStdoutLogger \logger -> do
 
         toAssocItem backend = (getTargetId (AnyTarget backend), AnyTarget backend)
 
+
+-- | The file name of a path, for messages ("/a/b/chess.js" -> "chess.js").
+baseName :: FilePath -> Text
+baseName = txt_pack . reverse . takeWhile (`notElem` ("/\\" :: String)) . reverse
 
 -- | Load the dynamic config file; return mempty if the file does not exist yet.
 parseDynamicConfig :: Maybe FilePath -> IO (Config Maybe)

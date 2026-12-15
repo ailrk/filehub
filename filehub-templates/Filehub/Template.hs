@@ -14,7 +14,7 @@ import Filehub.Auth.Types (OIDCAuthProviders, SimpleAuthUserDB)
 import Filehub.Env qualified as Env
 import Filehub.Locale (Locale)
 import Filehub.Monad (Filehub)
-import Filehub.Plugin (StaticPlugin)
+import Filehub.Plugin (StaticPlugin, PluginJsFile)
 import Filehub.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
 import Target.Types (TargetId)
 import Filehub.Sort (SortFileBy)
@@ -47,7 +47,7 @@ data TemplateContext = TemplateContext
   , simpleAuthUserDB  :: ~SimpleAuthUserDB
   , oidcAuthProviders :: ~OIDCAuthProviders
   , plugins           :: ~[StaticPlugin]
-  , pluginJsFiles     :: ~[Text]
+  , pluginJsFiles     :: ~[PluginJsFile]
   }
 
 
