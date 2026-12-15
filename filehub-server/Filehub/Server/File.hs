@@ -45,7 +45,7 @@ import Target.Types (TargetId)
 import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)
-import Network.HTTP.Types (ByteRange(..), parseByteRanges)
+import Network.HTTP.Types (ByteRange(..), parseByteRanges, status304)
 import Network.HTTP.Types.Status (status404, status206, status200, status416, mkStatus)
 import Network.Wai (Request(..), responseLBS, responseStream)
 import Prelude hiding (init, readFile)
@@ -484,40 +484,64 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
     Right (Just (fileInfo, storage)) -> do
       let fileSize = fromMaybe 0 fileInfo.size
 
+          -- Weak ETag: "mtime-size", or just "size" when mtime is absent.
+          etag = bs_packChars $ "\"" <>
+            maybe "" (\t -> time_format "%s" t <> "-") fileInfo.mtime <>
+            show fileSize <> "\""
+
+          -- RFC 7232 Last-Modified header value.
+          lastModified = bs_packChars . maybe "" (time_format "%a, %d %b %Y %H:%M:%S GMT") $ fileInfo.mtime
+
+          -- 304 when If-None-Match matches our ETag (range requests always bypass).
+          isNotModified =
+            case lookup "If-None-Match" (requestHeaders req) of
+              Just v  -> v == etag
+              Nothing -> False
+
+          cacheHeaders =
+            [ ("ETag",          etag)
+            , ("Cache-Control", "private, max-age=60")
+            ] ++ [("Last-Modified", lastModified) | not (bs_null lastModified)]
+
+      -- Short-circuit with 304 for conditional GETs (thumbnails, repeat visits).
+      if isNotModified
+        then respond $ responseLBS status304 cacheHeaders ""
+        else do
           -- We need handle the Range header to support video seek.
-          (status, mOff, mLen) = case requestedRange req fileSize of
-                                   Partial s e -> (status206, Just s, Just (e - s + 1))
-                                   _           -> (status200, Nothing, Nothing)
+          let (status, mOff, mLen) = case requestedRange req fileSize of
+                                       Partial s e -> (status206, Just s, Just (e - s + 1))
+                                       _           -> (status200, Nothing, Nothing)
 
-          renderRangeHeader s e t = bs_packChars $ printf "bytes %d-%d/%d" s e t
+              renderRangeHeader s e t = bs_packChars $ printf "bytes %d-%d/%d" s e t
 
-          from = fromMaybe 0 mOff
-          len  = fromMaybe 0 mLen
-          to   = from + len - 1
+              from = fromMaybe 0 mOff
+              len  = fromMaybe 0 mLen
+              to   = from + len - 1
 
-          headers = [ ("Content-Type", fileInfo.mimetype)
-                    , ("Accept-Ranges", "bytes")
-                    ]
-                ++ if status == status206
-                      then [ ("Content-Range", renderRangeHeader from  to fileSize)
-                           , ("Content-Length", bs_packChars (show len))
-                           ]
-                      else [ ("Content-Length", bs_packChars (show fileSize)) ]
+              headers = [ ("Content-Type", fileInfo.mimetype)
+                        , ("Accept-Ranges", "bytes")
+                        ]
+                    ++ cacheHeaders
+                    ++ if status == status206
+                          then [ ("Content-Range", renderRangeHeader from  to fileSize)
+                               , ("Content-Length", bs_packChars (show len))
+                               ]
+                          else [ ("Content-Length", bs_packChars (show fileSize)) ]
 
-      -- Open the stream before responding: the storage checks the path here
-      -- (e.g. refuses a symlink pointing outside the root), and once the
-      -- status line is sent it's too late to report that.
-      mStream <- runFilehub env do
-        storage.readStream fileInfo mOff mLen
+          -- Open the stream before responding: the storage checks the path here
+          -- (e.g. refuses a symlink pointing outside the root), and once the
+          -- status line is sent it's too late to report that.
+          mStream <- runFilehub env do
+            storage.readStream fileInfo mOff mLen
 
-      case mStream of
-        Left err     -> respondError err
-        Right stream ->
-          respond do
-            responseStream status headers $ \send flush ->
-              runResourceT . runConduit
-                $ stream
-                .| Conduit.mapM_C \chunk -> liftIO do send (BB.fromByteString chunk); flush
+          case mStream of
+            Left err     -> respondError err
+            Right stream ->
+              respond do
+                responseStream status headers $ \send flush ->
+                  runResourceT . runConduit
+                    $ stream
+                    .| Conduit.mapM_C \chunk -> liftIO do send (BB.fromByteString chunk); flush
 
 
 -- | How to answer a request's Range header, given the file size.
