@@ -40,7 +40,7 @@ import Filehub.Server.UI qualified as UI
 import Filehub.Server.Util (withQueryParam)
 import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
-import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), firstTargetId, selectFiles, cutFiles)
+import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles)
 import Target.Types (TargetId)
 import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
@@ -435,30 +435,26 @@ upload sessionId _ _ _ mTargetId multipart = do
 
 serve :: Env -> SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Tagged Filehub Application
 serve env sessionId _ _ = Tagged $ \req respond -> do
-  let query    = queryString req
-  let mFile    = join $ lookup "file"   query
-  let mTargetQ = join $ lookup "target" query
+  let query = queryString req
+  let mFile = join $ lookup "file" query
+  -- The target: the query parameter (<img src> and window.open can't send
+  -- headers), else the X-Filehub-TargetId header (fetch). Never a default:
+  -- a request without either has no way of saying which target it means.
+  let mTarget = join (lookup "target" query) <|> lookup "X-Filehub-TargetId" (requestHeaders req)
 
   -- Lookup the file
   res <- runFilehub env do
-    -- Optionally serve from a specific target (bypasses session's current target)
-    (root, storage) <- case mTargetQ >>= either (const Nothing) Just . parseUrlPiece @TargetId . txt_decode of
-      Just tid -> do
-        targets <- readTVarIO env.targets
-        case lookup tid targets of
-          Just target -> do
-            s <- makeStorageForTarget sessionId target
-            pure (targetRoot target, s)
-          Nothing -> do
-            fallbackId <- withSession sessionId \s -> pure (firstTargetId s)
-            r <- withSession sessionId \s -> getRoot env s fallbackId
-            s <- makeStorageForTargetId sessionId fallbackId
-            pure (r, s)
-      Nothing -> do
-        fallbackId <- withSession sessionId \s -> pure (firstTargetId s)
-        r <- withSession sessionId \s -> getRoot env s fallbackId
-        s <- makeStorageForTargetId sessionId fallbackId
-        pure (r, s)
+    (root, storage) <- do
+      tid <- case mTarget of
+        Nothing  -> throwIO (FilehubError InvalidPath "no target: give ?target= or X-Filehub-TargetId")
+        Just raw -> either (\_ -> throwIO (FilehubError InvalidPath "invalid target")) pure
+                      (parseUrlPiece @TargetId (txt_decode raw))
+      targets <- readTVarIO env.targets
+      case lookup tid targets of
+        Nothing     -> throwIO (FilehubError InvalidPath "unknown target")
+        Just target -> do
+          s <- makeStorageForTarget sessionId target
+          pure (targetRoot target, s)
 
     clientPath <- do
       text <- txt_decode <$> withQueryParam mFile

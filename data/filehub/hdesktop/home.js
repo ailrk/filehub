@@ -153,7 +153,7 @@ function openHLink(lnk) {
         return;
     }
     if (lnk.mime.startsWith('image/') || lnk.mime.startsWith('video/') || lnk.mime.startsWith('audio/')) {
-        new Viewer(lnk.clientPath, serveUrl, lnk.mime).show();
+        new Viewer({ path: lnk.clientPath, mime: lnk.mime, targetId: lnk.targetId }).show();
         return;
     }
     if (lnk.mime === 'application/pdf') {

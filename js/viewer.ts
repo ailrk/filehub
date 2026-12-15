@@ -1,3 +1,4 @@
+import * as Client from './client.js';
 const NAMESPACE = 'viewer';
 
 const TEMPLATE = (
@@ -20,11 +21,19 @@ const getUniqueID = ((id) => (() => {
 }))(-1);
 
 
-export interface ViewerSaveState {
-  path: string;
-  mime?: string;
-  targetId?: string;
+/**
+ * What a viewer shows, and its synced state: everything needed to load the
+ * file, in any tab, with no lookup and no request (see load()). It never
+ * depends on what a particular tab has on screen.
+ */
+export interface ViewerLocation {
+  path: string;      // the file's client path within its target
+  mime: string;
+  targetId: string;
 }
+
+/** Older name, still used by main.ts. */
+export type ViewerSaveState = ViewerLocation;
 
 export type WindowProvider = (title: string, winOpts?: { id?: string; x?: number; y?: number; width?: number; height?: number }) => {
   body: HTMLElement;
@@ -32,7 +41,10 @@ export type WindowProvider = (title: string, winOpts?: { id?: string; x?: number
   show(): void;
   close(): void;
   addCloseListener(cb: () => void): void;
-  updateState(s: ViewerSaveState): void;
+  /** The viewer moved to another file: save it to the window's synced state. */
+  updateState(s: ViewerLocation): void;
+  /** Another tab or device moved this window's viewer: follow it. */
+  onRemoteState(cb: (s: ViewerLocation) => void): void;
 };
 
 let _windowProvider: WindowProvider | undefined;
@@ -82,6 +94,10 @@ function mediaItems(): HTMLElement[] {
     .filter(el => el.dataset.ftype !== 'dir' && isMedia(el.dataset.mime ?? ''));
 }
 
+function serveUrl(loc: ViewerLocation): string {
+  return `/serve?file=${loc.path}&target=${encodeURIComponent(loc.targetId)}`;
+}
+
 
 class Viewer {
   id: number;
@@ -107,22 +123,18 @@ class Viewer {
   footer: HTMLElement;
 
   private _winHandle?: { body: HTMLElement; root: HTMLElement; close(): void };
-  private _updateState?: (s: ViewerSaveState) => void;
+  private _updateState?: (s: ViewerLocation) => void;
   private _pendingWinOpts?: { id?: string; x?: number; y?: number; width?: number; height?: number };
 
   private readonly _handleWindowKey = (e: Event) => {
     if (this.state === 'shown') this._handleKey((e as CustomEvent<KeyboardEvent>).detail);
   };
 
-  serveUrlOverride?: string;
-  mimeOverride?: string;
-  targetId?: string;
+  location: ViewerLocation;
 
-  constructor(initialPath: string, serveUrlOverride?: string, mimeOverride?: string, targetId?: string) {
-    this.currentPath = initialPath;
-    this.serveUrlOverride = serveUrlOverride;
-    this.mimeOverride = mimeOverride;
-    this.targetId = targetId;
+  constructor(location: ViewerLocation) {
+    this.location = location;
+    this.currentPath = location.path;
     this.id = getUniqueID();
 
     const template = document.createElement('div');
@@ -145,16 +157,10 @@ class Viewer {
     this.init();
   }
 
+  /** Show the current file. Only the location is used: no lookup, no request. */
   load() {
-    const items = mediaItems();
-    const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-    const el = items[idx];
-
-    const mime = this.mimeOverride ?? el?.dataset.mime ?? '';
-    const targetParam = this.targetId ? `&target=${encodeURIComponent(this.targetId)}` : '';
-    const url  = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}${targetParam}`;
-
-    if (!el && !this.serveUrlOverride) return;
+    const { mime } = this.location;
+    const url = serveUrl(this.location);
 
     let content: HTMLElement = document.createElement('div');
     content.innerHTML = 'No content';
@@ -197,21 +203,18 @@ class Viewer {
     this.canvas.innerHTML = '';
     this.canvas.appendChild(content);
 
-    this.title.textContent = decodeURIComponent(el?.dataset.path ?? this.currentPath).split('/').pop() ?? '';
+    this.title.textContent = decodeURIComponent(this.location.path).split('/').pop() ?? '';
 
     content.classList.add('fade');
     this.currentContent = content;
 
-    if (el) {
-      const start = Math.max(0, idx - 20);
-      const end   = Math.min(items.length, idx + 21);
+    // Preload the neighbouring images, when this tab shows the folder.
+    const sib = this.siblings();
+    if (sib) {
+      const start = Math.max(0, sib.idx - 20);
+      const end   = Math.min(sib.items.length, sib.idx + 21);
       for (let j = start; j < end; j++) {
-        if (j === idx) continue;
-        const item = items[j];
-        if ((item.dataset.mime ?? '').startsWith('image')) {
-          const preImg = new Image();
-          preImg.src = `/serve?file=${item.dataset.path ?? ''}${targetParam}`;
-        }
+        if (j !== sib.idx && sib.items[j].mime.startsWith('image')) new Image().src = serveUrl(sib.items[j]);
       }
     }
   }
@@ -265,14 +268,33 @@ class Viewer {
     }
   }
 
+  /**
+   * The media files around the current one, for prev/next, autoplay and
+   * preloading. They come from the file table this tab shows, but only when
+   * it's the viewer's folder: the same target, with the current file in it.
+   * Otherwise there are none and those features quietly do nothing; nothing
+   * is ever fetched for them.
+   */
+  private siblings(): { items: ViewerLocation[]; idx: number } | null {
+    if (Client.getCurrentTargetId() !== this.location.targetId) return null;
+    const items = mediaItems().map(el => ({
+      path: el.dataset.path ?? '',
+      mime: el.dataset.mime ?? '',
+      targetId: this.location.targetId,
+    }));
+    const idx = items.findIndex(it => it.path === this.location.path);
+    return idx < 0 ? null : { items, idx };
+  }
+
+  private goTo(location: ViewerLocation) {
+    this.location = location;
+    this.currentPath = location.path;
+    this.show();
+  }
+
   advance() {
-    const items = mediaItems();
-    const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-    const next = items[(idx + 1) % items.length];
-    if (next) {
-      this.currentPath = next.dataset.path ?? this.currentPath;
-      this.show();
-    }
+    const sib = this.siblings();
+    if (sib) this.goTo(sib.items[(sib.idx + 1) % sib.items.length]);
   }
 
   init() {
@@ -337,21 +359,13 @@ class Viewer {
   }
 
   next() {
-    const items = mediaItems();
-    const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-    if (idx < items.length - 1) {
-      this.currentPath = items[idx + 1].dataset.path ?? this.currentPath;
-      this.show();
-    }
+    const sib = this.siblings();
+    if (sib && sib.idx < sib.items.length - 1) this.goTo(sib.items[sib.idx + 1]);
   }
 
   prev() {
-    const items = mediaItems();
-    const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-    if (idx > 0) {
-      this.currentPath = items[idx - 1].dataset.path ?? this.currentPath;
-      this.show();
-    }
+    const sib = this.siblings();
+    if (sib && sib.idx > 0) this.goTo(sib.items[sib.idx - 1]);
   }
 
   show() {
@@ -362,7 +376,7 @@ class Viewer {
     if (!this._winHandle && _windowProvider && !this.viewer.isConnected) {
       this._openInWindow();
     }
-    this._updateState?.({ path: this.currentPath, mime: this.mimeOverride, targetId: this.targetId });
+    this._updateState?.(this.location);
     this.render();
   }
 
@@ -443,6 +457,9 @@ class Viewer {
     const wh = _windowProvider(title, this._pendingWinOpts);
     this._pendingWinOpts = undefined;
     this._updateState = wh.updateState.bind(wh);
+    wh.onRemoteState(loc => {
+      if (loc.path !== this.location.path || loc.targetId !== this.location.targetId) this.navigateTo(loc);
+    });
     wh.body.classList.add('viewer-window-body');
     this._winHandle = { body: wh.body, root: wh.root, close: wh.close.bind(wh) };
     this.viewer.classList.add('viewer-container--windowed');
@@ -485,12 +502,9 @@ class Viewer {
     this._pendingWinOpts = opts;
   }
 
-  navigateTo(path: string, mime?: string, targetId?: string): void {
+  navigateTo(location: ViewerLocation): void {
     if (this.state !== 'hidden' && this.state !== 'shown') return;
-    this.currentPath  = path;
-    this.mimeOverride = mime;
-    this.targetId     = targetId;
-    this.show();
+    this.goTo(location);
   }
 
   close() {

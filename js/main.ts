@@ -33,7 +33,6 @@ import * as Client from './client.js';
 import * as Debug from './debug.js';
 
 const balloonWaitTime = 2000;
-let viewer: Viewer | null = null;
 let display: Display = Cookie.getCookie('display')! as Display;
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
 // Fall back to DOM: control-panel-btn only exists in the mobile template.
@@ -67,12 +66,9 @@ document.addEventListener('DOMContentLoaded', () => {
         title, width: winOpts?.width ?? 680, height: winOpts?.height ?? 460,
         id: winOpts?.id, x: winOpts?.x, y: winOpts?.y,
       });
-      // The viewer's synced state is its location: set when it navigates here,
-      // followed when another tab or device navigates.
+      // The viewer's synced state is its location: saved when it navigates here,
+      // followed (by this window's own viewer) when another tab or device does.
       const viewerLocation = Workspace.windowState<ViewerSaveState | null>(h.id, Doc.VIEWER_LOCATION_KEY, null);
-      viewerLocation.subscribe(vs => {
-        if (vs?.path && viewer && vs.path !== viewer.currentPath) viewer.navigateTo(vs.path, vs.mime, vs.targetId);
-      });
       return {
         body: h.body,
         root: h.root,
@@ -83,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
           h.onClose = () => { prev?.(); cb(); };
         },
         updateState(s: ViewerSaveState) { viewerLocation.set(s); },
+        onRemoteState(cb) { viewerLocation.subscribe(loc => { if (isCompleteLocation(loc)) cb(loc); }); },
       };
     });
     workspaceStore = WorkspaceStore.start();
@@ -243,9 +240,9 @@ function openViewerOnClick(e: MouseEvent) {
   if (!el) return;
   const path = (el.closest<HTMLElement>('[data-path]') ?? el).dataset.path ?? '';
   if (!path) return;
-  const targetId = Client.getCurrentTargetId() ?? undefined;
-  viewer = new Viewer(path, undefined, undefined, targetId);
-  viewer.show();
+  const row = el.closest<HTMLElement>('[data-path]') ?? el;
+  const targetId = Client.getCurrentTargetId();
+  if (targetId) new Viewer({ path, mime: row.dataset.mime ?? '', targetId }).show();
 }
 
 
@@ -491,12 +488,16 @@ function reopenNodeWindow(win: Live<WindowFields>): void {
 
 function reopenViewerWindow(win: Live<WindowFields>): void {
   if (!workspaceStore) return;
-  const vs = Doc.getWindowState(workspaceStore.doc(), win.id, Doc.VIEWER_LOCATION_KEY) as ViewerSaveState | undefined;
-  if (!vs?.path) return;
-  const v = new Viewer(vs.path, undefined, vs.mime, vs.targetId);
+  const loc = Doc.getWindowState(workspaceStore.doc(), win.id, Doc.VIEWER_LOCATION_KEY);
+  if (!isCompleteLocation(loc)) return;  // saved by an older version without target or type
+  const v = new Viewer(loc);
   v.setWinOpts({ id: win.id, ...win.geometry });
-  viewer = v;
   v.show();
+}
+
+function isCompleteLocation(loc: unknown): loc is ViewerSaveState {
+  const l = loc as ViewerSaveState | null;
+  return !!l && typeof l.path === 'string' && typeof l.mime === 'string' && typeof l.targetId === 'string' && !!l.targetId;
 }
 
 

@@ -19,6 +19,12 @@
  *
  * State is synced only for windows the workspace can reopen (node plugins);
  * for other windows it stays in this tab, with the same API.
+ *
+ * Synced state must be self-contained: it must say everything needed to show
+ * it in any tab or device, without relying on what that tab has on screen
+ * (its current target, folder or file list). E.g. the viewer stores
+ * { targetId, path, mime } and loads the file from that alone; the file list
+ * on screen only adds extras (prev/next) when it happens to match.
  */
 
 import * as Balloon from '../widget.js';

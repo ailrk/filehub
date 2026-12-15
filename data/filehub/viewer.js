@@ -1,3 +1,4 @@
+import * as Client from './client.js';
 const NAMESPACE = 'viewer';
 const TEMPLATE = (`<div class="${NAMESPACE}-container" tabindex="-1" touch-action="none">`
     + `<div class="${NAMESPACE}-canvas"></div>`
@@ -43,6 +44,9 @@ function mediaItems() {
     return Array.from(document.querySelectorAll('#table .table-item'))
         .filter(el => el.dataset.ftype !== 'dir' && isMedia(el.dataset.mime ?? ''));
 }
+function serveUrl(loc) {
+    return `/serve?file=${loc.path}&target=${encodeURIComponent(loc.targetId)}`;
+}
 class Viewer {
     id;
     currentPath;
@@ -72,14 +76,10 @@ class Viewer {
         if (this.state === 'shown')
             this._handleKey(e.detail);
     };
-    serveUrlOverride;
-    mimeOverride;
-    targetId;
-    constructor(initialPath, serveUrlOverride, mimeOverride, targetId) {
-        this.currentPath = initialPath;
-        this.serveUrlOverride = serveUrlOverride;
-        this.mimeOverride = mimeOverride;
-        this.targetId = targetId;
+    location;
+    constructor(location) {
+        this.location = location;
+        this.currentPath = location.path;
         this.id = getUniqueID();
         const template = document.createElement('div');
         template.innerHTML = TEMPLATE;
@@ -98,15 +98,10 @@ class Viewer {
         buildToolbar(this.toolbar);
         this.init();
     }
+    /** Show the current file. Only the location is used: no lookup, no request. */
     load() {
-        const items = mediaItems();
-        const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-        const el = items[idx];
-        const mime = this.mimeOverride ?? el?.dataset.mime ?? '';
-        const targetParam = this.targetId ? `&target=${encodeURIComponent(this.targetId)}` : '';
-        const url = this.serveUrlOverride ?? `/serve?file=${el?.dataset.path ?? ''}${targetParam}`;
-        if (!el && !this.serveUrlOverride)
-            return;
+        const { mime } = this.location;
+        const url = serveUrl(this.location);
         let content = document.createElement('div');
         content.innerHTML = 'No content';
         this.info.textContent = '';
@@ -144,20 +139,17 @@ class Viewer {
         }
         this.canvas.innerHTML = '';
         this.canvas.appendChild(content);
-        this.title.textContent = decodeURIComponent(el?.dataset.path ?? this.currentPath).split('/').pop() ?? '';
+        this.title.textContent = decodeURIComponent(this.location.path).split('/').pop() ?? '';
         content.classList.add('fade');
         this.currentContent = content;
-        if (el) {
-            const start = Math.max(0, idx - 20);
-            const end = Math.min(items.length, idx + 21);
+        // Preload the neighbouring images, when this tab shows the folder.
+        const sib = this.siblings();
+        if (sib) {
+            const start = Math.max(0, sib.idx - 20);
+            const end = Math.min(sib.items.length, sib.idx + 21);
             for (let j = start; j < end; j++) {
-                if (j === idx)
-                    continue;
-                const item = items[j];
-                if ((item.dataset.mime ?? '').startsWith('image')) {
-                    const preImg = new Image();
-                    preImg.src = `/serve?file=${item.dataset.path ?? ''}${targetParam}`;
-                }
+                if (j !== sib.idx && sib.items[j].mime.startsWith('image'))
+                    new Image().src = serveUrl(sib.items[j]);
             }
         }
     }
@@ -210,14 +202,33 @@ class Viewer {
             this.playTimer = window.setInterval(() => this.advance(), this.playInterval);
         }
     }
+    /**
+     * The media files around the current one, for prev/next, autoplay and
+     * preloading. They come from the file table this tab shows, but only when
+     * it's the viewer's folder: the same target, with the current file in it.
+     * Otherwise there are none and those features quietly do nothing; nothing
+     * is ever fetched for them.
+     */
+    siblings() {
+        if (Client.getCurrentTargetId() !== this.location.targetId)
+            return null;
+        const items = mediaItems().map(el => ({
+            path: el.dataset.path ?? '',
+            mime: el.dataset.mime ?? '',
+            targetId: this.location.targetId,
+        }));
+        const idx = items.findIndex(it => it.path === this.location.path);
+        return idx < 0 ? null : { items, idx };
+    }
+    goTo(location) {
+        this.location = location;
+        this.currentPath = location.path;
+        this.show();
+    }
     advance() {
-        const items = mediaItems();
-        const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-        const next = items[(idx + 1) % items.length];
-        if (next) {
-            this.currentPath = next.dataset.path ?? this.currentPath;
-            this.show();
-        }
+        const sib = this.siblings();
+        if (sib)
+            this.goTo(sib.items[(sib.idx + 1) % sib.items.length]);
     }
     init() {
         // Suppress custom contextmenu handler inside the viewer so the browser's
@@ -275,20 +286,14 @@ class Viewer {
         this.state = 'hidden';
     }
     next() {
-        const items = mediaItems();
-        const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-        if (idx < items.length - 1) {
-            this.currentPath = items[idx + 1].dataset.path ?? this.currentPath;
-            this.show();
-        }
+        const sib = this.siblings();
+        if (sib && sib.idx < sib.items.length - 1)
+            this.goTo(sib.items[sib.idx + 1]);
     }
     prev() {
-        const items = mediaItems();
-        const idx = items.findIndex(el => el.dataset.path === this.currentPath);
-        if (idx > 0) {
-            this.currentPath = items[idx - 1].dataset.path ?? this.currentPath;
-            this.show();
-        }
+        const sib = this.siblings();
+        if (sib && sib.idx > 0)
+            this.goTo(sib.items[sib.idx - 1]);
     }
     show() {
         if (this.state !== 'hidden' && this.state !== 'shown')
@@ -299,7 +304,7 @@ class Viewer {
         if (!this._winHandle && _windowProvider && !this.viewer.isConnected) {
             this._openInWindow();
         }
-        this._updateState?.({ path: this.currentPath, mime: this.mimeOverride, targetId: this.targetId });
+        this._updateState?.(this.location);
         this.render();
     }
     render() {
@@ -397,6 +402,10 @@ class Viewer {
         const wh = _windowProvider(title, this._pendingWinOpts);
         this._pendingWinOpts = undefined;
         this._updateState = wh.updateState.bind(wh);
+        wh.onRemoteState(loc => {
+            if (loc.path !== this.location.path || loc.targetId !== this.location.targetId)
+                this.navigateTo(loc);
+        });
         wh.body.classList.add('viewer-window-body');
         this._winHandle = { body: wh.body, root: wh.root, close: wh.close.bind(wh) };
         this.viewer.classList.add('viewer-container--windowed');
@@ -438,13 +447,10 @@ class Viewer {
     setWinOpts(opts) {
         this._pendingWinOpts = opts;
     }
-    navigateTo(path, mime, targetId) {
+    navigateTo(location) {
         if (this.state !== 'hidden' && this.state !== 'shown')
             return;
-        this.currentPath = path;
-        this.mimeOverride = mime;
-        this.targetId = targetId;
-        this.show();
+        this.goTo(location);
     }
     close() {
         if (this.state !== 'hidden' && this.state !== 'shown')

@@ -61,6 +61,19 @@ spec = before setup . after_ teardown . with (Filehub.application <$> defaultEnv
         statusOf inside `shouldBe` 200
         simpleBody inside `shouldBe` "test content"
 
+  describe "/serve needs to know the target" do
+    it "from ?target=, or from the X-Filehub-TargetId header" do
+      byQuery <- request methodGet ("/serve?file=a&target=" <> targetParam) [] ""
+      liftIO $ (statusOf byQuery, simpleBody byQuery) `shouldBe` (200, "test content")
+      byHeader <- tget "/serve?file=a"
+      liftIO $ (statusOf byHeader, simpleBody byHeader) `shouldBe` (200, "test content")
+
+    it "with neither, or an unknown target, it's a 400 (no silent default)" do
+      none <- request methodGet "/serve?file=a" [] ""
+      liftIO $ statusOf none `shouldBe` 400
+      unknown <- request methodGet "/serve?file=a&target=22222222-35ad-49bb-b118-8e8fc24abf80" [] ""
+      liftIO $ statusOf unknown `shouldBe` 400
+
   describe "paste never loses data" do
     it "cutting a folder into its own subfolder is refused and the folder survives" do
       _ <- tget "/files/cut?file=dir2"

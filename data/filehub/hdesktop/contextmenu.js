@@ -8,9 +8,10 @@ import * as Workspace from './workspace.js';
 import Viewer from '../viewer.js';
 import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from './nodeGraph.js';
-function openViewer(path) {
-    const v = new Viewer(path);
-    v.show();
+function openViewer(path, mime) {
+    const targetId = Client.getCurrentTargetId();
+    if (targetId)
+        new Viewer({ path, mime, targetId }).show();
 }
 function getActiveTargetId() {
     const tab = document.querySelector('.target-tab.current-target');
@@ -82,13 +83,14 @@ function buildMenu1(item, readOnly) {
         }));
     }
     else if (ftype === 'image') {
-        menu.appendChild(makeClickItem(t.view, 'bx-show', () => openViewer(path)));
+        menu.appendChild(makeClickItem(t.view, 'bx-show', () => openViewer(path, item.dataset.mime ?? '')));
     }
     else if (ftype === 'video' || ftype === 'audio') {
-        menu.appendChild(makeClickItem(t.play, 'bx-play', () => openViewer(path)));
+        menu.appendChild(makeClickItem(t.play, 'bx-play', () => openViewer(path, item.dataset.mime ?? '')));
     }
     else if (ftype === 'pdf') {
-        menu.appendChild(makeClickItem(t.view, 'bx-show', () => window.open(`/serve?file=${enc}`, '_blank')));
+        const target = encodeURIComponent(Client.getCurrentTargetId() ?? '');
+        menu.appendChild(makeClickItem(t.view, 'bx-show', () => window.open(`/serve?file=${enc}&target=${target}`, '_blank')));
     }
     else {
         menu.appendChild(makeItem(t.edit, 'bxs-edit', {

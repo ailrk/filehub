@@ -17,9 +17,9 @@ import Viewer from '../viewer.js';
 import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from './nodeGraph.js';
 
-function openViewer(path: string) {
-  const v = new Viewer(path);
-  v.show();
+function openViewer(path: string, mime: string) {
+  const targetId = Client.getCurrentTargetId();
+  if (targetId) new Viewer({ path, mime, targetId }).show();
 }
 
 function getActiveTargetId(): string | null {
@@ -98,11 +98,12 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
       'hx-get': `/cd?dir=${enc}`, 'hx-swap': 'none',
     }));
   } else if (ftype === 'image') {
-    menu.appendChild(makeClickItem(t.view, 'bx-show', () => openViewer(path)));
+    menu.appendChild(makeClickItem(t.view, 'bx-show', () => openViewer(path, item.dataset.mime ?? '')));
   } else if (ftype === 'video' || ftype === 'audio') {
-    menu.appendChild(makeClickItem(t.play, 'bx-play', () => openViewer(path)));
+    menu.appendChild(makeClickItem(t.play, 'bx-play', () => openViewer(path, item.dataset.mime ?? '')));
   } else if (ftype === 'pdf') {
-    menu.appendChild(makeClickItem(t.view, 'bx-show', () => window.open(`/serve?file=${enc}`, '_blank')));
+    const target = encodeURIComponent(Client.getCurrentTargetId() ?? '');
+    menu.appendChild(makeClickItem(t.view, 'bx-show', () => window.open(`/serve?file=${enc}&target=${target}`, '_blank')));
   } else {
     menu.appendChild(makeItem(t.edit, 'bxs-edit', {
       'hx-get': `/modal/editor?file=${enc}`,
