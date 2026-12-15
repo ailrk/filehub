@@ -230,6 +230,7 @@ library filehub-core
                           Filehub.Locale
                           Filehub.Log
                           Filehub.Monad
+                          Filehub.Notification.Notifier
                           Filehub.Notification.Types
                           Filehub.Plugin
                           Filehub.RateLimit
@@ -391,6 +392,7 @@ test-suite filehub_test_unit
   other-modules:          Data.ClientPathSpec
                           EvtLogSpec
                           SortSpec
+                          NotifierSpec
                           WorkspaceDocSpec
   build-depends:          QuickCheck
                         , filehub

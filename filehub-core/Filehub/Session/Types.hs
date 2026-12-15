@@ -24,7 +24,7 @@ import Data.UUID (UUID)
 import Filehub.Auth.Types (AuthId, SomeOIDCFlow)
 import Filehub.Display (DeviceType, Resolution)
 import Filehub.Locale (Locale)
-import Filehub.Notification.Types (Notification(..), TaskId)
+import Filehub.Notification.Types (TaskId)
 import Filehub.SharedLink (SharedLinkPermitSet)
 import Filehub.Sort (SortFileBy)
 import Filehub.Storage (Storage(..))
@@ -32,7 +32,7 @@ import Filehub.Theme (Theme)
 import Servant (ToHttpApiData(..), FromHttpApiData(..))
 import Target.Types (AnyTarget, TargetId)
 import Text.Debug (Debug(..))
-import UnliftIO (TBQueue)
+import Filehub.Notification.Notifier (Notifier)
 import Web.FormUrlEncoded (FromForm(..), parseAll)
 
 
@@ -55,7 +55,7 @@ data Session = Session
   , theme             :: Theme
   , locale            :: Locale
   , oidcFlow          :: Maybe SomeOIDCFlow
-  , notifications     :: TBQueue Notification
+  , notifications     :: Notifier
   , pendingTasks      :: TVar (Set TaskId)
   }
   deriving (Generic)

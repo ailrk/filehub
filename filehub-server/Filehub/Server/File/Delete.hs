@@ -4,6 +4,7 @@
 module Filehub.Server.File.Delete (delete) where
 
 import Filehub.Prelude
+import Filehub.Notification.Notifier qualified as Notifier
 import Control.Monad.Reader (MonadReader(..))
 import Data.ClientPath (ClientPath (..), Root(..), AbsPath(..))
 import Data.ClientPath (ClientPathView(..), asClientPathView)
@@ -19,7 +20,7 @@ import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader)
-import UnliftIO.STM (writeTBQueue, newTQueueIO, writeTQueue)
+import UnliftIO.STM (newTQueueIO, writeTQueue)
 import Control.Concurrent.STM (flushTQueue)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
@@ -77,7 +78,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
                  in
                     div_ [ id_ [i|tr-#{hashPath}|], hxSwapOOB Delete ] mempty)
                 dPaths
-        writeTBQueue notifications $ DeleteProgressed
+        Notifier.notify notifications $ DeleteProgressed
           { taskId       = taskId
           , progress     = n % max 1 total
           , htmxResponse = Just htmx
@@ -122,7 +123,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
 
       handleErr = do
         atomically $
-          writeTBQueue notifications $ TaskFailed
+          Notifier.notify notifications $ TaskFailed
             { taskId       = taskId
             , htmxResponse = Nothing
             }
@@ -132,7 +133,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
     _ <- takeMVar lk
     -- Make sure the frontend opens a /listen connection otherwise this will block.
     atomically do
-      writeTBQueue notifications $ DeleteProgressed
+      Notifier.notify notifications $ DeleteProgressed
         { taskId       = taskId
         , progress     = 0
         , htmxResponse = Nothing
@@ -152,7 +153,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
 
     htmxUpdate <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
     atomically do
-      writeTBQueue notifications $ TaskCompleted
+      Notifier.notify notifications $ TaskCompleted
         { taskId       = taskId
         , htmxResponse = Just htmxUpdate
         }

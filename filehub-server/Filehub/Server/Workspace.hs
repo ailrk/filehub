@@ -1,6 +1,7 @@
 module Filehub.Server.Workspace (getWorkspaceState, putWorkspaceState) where
 
 import Filehub.Prelude
+import Filehub.Notification.Notifier qualified as Notifier
 import Data.Aeson qualified as Aeson
 import Data.Aeson ((.=))
 import Filehub.ActiveUser qualified as ActiveUser
@@ -15,7 +16,6 @@ import Filehub.Session (Pool(..), SessionId, Session(..), withSession)
 import Filehub.WorkspaceDoc (mergeStored)
 import Control.Monad.Reader (ask, asks)
 import Servant (err403, errBody)
-import UnliftIO.STM (writeTBQueue, readTVar, writeTVar)
 
 
 getWorkspaceState :: SessionId -> ConfirmLogin -> Filehub Aeson.Value
@@ -63,4 +63,4 @@ broadcastToOtherSessions senderSid aid notification = do
       for_ otherSids \sid -> do
         mSession <- atomically $ map_lookup sid <$> readTVar pool
         for_ mSession \s ->
-          atomically $ writeTBQueue s.notifications notification
+          atomically $ Notifier.notify s.notifications notification

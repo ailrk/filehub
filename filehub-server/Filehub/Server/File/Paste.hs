@@ -2,6 +2,7 @@
 module Filehub.Server.File.Paste (paste) where
 
 import Filehub.Prelude
+import Filehub.Notification.Notifier qualified as Notifier
 import Control.Monad.Reader (MonadReader(..))
 import Data.ClientPath (AbsPath (..), toClientPath)
 import Data.Hashable (hash)
@@ -27,7 +28,6 @@ import System.FilePath (takeFileName, (</>))
 import Target.Types (AnyTarget, getTargetId, TargetId)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import UnliftIO.Async (pooledForConcurrentlyN_)
-import UnliftIO.STM (writeTBQueue)
 import UnliftIO.Concurrent (getNumCapabilities)
 
 
@@ -119,7 +119,7 @@ paste sessionId _ _ mTargetId = do
 
       -- Notify the SSE
       notify n totalCount = do
-        writeTBQueue notifications $ PasteProgressed
+        Notifier.notify notifications $ PasteProgressed
           { taskId       = taskId
           , progress     = (n % max 1 totalCount)
           , htmxResponse = Nothing
@@ -156,7 +156,7 @@ paste sessionId _ _ mTargetId = do
 
       handleErr (e :: SomeException) = do
         atomically $
-          writeTBQueue notifications $ TaskFailed
+          Notifier.notify notifications $ TaskFailed
             { taskId       = taskId
             , htmxResponse = Nothing
             }
@@ -201,7 +201,7 @@ paste sessionId _ _ mTargetId = do
       recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
       atomically $
-        writeTBQueue notifications $ TaskCompleted
+        Notifier.notify notifications $ TaskCompleted
           { taskId       = taskId
           , htmxResponse = response
           }
@@ -229,7 +229,7 @@ paste sessionId _ _ mTargetId = do
       recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
       atomically $
-        writeTBQueue notifications $ TaskCompleted
+        Notifier.notify notifications $ TaskCompleted
           { taskId       = taskId
           , htmxResponse = response
           }

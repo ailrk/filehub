@@ -115,7 +115,7 @@ import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, IsTarget(..), TargetId, execTarget, handleTarget, targetHandler)
 import UnliftIO.Directory (doesDirectoryExist)
-import UnliftIO.STM (newTBQueueIO)
+import Filehub.Notification.Notifier (newNotifier)
 
 
 --------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ createSession = do
   sessionId     <- SessionId <$> liftIO UUID.nextRandom
   duration      <- asks (.sessionDuration)
   current       <- liftIO time_now
-  notifications <- liftIO (newTBQueueIO 16)
+  notifications <- newNotifier
   pendingTasks  <- newTVarIO set_empty
   targets       <- createTargets ts
   pure Session

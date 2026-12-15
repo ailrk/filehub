@@ -19,6 +19,7 @@ module Filehub.Server.File
   ) where
 
 import Filehub.Prelude
+import Filehub.Notification.Notifier qualified as Notifier
 import Data.Zip qualified as Zip
 import Conduit (ConduitT, ResourceT, runResourceT, runConduit, (.|), sinkList)
 import Conduit qualified
@@ -56,7 +57,6 @@ import System.IO (openTempFile)
 import System.Random (randomRIO)
 import Text.Printf (printf)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
-import UnliftIO.STM (writeTBQueue)
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import Log (logAttention_)
 
@@ -273,7 +273,7 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = do
              else pure $ Just srcPath
 
   let handleMoveFailed =
-        atomically $ writeTBQueue notifications TaskFailed { taskId, htmxResponse = Nothing }
+        atomically $ Notifier.notify notifications TaskFailed { taskId, htmxResponse = Nothing }
 
   forkFilehub_ env $ do
     _ <- takeMVar lk
@@ -296,7 +296,7 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = do
       htmx <- runUIPartialUpdate sessionId targetId [UpdateView]
 
       atomically do
-        writeTBQueue notifications TaskCompleted
+        Notifier.notify notifications TaskCompleted
           { taskId       = taskId
           , htmxResponse = Just htmx
           }
@@ -386,7 +386,7 @@ upload sessionId _ _ _ mTargetId multipart = do
   forkFilehub_ env do
     _ <- takeMVar lk
     atomically do
-      writeTBQueue notifications UploadProgressed
+      Notifier.notify notifications UploadProgressed
         { taskId       = taskId
         , progress     = 0
         , htmxResponse = Nothing
@@ -400,7 +400,7 @@ upload sessionId _ _ _ mTargetId multipart = do
       atomically do
         modifyTVar' uploadCounter (+ 1)
         n <- readTVar uploadCounter
-        writeTBQueue notifications UploadProgressed
+        Notifier.notify notifications UploadProgressed
           { taskId       = taskId
           , progress     = n % max 1 taskCount
           , htmxResponse = Nothing
@@ -409,12 +409,12 @@ upload sessionId _ _ _ mTargetId multipart = do
     htmx <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
 
     atomically do
-      writeTBQueue notifications UploadProgressed
+      Notifier.notify notifications UploadProgressed
         { taskId       = taskId
         , progress     = 1
         , htmxResponse = Nothing
         }
-      writeTBQueue notifications TaskCompleted
+      Notifier.notify notifications TaskCompleted
         { taskId       = taskId
         , htmxResponse = Just htmx
         }

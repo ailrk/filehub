@@ -14,7 +14,8 @@ import Control.Concurrent.STM (retry)
 import GHC.Conc (registerDelay)
 import Prelude hiding (init, readFile)
 import Servant.API.EventStream (RecommendedEventSourceHeaders, recommendedEventSourceHeaders)
-import UnliftIO.STM (readTBQueue, isEmptyTBQueue, TBQueue, orElse)
+import UnliftIO.STM (orElse)
+import Filehub.Notification.Notifier (Subscription, subscribe, next, drain)
 
 
 type NotificationStream = ConduitT () Notification IO ()
@@ -22,8 +23,9 @@ type NotificationStream = ConduitT () Notification IO ()
 
 -- | Creating a notification conduit.
 --
--- The conduit tries to read notifications from the `notifications :: TBQueue
--- Notification` and handle each message accordingly.
+-- Each connection (one per tab) subscribes to the session's notifications
+-- (see "Filehub.Notification.Notifier") and gets its own copy of every
+-- notification, which it handles and yields to its tab.
 --
 -- == Task
 -- If a notification has a task id, it associates with a task that has been
@@ -34,8 +36,9 @@ type NotificationStream = ConduitT () Notification IO ()
 --
 -- When a task is completed, a `TaskCompleted` notification will be sent. The
 -- session maintains a set of pending task ids, every time we received a
--- `TaskCompleted` message we remove the task Id from the pending task set. We
--- can close the notification if there is no more pending tasks.
+-- `TaskCompleted` message we remove the task Id from the pending task set. Once
+-- no task is pending, anything still unread in this connection's copy is stale
+-- progress and is dropped.
 --
 -- As long as the tab is on, the notification conduit runs forever in the
 -- background. When the browser tab is closed, the conduit will fail to yield
@@ -56,14 +59,16 @@ listen :: SessionId -> ConfirmLogin -> Filehub (RecommendedEventSourceHeaders No
 listen sessionId _ = recommendedEventSourceHeaders <$> do
   s <- withSession sessionId pure
   Pool pool _ <- asks (.sessionPool)
-  startStream pool s
+  -- This connection's own copy of the session's notifications (one per tab).
+  sub <- atomically (subscribe s.notifications)
+  startStream pool s sub
 
 
-startStream :: TVar (Map SessionId Session) -> Session -> Filehub NotificationStream
-startStream pool s = withRunInIO \runInIO -> pure $ fix \loop -> do
+startStream :: TVar (Map SessionId Session) -> Session -> Subscription -> Filehub NotificationStream
+startStream pool s sub = withRunInIO \runInIO -> pure $ fix \loop -> do
   timer  <- liftIO $ registerDelay pingInterval
   result <- liftIO . atomically $
-    (Just <$> readTBQueue s.notifications)
+    (Just <$> next sub)
     `orElse`
     (readTVar timer >>= \fired -> if fired then pure Nothing else retry)
   case result of
@@ -83,7 +88,7 @@ startStream pool s = withRunInIO \runInIO -> pure $ fix \loop -> do
         tasksRemaining <- readTVar s.pendingTasks
         if set_null tasksRemaining
            then do
-             clearQueue s.notifications
+             drain sub
              pure do yield n; loop
            else pure do yield n; loop
       TaskFailed _ _         -> pure do yield n; loop
@@ -94,12 +99,3 @@ startStream pool s = withRunInIO \runInIO -> pure $ fix \loop -> do
       UploadProgressed _ _ _ -> pure do yield n; loop
       WorkspaceStateChanged _ _ -> pure do yield n; loop
       Pong                      -> pure do yield n; loop
-
-
-clearQueue :: TBQueue a -> STM ()
-clearQueue notifications =
-  fix \popMore -> do
-    empty <- isEmptyTBQueue notifications
-    when (not empty) do
-      _ <- readTBQueue notifications
-      popMore
