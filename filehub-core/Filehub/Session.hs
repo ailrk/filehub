@@ -514,7 +514,8 @@ makeStorageS3 target =
         s3 <- getS3
         S3.new s3 filePath
 
-    , newFolder = \_ -> pure (error "not supported")
+    -- S3 listings are flat (see Filehub.Storage.S3): no folders to create.
+    , newFolder = \_ -> throwIO (FilehubError InvalidDir "S3 has no folders")
 
     , ls = \filePath -> do
         s3 <- getS3
@@ -541,11 +542,7 @@ makeStorageS3 target =
     , doesExist = \filePath -> do
         s3 <- getS3
         isDir <- S3.isDirectory s3 filePath
-        if isDir
-          then pure True
-          else do
-            eFile <- tryIO (S3.get s3 filePath)
-            pure (either (const False) (const True) eFile)
+        if isDir then pure True else S3.exists s3 filePath
     }
   where
     getS3 :: Filehub (Target S3)

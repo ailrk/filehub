@@ -1,3 +1,4 @@
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE LambdaCase #-}
@@ -80,16 +81,19 @@ initialize opt = do
     makeS3Service :: IO Amazonka.Service
     makeS3Service = do
       mUrl <- lookupAWSEndpointURL
-      let setEndpointURL =
-            case mUrl of
-              Just url ->
-                case url.uriAuthority of
-                  Nothing -> id
-                  Just auth -> do
-                    let host = bs_packChars auth.uriRegName
-                    let port = fromMaybe 443 . readMaybe $ auth.uriPort
-                    Amazonka.setEndpoint True host port
-              Nothing -> id
+      -- A custom endpoint (MinIO, SeaweedFS, R2, ...): its scheme decides https,
+      -- its port defaults by scheme (uriPort is ":9000", hence the drop), and
+      -- buckets are addressed by path (host/bucket/key), which self-hosted
+      -- stores need and the hosted ones accept.
+      let setEndpointURL svc =
+            case mUrl >>= \url -> (url,) <$> url.uriAuthority of
+              Nothing -> svc
+              Just (url, auth) ->
+                let secure = URI.uriScheme url /= "http:"
+                    host   = bs_packChars auth.uriRegName
+                    port   = fromMaybe (if secure then 443 else 80) (readMaybe (drop 1 auth.uriPort))
+                 in (Amazonka.setEndpoint secure host port svc)
+                      { Amazonka.s3AddressingStyle = Amazonka.S3AddressingStylePath }
       pure $ setEndpointURL Amazonka.defaultService
 
       where

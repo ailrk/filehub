@@ -36,6 +36,7 @@ import Data.Conduit.Binary qualified as Conduit
 import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
 import Data.List (sort)
 import Filehub.Error (FilehubError(..), Error' (..))
+import Filehub.Storage (invalidFileName)
 import Filehub.Monad (Filehub)
 import GHC.TypeLits (Symbol)
 import Log (logAttention, logAttention_)
@@ -77,12 +78,7 @@ parentWithinRoot root (AbsPath path) = resolvesWithinRoot root (AbsPath (takeDir
 
 
 validateFileName :: String -> Filehub ()
-validateFileName name
-  | null name         = throwIO (FilehubError InvalidPath "Empty filename")
-  | '/' `elem` name  = throwIO (FilehubError InvalidPath "Filename may not contain '/'")
-  | '\0' `elem` name = throwIO (FilehubError InvalidPath "Filename may not contain null byte")
-  | name `elem` [".", ".."] = throwIO (FilehubError InvalidPath "Filename may not be '.' or '..'")
-  | otherwise        = pure ()
+validateFileName name = for_ (invalidFileName name) \why -> throwIO (FilehubError InvalidPath why)
 
 
 cacheKeyPrefix :: Builder

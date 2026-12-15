@@ -29,7 +29,6 @@ import Amazonka.S3.PutObject (PutObject(..))
 import Amazonka.S3.UploadPart (UploadPartResponse(..))
 import Cache.Key (CacheKey, SomeCacheKey (..))
 import Data.Functor.Const (Const(..))
-import Data.Zip qualified as Zip
 import Conduit (ResourceT, MonadTrans (..), sinkLazy)
 import Conduit qualified
 import Control.Service.Cache (MonadCache(..))
@@ -42,7 +41,11 @@ import Data.Conduit ( ConduitT, (.|), await, runConduit, yield )
 import Data.File (File (..), FileType (..), FileInfo, FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
 import Data.List (sort, uncons)
 import Data.List.NonEmpty qualified as NonEmpty
-import Filehub.Error (Error'(InvalidPath, CopyError), FilehubError(FilehubError))
+import Filehub.Error (Error'(InvalidPath, CopyError, S3Error, FileExists), FilehubError(FilehubError))
+import Filehub.Storage (invalidFileName)
+import Network.HTTP.Types.Status (statusCode)
+import Network.URI.Encode qualified as URI.Encode
+import Amazonka qualified as AWS
 import Filehub.Monad (Filehub)
 import GHC.TypeLits (Symbol)
 import Log (logAttention_)
@@ -50,11 +53,9 @@ import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
 import Servant.Multipart (Mem, FileData (..))
 import System.FilePath (takeDirectory, (</>))
-import System.IO (openTempFile)
 import Target.S3 (Target(..), S3)
 import Target.Types (TargetId)
 import Target.Types qualified as Target
-import UnliftIO.Directory (removeFile, getTemporaryDirectory, canonicalizePath)
 
 
 -- Inline lens primitives so we can access amazonka fields without the lens package.
@@ -99,7 +100,10 @@ get (s3@S3Backend { targetId }) path = do
       let bucket  = BucketName s3.bucket
           key     = ObjectKey (coerce txt_pack path)
           request = Amazonka.newHeadObject bucket key
-      resp <- send s3.env request
+      resp <- send s3.env request `catch` \(e :: AWS.Error) ->
+        if isNotFound e
+          then throwIO (FilehubError InvalidPath "no such file")
+          else throwIO e
       if (resp ^. Amazonka.headObjectResponse_httpStatus) == 200
          then do
           let mtime       = resp ^. Amazonka.headObjectResponse_lastModified
@@ -256,9 +260,9 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
                  Just (partNum, chunkBuilder) -> do
                    let chunk = chunkBuilderToByteString chunkBuilder
                    uploadPartResp <- send s3.env (Amazonka.newUploadPart bucket key partNum uploadId (toBody chunk))
-                   let etag = case uploadPartResp.eTag of
-                                Just x -> x
-                                Nothing -> error "handle later"
+                   etag <- case uploadPartResp.eTag of
+                                Just x  -> pure x
+                                Nothing -> throwIO (FilehubError S3Error "S3 returned no ETag for an uploaded part")
                    let completedPart = Amazonka.newCompletedPart partNum etag
                    yield completedPart
                    loop
@@ -268,9 +272,12 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
             .| chunking partSize
             .| fix mkCompletedPart
             .| Conduit.sinkList
+          parts <- case NonEmpty.nonEmpty completedParts of
+            Just ps -> pure ps
+            Nothing -> throwIO (FilehubError S3Error "multipart upload with no data")
           void $ send s3.env
                 ((Amazonka.completeMultipartUpload_multipartUpload ?~
-                    CompletedMultipartUpload' (Just (NonEmpty.fromList completedParts)))
+                    CompletedMultipartUpload' (Just parts))
                   (Amazonka.newCompleteMultipartUpload bucket key uploadId)))
         abort
 
@@ -335,22 +342,37 @@ mv s3@S3Backend { targetId } cpPairs = do
     LockManager.withLocks locks do
       let bucket  = BucketName s3.bucket
           destKey = ObjectKey (coerce txt_pack dst)
-          request = Amazonka.newCopyObject bucket (coerce txt_pack src) destKey
+          request = Amazonka.newCopyObject bucket (copySourceOf s3 src) destKey
       resp <- send s3.env request
       case resp.copyObjectResult of
         Just _ -> do
           cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId (Builder.string8 (coerce takeDirectory src))))
           cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId (Builder.string8 (coerce takeDirectory dst))))
           coerce delete' s3 src
-        Nothing ->
-          logAttention_ (txt_pack $ "S3 Copy Failed for " <> (coerce src))
+        Nothing -> do
+          logAttention_ (txt_pack $ "[s3cp01] S3 copy failed for " <> coerce src)
+          throwIO (FilehubError S3Error "S3 copy failed")
 
 
 rename :: Target S3 -> AbsPath -> String -> Filehub ()
-rename s3 oldPath newName =
+rename s3 oldPath newName = do
+  for_ (invalidFileName newName) \why -> throwIO (FilehubError InvalidPath why)
   let dir     = coerce takeDirectory oldPath
-      newPath = AbsPath (dir </> newName) -- @TODO need to avoid this
-   in mv s3 [(oldPath, newPath)]
+      newPath = AbsPath (if dir == "." then newName else dir </> newName)
+  oldExists <- exists s3 oldPath
+  unless oldExists do
+    throwIO (FilehubError InvalidPath "no such file")
+  newExists <- exists s3 newPath
+  when newExists do
+    throwIO (FilehubError FileExists (newName <> " already exists"))
+  mv s3 [(oldPath, newPath)]
+
+
+-- | Whether an object with this key exists.
+exists :: Target S3 -> AbsPath -> Filehub Bool
+exists s3 path = (True <$ get s3 path) `catch` \case
+  FilehubError InvalidPath _ -> pure False
+  e                          -> throwIO e
 
 
 delete :: Target S3 -> AbsPath -> Filehub ()
@@ -375,13 +397,20 @@ ls s3@S3Backend { targetId } _ = do
       Just cached -> do
         pure cached
       Nothing -> do
-        let bucket  = BucketName s3.bucket
-            request = (Amazonka.listObjectsV2_prefix ?~ txt_pack "")
-                        (Amazonka.newListObjectsV2 bucket) -- root
-        resp <- send s3.env request
-        let files  = maybe [] (fmap toFile) (resp ^. Amazonka.listObjectsV2Response_contents)
-            dirs   = maybe [] (fmap toDir)  (resp ^. Amazonka.listObjectsV2Response_commonPrefixes)
-            result = files <> dirs
+        -- S3 returns at most 1000 keys per request: follow the continuation
+        -- token until the listing is complete.
+        let bucket = BucketName s3.bucket
+            page token = do
+              let request = (Amazonka.listObjectsV2_continuationToken .~ token)
+                          . (Amazonka.listObjectsV2_prefix ?~ txt_pack "")
+                          $ Amazonka.newListObjectsV2 bucket
+              resp <- send s3.env request
+              let files = maybe [] (fmap toFile) (resp ^. Amazonka.listObjectsV2Response_contents)
+                  dirs  = maybe [] (fmap toDir)  (resp ^. Amazonka.listObjectsV2Response_commonPrefixes)
+              case resp ^. Amazonka.listObjectsV2Response_nextContinuationToken of
+                Just next -> ((files <> dirs) <>) <$> page (Just next)
+                Nothing   -> pure (files <> dirs)
+        result <- page Nothing
         cacheInsert
           cacheKey
           (fmap (\r -> SomeCacheKey (createCacheKey @"file" @FileInfo targetId (coerce Builder.string8 r.path))) result)
@@ -449,6 +478,7 @@ upload s3 file = do
   let mimetype = txt_encode file.fdFileCType
       name     = coerce txt_unpack file.fdFileName
       bytes    = lBS_toStrict (file.fdPayload)
+  for_ (invalidFileName (coerce name)) \why -> throwIO (FilehubError InvalidPath why)
   write s3 $ defaultFileWithContent
     { path     = name
     , mimetype = mimetype
@@ -466,20 +496,8 @@ download s3 path = do
 
   case file.content of
     Regular    -> readStream s3 file Nothing Nothing
-    Dir        -> do
-      (zipPath, _) <- liftIO do
-        tempDir <- getTemporaryDirectory >>= canonicalizePath
-        openTempFile tempDir "DXXXXXX.zip"
-
-      onException
-        (liftIO $ Zip.packDir zipPath (coerce path))
-        (removeFile zipPath)
-
-      pure $
-        Conduit.bracketP
-          (pure ())
-          (\_ -> removeFile zipPath)
-          (\_ -> Conduit.sourceFile zipPath)
+    -- S3 listings are flat: there are no folders to download.
+    Dir        -> throwIO (FilehubError InvalidPath "S3 has no folders to download")
 
 
 --
@@ -493,3 +511,21 @@ normalizeDirPath path =
   case uncons (reverse path) of
     Just (l, _) | l /= '/' -> path ++ "/"
     _ -> path
+
+
+-- | A 404 from S3 (e.g. HeadObject on a key that doesn't exist).
+isNotFound :: AWS.Error -> Bool
+isNotFound = \case
+  AWS.ServiceError se -> statusCode (se ^. AWS.serviceError_status) == 404
+  _                        -> False
+
+
+-- | The CopySource of a CopyObject request: "bucket/key", the key URL-encoded
+-- (its slashes kept).
+copySourceOf :: Target S3 -> AbsPath -> Text
+copySourceOf s3 (AbsPath key) =
+  s3.bucket <> "/" <> txt_intercalate "/" (map (txt_pack . URI.Encode.encode) (splitOn '/' key))
+  where
+    splitOn c xs = case break (== c) xs of
+      (seg, [])       -> [seg]
+      (seg, _ : rest) -> seg : splitOn c rest

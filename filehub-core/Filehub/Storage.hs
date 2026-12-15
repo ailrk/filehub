@@ -46,3 +46,14 @@ data Storage m = Storage
 
   , doesExist   :: AbsPath -> m Bool
   }
+
+
+-- | Why a name can't be used for a new file or folder, if it can't.
+-- Shared by every backend.
+invalidFileName :: String -> Maybe String
+invalidFileName name
+  | null name                = Just "Empty filename"
+  | '/' `elem` name          = Just "Filename may not contain '/'"
+  | '\0' `elem` name         = Just "Filename may not contain null byte"
+  | name `elem` [".", ".."]  = Just "Filename may not be '.' or '..'"
+  | otherwise                = Nothing
