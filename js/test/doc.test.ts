@@ -36,6 +36,7 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
     windows: ['meta', 'geometry', 'minimized', 'pluginState'],
     hLinks: ['target', 'position', 'label'],
     cables: ['ends'],
+    windowState: ['owner', 'value'],
   };
   const entry = (fields: string[]) => (src: Parameters<Gen<unknown>>[0]) => {
     const out: Record<string, unknown> = { alive: register(bool())(src) };
@@ -44,8 +45,8 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
   };
   const table = (name: TableName) => map(array(tuple(elements('x', 'y', 'z'), entry(fieldsOf[name])), { max: 4 }),
     pairs => Object.fromEntries(pairs));
-  return map(tuple(table('workspaces'), table('windows'), table('hLinks'), table('cables')),
-    ([workspaces, windows, hLinks, cables]) => ({ version: 2, workspaces, windows, hLinks, cables }) as WorkspaceDoc);
+  return map(tuple(table('workspaces'), table('windows'), table('hLinks'), table('cables'), table('windowState')),
+    ([workspaces, windows, hLinks, cables, windowState]) => ({ version: 2, workspaces, windows, hLinks, cables, windowState }) as WorkspaceDoc);
 })();
 
 // A replica: its doc, its clock, and how far its wall clock is off.
@@ -329,6 +330,27 @@ test('cables: the same connection made twice is one cable; hidden while its wind
   assert.equal(Doc.visibleCables(rr.doc).length, 0, 'hidden while B is closed');
   rr = at(rr, 5, (d, st) => Doc.update(d, 'windows', 'B', 'minimized', false, st));
   assert.equal(Doc.visibleCables(rr.doc).length, 1, 'back when B is back');
+});
+
+test('plugin state: different keys set at once both survive; one key is last-writer-wins', () => {
+  const base = at(newReplica('base'), 100, (d, st) => Doc.create(d, 'windows', 'W', windowFields(), st));
+  const a = at(receive(newReplica('a'), base.doc), 200, (d, st) => Doc.setWindowState(d, 'W', 'pattern', 'err', st));
+  const b = at(receive(newReplica('b'), base.doc), 201, (d, st) => Doc.setWindowState(d, 'W', 'interval', 5, st));
+  const merged = Doc.mergeDocs(a.doc, b.doc);
+  assert.equal(Doc.getWindowState(merged, 'W', 'pattern'), 'err');
+  assert.equal(Doc.getWindowState(merged, 'W', 'interval'), 5);
+
+  const later = at(receive(b, a.doc), 300, (d, st) => Doc.setWindowState(d, 'W', 'pattern', 'warn', st));
+  assert.equal(Doc.getWindowState(Doc.mergeDocs(a.doc, later.doc), 'W', 'pattern'), 'warn');
+  assert.equal(Doc.getWindowState(merged, 'W', 'missing'), undefined);
+});
+
+test('a v2 doc from before windowState still parses', () => {
+  const { windowState: _, ...older } = Doc.emptyDoc();
+  const parsed = Doc.parseDoc(JSON.parse(JSON.stringify(older)));
+  assert.ok(parsed);
+  assert.deepEqual(parsed.windowState, {});
+  assert.equal(Doc.parseDoc({ ...older, windowState: [] }), null, 'a table that is not an object is rejected');
 });
 
 test('pruneTombstones drops only old tombstones', () => {

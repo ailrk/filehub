@@ -1,23 +1,60 @@
+/*
+ * The `ui` object handed to JS plugins.
+ *
+ * Synced state
+ * ------------
+ * A plugin's window can keep state that persists across reloads and is synced
+ * across tabs and devices (a CRDT: see workspace/doc.ts):
+ *
+ *   const win = ui.window({ title: 'Grep' });
+ *   const pattern = win.state('pattern', '');    // key, value until first set
+ *   input.value = pattern.get();
+ *   input.oninput = () => pattern.set(input.value);
+ *   pattern.subscribe(v => { input.value = v; }); // changes from other tabs/devices
+ *
+ * Each key is its own last-writer-wins value: two tabs setting different keys at
+ * the same time both win; for one key the later set wins. Store a whole object
+ * under one key when its parts must change together. Values must be JSON.
+ * `subscribe` is not called for the window's own `set`s.
+ *
+ * State is synced only for windows the workspace can reopen (node plugins);
+ * for other windows it stays in this tab, with the same API.
+ */
+
 import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
+import type { WindowHandle, WindowOptions } from '../widget.js';
 export type { WindowHandle } from '../widget.js';
+export type { SharedValue } from './workspace.js';
 
 declare var htmx: any;
 
+/** A plugin's window: a WindowHandle plus its synced state. */
+export interface PluginWindow extends WindowHandle {
+  state<T>(key: string, initial: T): Workspace.SharedValue<T>;
+}
+
 export interface PluginUI {
-  window(opts?: { title?: string; width?: number; height?: number }): import('../widget.js').WindowHandle;
+  window(opts?: { title?: string; width?: number; height?: number }): PluginWindow;
   notify(msg: string, kind?: 'info' | 'error'): void;
   fetch(path: string, opts?: RequestInit): Promise<Response>;
   selectedFiles(): string[];
   refresh(): void;
 }
 
-export function createPluginUI(pluginName: string): PluginUI {
+/**
+ * `windowDefaults` override what the plugin asks for; used to reopen a synced
+ * window with its saved id, title and geometry.
+ */
+export function createPluginUI(pluginName: string, windowDefaults: WindowOptions = {}): PluginUI {
   return {
 
     window(opts = {}) {
-      return Workspace.openWindow(pluginName, opts);
+      const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
+      return Object.assign(handle, {
+        state: <T>(key: string, initial: T) => Workspace.windowState(handle.id, key, initial),
+      });
     },
 
     notify(msg, kind = 'info') {

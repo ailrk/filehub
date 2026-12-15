@@ -19,7 +19,8 @@ export type Op =
   | { t: 'moveHLink'; id: string; x: number }
   | { t: 'removeHLink'; id: string }
   | { t: 'connect'; from: string; to: string }
-  | { t: 'disconnect'; id: string };
+  | { t: 'disconnect'; id: string }
+  | { t: 'setState'; id: string; key: string; n: number };
 
 const ids = (doc: WorkspaceDoc, table: TableName) => Doc.live(doc, table).map(e => e.id);
 
@@ -42,6 +43,7 @@ export function genOp(doc: WorkspaceDoc): Gen<Op> {
       [2, map(tuple(win, int(0, 9)), ([id, n]) => ({ t: 'pluginState', id, n }))],
       [2, map(win, id => ({ t: 'closeWindow', id }))],
       [2, map(tuple(win, win), ([from, to]) => ({ t: 'connect', from, to }))],
+      [3, map(tuple(win, elements('a', 'b'), int(0, 9)), ([id, key, n]) => ({ t: 'setState', id, key, n }))],
     );
   }
   if (links.length > 0) {
@@ -80,5 +82,6 @@ export function applyOp(doc: WorkspaceDoc, op: Op, s: Stamp): WorkspaceDoc {
       return Doc.create(doc, 'cables', Doc.cableId(ends), { ends }, s);
     }
     case 'disconnect': return Doc.remove(doc, 'cables', op.id, s);
+    case 'setState': return Doc.setWindowState(doc, op.id, op.key, op.n, s);
   }
 }

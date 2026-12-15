@@ -1,10 +1,39 @@
+/*
+ * The `ui` object handed to JS plugins.
+ *
+ * Synced state
+ * ------------
+ * A plugin's window can keep state that persists across reloads and is synced
+ * across tabs and devices (a CRDT: see workspace/doc.ts):
+ *
+ *   const win = ui.window({ title: 'Grep' });
+ *   const pattern = win.state('pattern', '');    // key, value until first set
+ *   input.value = pattern.get();
+ *   input.oninput = () => pattern.set(input.value);
+ *   pattern.subscribe(v => { input.value = v; }); // changes from other tabs/devices
+ *
+ * Each key is its own last-writer-wins value: two tabs setting different keys at
+ * the same time both win; for one key the later set wins. Store a whole object
+ * under one key when its parts must change together. Values must be JSON.
+ * `subscribe` is not called for the window's own `set`s.
+ *
+ * State is synced only for windows the workspace can reopen (node plugins);
+ * for other windows it stays in this tab, with the same API.
+ */
 import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
-export function createPluginUI(pluginName) {
+/**
+ * `windowDefaults` override what the plugin asks for; used to reopen a synced
+ * window with its saved id, title and geometry.
+ */
+export function createPluginUI(pluginName, windowDefaults = {}) {
     return {
         window(opts = {}) {
-            return Workspace.openWindow(pluginName, opts);
+            const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
+            return Object.assign(handle, {
+                state: (key, initial) => Workspace.windowState(handle.id, key, initial),
+            });
         },
         notify(msg, kind = 'info') {
             Balloon.pushBalloon({

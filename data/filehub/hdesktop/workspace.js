@@ -35,6 +35,9 @@ let focusedWindowId = null;
 /** Set while reopening a window from the doc, so it lands in its own workspace. */
 let reopeningInWorkspace = null;
 const homeListeners = [];
+const stateSubscriptions = new Set();
+/** Plugin state of windows that aren't synced: kept in this tab only. */
+const localState = new Map();
 let lastHomeKey = '';
 let chipContainer = null;
 let workspaceBtnEl = null;
@@ -82,6 +85,7 @@ function render(doc) {
     applyVisibility();
     refreshChips();
     notifyHomeIfChanged();
+    notifyStateSubscribers();
 }
 function renderWorkspaces(doc) {
     const live = Doc.live(doc, 'workspaces');
@@ -150,6 +154,16 @@ function renderCables(doc) {
         if (!current.has(id))
             NodeGraph.addCableBetween(ends);
 }
+function notifyStateSubscribers() {
+    for (const sub of stateSubscriptions) {
+        const value = readState(sub.windowId, sub.key, sub.initial);
+        const seen = Doc.canonicalJson(value);
+        if (seen === sub.seen)
+            continue;
+        sub.seen = seen;
+        sub.cb(value);
+    }
+}
 function notifyHomeIfChanged() {
     const key = activeWorkspaceId + Doc.canonicalJson(getHLinks());
     if (key === lastHomeKey)
@@ -205,6 +219,47 @@ function writeCables() {
         return doc;
     });
 }
+// ---------------------------------------------------------------------------
+// Plugin state (the `win.state(key, initial)` API, see pluginUI.ts)
+// ---------------------------------------------------------------------------
+export function windowState(windowId, key, initial) {
+    return {
+        get: () => readState(windowId, key, initial),
+        set: value => writeState(windowId, key, value),
+        subscribe: cb => {
+            const sub = {
+                windowId, key, initial, cb,
+                seen: Doc.canonicalJson(readState(windowId, key, initial)),
+            };
+            stateSubscriptions.add(sub);
+            return () => { stateSubscriptions.delete(sub); };
+        },
+    };
+}
+function isSynced(windowId) {
+    return !!store && (windows.get(windowId)?.synced ?? false);
+}
+function readState(windowId, key, initial) {
+    const value = isSynced(windowId)
+        ? Doc.getWindowState(store.doc(), windowId, key)
+        : localState.get(Doc.windowStateId(windowId, key));
+    return value === undefined ? initial : value;
+}
+function writeState(windowId, key, value) {
+    const json = Doc.canonicalJson(value);
+    // This window's own subscribers already know: don't call them back.
+    for (const sub of stateSubscriptions) {
+        if (sub.windowId === windowId && sub.key === key)
+            sub.seen = json;
+    }
+    if (!isSynced(windowId)) {
+        localState.set(Doc.windowStateId(windowId, key), value);
+        return;
+    }
+    if (json === Doc.canonicalJson(Doc.getWindowState(store.doc(), windowId, key)))
+        return;
+    store.edit((doc, stamp) => Doc.setWindowState(doc, windowId, key, value, stamp));
+}
 /** Set by plugins (e.g. the viewer navigating). */
 export function setWindowPluginState(id, state) {
     const w = windows.get(id);
@@ -236,6 +291,12 @@ export function openWindow(pluginName, opts = {}) {
     handle.onMinimize = () => minimizeWindow(id);
     handle.onClose = () => {
         windows.delete(id);
+        for (const sub of stateSubscriptions)
+            if (sub.windowId === id)
+                stateSubscriptions.delete(sub);
+        for (const key of localState.keys())
+            if (key.startsWith(id + '/'))
+                localState.delete(key);
         removeChip(id);
         if (focusedWindowId === id)
             focusedWindowId = null;

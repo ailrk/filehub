@@ -483,14 +483,7 @@ function reopenNodeWindow(win: Live<WindowFields>): void {
   const def = NodeGraph.getDef(pluginName);
   if (!def) return;
   const { inputs, output } = NodeGraph.preparePorts(pluginName, def);
-  const baseUi = createPluginUI(pluginName);
-  const ui = {
-    ...baseUi,
-    window(opts: Parameters<typeof baseUi.window>[0] = {}) {
-      return Workspace.openWindow(pluginName, { ...opts, id: win.id, title: win.meta.title, ...win.geometry });
-    },
-  };
-  def.run(inputs, output, ui);
+  def.run(inputs, output, createPluginUI(pluginName, { id: win.id, title: win.meta.title, ...win.geometry }));
 }
 
 function reopenViewerWindow(win: Live<WindowFields>): void {

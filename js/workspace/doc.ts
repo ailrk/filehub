@@ -9,7 +9,7 @@
  * ---------------------------------------------------------------------------
  * Model (a state-based CRDT)
  *
- *   doc      = four tables: workspaces, windows, hLinks, cables
+ *   doc      = tables: workspaces, windows, hLinks, cables, windowState
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -150,16 +150,28 @@ export interface CableFields {
   ends: CableEnds;
 }
 
+/**
+ * One value of a plugin's synced state, owned by a window (see the plugin API
+ * in hdesktop/pluginUI.ts). Its id is derived from the owner (windowStateId),
+ * so the owner never changes and every key merges on its own: two tabs setting
+ * different keys at once both win.
+ */
+export interface WindowStateFields {
+  owner: { windowId: string; key: string };
+  value: unknown;
+}
+
 export interface Tables {
   workspaces: WorkspaceFields;
   windows: WindowFields;
   hLinks: HLinkFields;
   cables: CableFields;
+  windowState: WindowStateFields;
 }
 
 export type TableName = keyof Tables;
 
-export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables'];
+export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState'];
 
 export const DOC_VERSION = 2;
 
@@ -176,7 +188,7 @@ export const DEFAULT_WORKSPACE_ID = 'default';
 export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 
 export function emptyDoc(): WorkspaceDoc {
-  const doc: WorkspaceDoc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {} };
+  const doc: WorkspaceDoc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {} };
   return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 
@@ -257,6 +269,20 @@ export function remove(doc: WorkspaceDoc, table: TableName, id: string, stamp: S
 /** One id per connection, so two replicas making the same connection create one cable. */
 export function cableId(ends: CableEnds): string {
   return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
+}
+
+export function windowStateId(windowId: string, key: string): string {
+  return `${windowId}/${key}`;
+}
+
+/** Set one key of a window's plugin state. */
+export function setWindowState(doc: WorkspaceDoc, windowId: string, key: string, value: unknown, stamp: Stamp): WorkspaceDoc {
+  return create(doc, 'windowState', windowStateId(windowId, key), { owner: { windowId, key }, value }, stamp);
+}
+
+/** One key of a window's plugin state, or undefined if never set. */
+export function getWindowState(doc: WorkspaceDoc, windowId: string, key: string): unknown {
+  return get(doc, 'windowState', windowStateId(windowId, key))?.value;
 }
 
 /** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */
@@ -382,8 +408,14 @@ export function parseDoc(raw: unknown): WorkspaceDoc | null {
   if (r.version !== DOC_VERSION) return null;
   const doc = raw as Record<string, unknown>;
   const isTable = (t: unknown) => !!t && typeof t === 'object' && !Array.isArray(t);
-  if (!TABLE_NAMES.every(name => isTable(doc[name]))) return null;
-  return raw as WorkspaceDoc;
+  // Tables added later (e.g. windowState) are missing from older v2 docs: start them empty.
+  const out: Record<string, unknown> = { version: DOC_VERSION };
+  for (const name of TABLE_NAMES) {
+    if (doc[name] === undefined) out[name] = {};
+    else if (isTable(doc[name])) out[name] = doc[name];
+    else return null;
+  }
+  return out as WorkspaceDoc;
 }
 
 // ---------------------------------------------------------------------------

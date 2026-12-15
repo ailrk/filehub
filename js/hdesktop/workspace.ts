@@ -71,6 +71,23 @@ interface ManagedWindow {
 
 type Geometry = WindowFields['geometry'];
 
+/** One key of a window's plugin state (see the plugin API in pluginUI.ts). */
+export interface SharedValue<T> {
+  get(): T;
+  set(value: T): void;
+  /** Called when the value changes elsewhere (not for this window's own set). Returns unsubscribe. */
+  subscribe(cb: (value: T) => void): () => void;
+}
+
+interface StateSubscription {
+  windowId: string;
+  key: string;
+  initial: unknown;
+  /** canonicalJson of the last value this subscriber has seen. */
+  seen: string;
+  cb: (value: any) => void;
+}
+
 // ---------------------------------------------------------------------------
 // State (per tab)
 // ---------------------------------------------------------------------------
@@ -89,6 +106,9 @@ let focusedWindowId: string | null = null;
 let reopeningInWorkspace: string | null = null;
 
 const homeListeners: Array<() => void> = [];
+const stateSubscriptions = new Set<StateSubscription>();
+/** Plugin state of windows that aren't synced: kept in this tab only. */
+const localState = new Map<string, unknown>();
 let lastHomeKey = '';
 
 let chipContainer: HTMLElement | null = null;
@@ -147,6 +167,7 @@ function render(doc: WorkspaceDoc): void {
   applyVisibility();
   refreshChips();
   notifyHomeIfChanged();
+  notifyStateSubscribers();
 }
 
 function renderWorkspaces(doc: WorkspaceDoc): void {
@@ -212,6 +233,16 @@ function renderCables(doc: WorkspaceDoc): void {
   for (const [id, ends] of wanted) if (!current.has(id)) NodeGraph.addCableBetween(ends);
 }
 
+function notifyStateSubscribers(): void {
+  for (const sub of stateSubscriptions) {
+    const value = readState(sub.windowId, sub.key, sub.initial);
+    const seen = Doc.canonicalJson(value);
+    if (seen === sub.seen) continue;
+    sub.seen = seen;
+    sub.cb(value);
+  }
+}
+
 function notifyHomeIfChanged(): void {
   const key = activeWorkspaceId + Doc.canonicalJson(getHLinks());
   if (key === lastHomeKey) return;
@@ -263,6 +294,50 @@ function writeCables(): void {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Plugin state (the `win.state(key, initial)` API, see pluginUI.ts)
+// ---------------------------------------------------------------------------
+
+export function windowState<T>(windowId: string, key: string, initial: T): SharedValue<T> {
+  return {
+    get: () => readState(windowId, key, initial) as T,
+    set: value => writeState(windowId, key, value),
+    subscribe: cb => {
+      const sub: StateSubscription = {
+        windowId, key, initial, cb,
+        seen: Doc.canonicalJson(readState(windowId, key, initial)),
+      };
+      stateSubscriptions.add(sub);
+      return () => { stateSubscriptions.delete(sub); };
+    },
+  };
+}
+
+function isSynced(windowId: string): boolean {
+  return !!store && (windows.get(windowId)?.synced ?? false);
+}
+
+function readState(windowId: string, key: string, initial: unknown): unknown {
+  const value = isSynced(windowId)
+    ? Doc.getWindowState(store!.doc(), windowId, key)
+    : localState.get(Doc.windowStateId(windowId, key));
+  return value === undefined ? initial : value;
+}
+
+function writeState(windowId: string, key: string, value: unknown): void {
+  const json = Doc.canonicalJson(value);
+  // This window's own subscribers already know: don't call them back.
+  for (const sub of stateSubscriptions) {
+    if (sub.windowId === windowId && sub.key === key) sub.seen = json;
+  }
+  if (!isSynced(windowId)) {
+    localState.set(Doc.windowStateId(windowId, key), value);
+    return;
+  }
+  if (json === Doc.canonicalJson(Doc.getWindowState(store!.doc(), windowId, key))) return;
+  store!.edit((doc, stamp) => Doc.setWindowState(doc, windowId, key, value, stamp));
+}
+
 /** Set by plugins (e.g. the viewer navigating). */
 export function setWindowPluginState(id: string, state: unknown): void {
   const w = windows.get(id);
@@ -297,6 +372,8 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   handle.onMinimize = () => minimizeWindow(id);
   handle.onClose    = () => {
     windows.delete(id);
+    for (const sub of stateSubscriptions) if (sub.windowId === id) stateSubscriptions.delete(sub);
+    for (const key of localState.keys()) if (key.startsWith(id + '/')) localState.delete(key);
     removeChip(id);
     if (focusedWindowId === id) focusedWindowId = null;
     NodeGraph.onWindowClosed(id);
