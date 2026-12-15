@@ -1,0 +1,17 @@
+{
+  // Type-checks the tests (and whatever they import). Never emits: the tests run
+  // directly with `node --test`, which strips the types.
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "types": []
+  },
+  "include": ["test/**/*.ts"]
+}

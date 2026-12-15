@@ -9,6 +9,9 @@
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "strictNullChecks": true,
-    "skipLibCheck": true
-  }
+    "skipLibCheck": true,
+    // Lets modules use ./x.ts imports (so Node can run them in tests); emitted as ./x.js.
+    "rewriteRelativeImportExtensions": true
+  },
+  "exclude": ["test", "dist", "external"]
 }

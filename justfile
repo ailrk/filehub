@@ -49,6 +49,14 @@ test_unit:
   ghcid -c "cabal repl filehub_test_unit filehub"  -T "Main.main" -W
 
 
+# Frontend tests (no npm dependencies). Type-checks, then runs them with Node's
+# built-in runner. Reproduce a property failure with PROP_SEED=<seed>.
+test_js:
+  cd js && tsc -p tsconfig.test.json && node --test test/*.test.ts
+
+alias testjs := test_js
+
+
 release: build
   #!/usr/bin/env bash
   set -euo pipefail
