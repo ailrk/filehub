@@ -598,14 +598,13 @@ previewElement (ClientPath cp) file targetId = do
     div_ [  class_ "image-wrapper " ] do
       let serveUrl = "/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId
       if
+         -- data-src, not src: js/hdesktop/thumbnails.ts loads what's in view first.
          | file.mimetype `isMime` "image" ->
-           img_ [ src_ serveUrl
+           img_ [ data_ "src" serveUrl
                 , draggable_ "false"
-                , term "loading" "lazy"
-                , term "fetchpriority" "low"
                 ]
          | file.mimetype `isMime` "video" ->
-           video_ [ src_ serveUrl
+           video_ [ data_ "src" serveUrl
                   , term "muted" ""
                   , term "preload" "metadata"
                   , term "loop" ""

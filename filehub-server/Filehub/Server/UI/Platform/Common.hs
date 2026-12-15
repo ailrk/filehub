@@ -1,6 +1,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 module Filehub.Server.UI.Platform.Common
   ( sideBar
+  , sidebarUsage
   )
   where
 
@@ -28,21 +29,25 @@ sideBar sessionId targetId = do
     currentTarget <- getTarget env s targetId
     pure do
       ctx      <- makeTemplateContext sessionId targetId
-      targets' <- forConcurrently targetViews \(TargetView target td) -> do
+      targets' <- for targetViews \(TargetView target td) -> do
         selected' <- readTVarIO td.selected
         let selCount = case selected' of
               Selected _ sels -> length sels + 1
               NoSelection     -> 0
-        mUsage <- case handleTarget target
-          [ targetHandler @FileSys \(FileBackend { root = Root (AbsPath p) }) -> Left p
-          , targetHandler @S3      \s3                                         -> Right s3
-          ] of
-            Just (Left fsPath) -> getDiskUsage fsPath
-            Just (Right s3)    -> do
-              result <- tryAny (S3.getBucketSize s3)
-              pure $ case result of
-                Right used -> Just DiskUsage { total = 0, used }
-                Left _     -> Nothing
-            Nothing            -> pure Nothing
-        pure (target, selCount, mUsage)
+        pure (target, selCount)
       pure $ runTemplate ctx (Template.sideBar targets' currentTarget)
+
+
+sidebarUsage :: SessionId -> TargetId -> Filehub (Html ())
+sidebarUsage sessionId targetId = do
+  env <- ask
+  TargetView target _ <- withSession sessionId \s -> getTarget env s targetId
+  mUsage <- case handleTarget target
+    [ targetHandler @FileSys \(FileBackend { root = Root (AbsPath p) }) -> Left p
+    , targetHandler @S3      \s3                                         -> Right s3
+    ] of
+      Just (Left fsPath) -> getDiskUsage fsPath
+      Just (Right s3)    -> either (const Nothing) (\used -> Just DiskUsage { total = 0, used })
+                              <$> tryAny (S3.getBucketSize s3)
+      Nothing            -> pure Nothing
+  pure (Template.sidebarUsage mUsage)

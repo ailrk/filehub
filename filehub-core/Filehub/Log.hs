@@ -8,9 +8,8 @@ module Filehub.Log (withColoredStdoutLogger) where
 import Filehub.Prelude
 import System.IO (stdout, hFlush)
 import Log.Internal.Logger (withLogger, Logger)
-import Data.Aeson (Value)
+import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (emptyObject)
-import Data.Aeson.Encode.Pretty (Config(..), defConfig, encodePretty', Indent (..))
 import Log.Data (LogMessage (..), LogLevel (..), showLogLevel)
 import Log (mkLogger)
 
@@ -38,12 +37,7 @@ showColoredLogMessage mInsertionTime msg
   , msg.lmMessage
   ] ++ if msg.lmData == emptyObject
     then []
-    else [" ", textifyData msg.lmData]
-  where
-    textifyData :: Value -> Text
-    textifyData = txt_decode . lBS_toStrict . encodePretty' defConfig {
-      confIndent = Spaces 2
-    }
+    else [" ", txt_decode (lBS_toStrict (Aeson.encode msg.lmData))]
 
 
 colorize :: LogLevel -> Text -> Text

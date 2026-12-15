@@ -47,6 +47,7 @@ import Filehub.Server.SharedLink qualified
 import Filehub.Server.Static qualified
 import Filehub.Server.UI (index, clear)
 import Filehub.Server.UI qualified
+import Filehub.Server.UI.Platform.Common (sidebarUsage)
 import Filehub.Server.UI.Platform.Desktop qualified as Server.Desktop
 import Filehub.Server.UI.Platform.Mobile qualified as Server.Mobile
 import Filehub.Server.Util (withQueryParam)
@@ -57,15 +58,14 @@ import Filehub.Types (Session(..))
 import Filehub.RateLimit qualified as RateLimit
 import Filehub.Display qualified as Display
 
-import Log (logAttention)
-import Log (logTrace_)
+import Data.Aeson.Types (emptyObject)
+import Log (LogLevel(..), logAttention, logMessage, logTrace_, runLogT)
 import Lucid hiding (for_)
-import Network.HTTP.Types (hUserAgent, status500, status429)
+import Network.HTTP.Types (hUserAgent, status500, status429, statusCode)
 import Network.HTTP.Types.Header (hSetCookie)
 import Network.Wai
 import Network.Wai.Middleware.Extended qualified as Wai.Middleware
 import Network.Wai.Middleware.Gzip qualified as Wai.Middleware
-import Network.Wai.Middleware.RequestLogger qualified as Wai.Middleware (logStdout)
 import Prelude hiding (init, readFile)
 import Prelude hiding (readFile)
 import Servant (Context (..), Header, Headers, addHeader, err400, err500, serveWithContextT, errBody)
@@ -131,6 +131,8 @@ server env = Api
   , changeLocale          = Filehub.Server.UI.changeLocale
   , serve                 = Filehub.Server.File.serve env
   , toggleSidebar         = Filehub.Server.UI.toggleSidebar
+  , sidebarUsage          = \sessionId _ mTargetId ->
+                              withQueryParam mTargetId >>= sidebarUsage sessionId
   , manifest              = Filehub.Server.Static.manifest
   , favicon               = pure $(FileEmbed.embedFile "data/filehub/favicon.ico")
   , static                = Filehub.Server.Static.static
@@ -315,6 +317,34 @@ sessionMiddleware env app req respond = toIO onErr env do
     onErr _ = respond $ responseLBS status500 [] "server error"
 
 
+-- | One line per request through the app logger, so request lines never interleave
+-- with application logs. Assets are logged only when they fail or are slow.
+requestLogMiddleware :: Env -> Middleware
+requestLogMiddleware env app req respond = do
+  start <- time_now
+  app req \res -> do
+    received <- respond res
+    end <- time_now
+    let code    = statusCode (responseStatus res)
+        elapsed = time_diff end start
+        msg     = txt_concat
+          [ txt_decode (requestMethod req), " "
+          , txt_decode (rawPathInfo req <> rawQueryString req), " "
+          , txt_pack (show code), " "
+          , txt_pack (show (round (elapsed * 1000) :: Int)), "ms"
+          ]
+    for_ (requestLogLevel code elapsed) \level ->
+      runLogT "http" env.logger env.logLevel (logMessage level msg emptyObject)
+    pure received
+  where
+    isAsset = any (`BC.isPrefixOf` rawPathInfo req) ["/static", "/serve"]
+    requestLogLevel code elapsed
+      | code >= 500              = Just LogAttention
+      | code >= 400 || elapsed > 1 = Just LogInfo
+      | isAsset                  = Nothing
+      | otherwise                = Just LogTrace
+
+
 -- | We want to strict all cookies on responds to static files, otherwise CDN will not cache these
 --   content.
 stripCookiesForStatic :: Middleware
@@ -348,7 +378,7 @@ rateLimitMiddleware env app req respond
 application :: Env -> Application
 application env
   = Wai.Middleware.gzip Wai.Middleware.defaultGzipSettings
-  . (if env.enableWAILog then Wai.Middleware.logStdout else id)
+  . (if env.enableWAILog then requestLogMiddleware env else id)
   . stripCookiesForStatic
   . Wai.Middleware.exposeHeaders
   . rateLimitMiddleware env

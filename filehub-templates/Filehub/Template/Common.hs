@@ -29,6 +29,7 @@ module Filehub.Template.Common
   , tableId
   , emptyDir
   , sideBar
+  , sidebarUsage
   )
   where
 
@@ -523,15 +524,15 @@ emptyDir = do
       span_ (toHtml folder_empty)
 
 
-sideBar :: [(AnyTarget, Int, Maybe DiskUsage)] -> TargetView -> Template (Html ())
+sideBar :: [(AnyTarget, Int)] -> TargetView -> Template (Html ())
 sideBar targets (TargetView currentTarget _) = do
   p <- phrase <$> asks (.locale)
   pure do
     div_ [ id_ sideBarId ] do
       traverse_ (targetTab p) targets
   where
-    targetTab :: Phrase -> (AnyTarget, Int, Maybe DiskUsage) -> Html ()
-    targetTab Phrase { target_filesystem, target_s3 } (target, selectedCount, mUsage) = do
+    targetTab :: Phrase -> (AnyTarget, Int) -> Html ()
+    targetTab Phrase { target_filesystem, target_s3 } (target, selectedCount) = do
       div_ (asHtmx @"changeTarget" hxGet (Just (Target.getTargetId target))
            [ class_ "target-tab", term "hx-indicator" "#global-spinner" ]) do
         div_ [ class_ "target-tab-row1" ] do
@@ -552,33 +553,25 @@ sideBar targets (TargetView currentTarget _) = do
             div_ [ class_ "target-tab-selected-counter" ] do
               (toHtml . txt_pack . show) selectedCount
 
-        case mUsage of
-          -- No usage (e.g. Home): an invisible row of the same shape, so every
-          -- tab has the same height.
-          Nothing ->
-            div_ [ class_ "sidebar-usage sidebar-usage-placeholder", term "aria-hidden" "true" ] do
-              div_ [ class_ "sidebar-usage-track" ] mempty
-              span_ [ class_ "sidebar-usage-label" ] (toHtmlRaw ("&nbsp;" :: Text))
-          Just DiskUsage { total, used } ->
-            if total > 0
-              then
-                let pct     = (used * 100) `div` total :: Integer
-                    urgency = if pct > 90 then " urgent" else if pct > 70 then " warn" else "" :: Text
-                in div_ [ class_ "sidebar-usage" ] do
-                     div_ [ class_ "sidebar-usage-track" ] do
-                       div_ [ class_ [iii|sidebar-usage-bar#{urgency}|]
-                            , style_ [iii|width:#{pct}%|]
-                            ] mempty
-                     span_ [ class_ "sidebar-usage-label" ] do
-                       toHtml (formatBytes used <> " / " <> formatBytes total)
-              else
-                div_ [ class_ "sidebar-usage" ] do
-                  span_ [ class_ "sidebar-usage-label" ] do
-                    toHtml (formatBytes used <> " used")
+        fromMaybe mempty $ handleTarget target
+          [ targetHandler @Home \_ ->
+              -- Filled in by the client from the workspace.
+              div_ [ class_ "sidebar-usage sidebar-home-summary" ] do
+                span_ [ class_ "sidebar-usage-label" ] nbsp
+          , targetHandler @S3      \_ -> lazyUsage
+          , targetHandler @FileSys \_ -> lazyUsage
+          ]
 
       `with` targetAttr target
       `with` targetDataAttrs target
       where
+        -- Disk usage can be slow (an S3 bucket is sized by listing it), so it
+        -- loads after the tab instead of holding up the whole sidebar.
+        lazyUsage = sidebarUsage Nothing
+          `with` asHtmx @"sidebarUsage" hxGet (Just (Target.getTargetId target))
+                   [ term "hx-trigger" "load"
+                   , term "hx-indicator" "closest .sidebar-usage" -- not the tab's global spinner
+                   ]
         targetAttr t = [class_ " current-target" | Target.getTargetId currentTarget == Target.getTargetId t]
         targetDataAttrs t =
           fromMaybe [] $ handleTarget t
@@ -595,6 +588,27 @@ sideBar targets (TargetView currentTarget _) = do
                 ]
             ]
 
+
+-- | The second row of a target tab. Without usage it's an invisible row of
+-- the same shape, so every tab has the same height.
+sidebarUsage :: Maybe DiskUsage -> Html ()
+sidebarUsage = \case
+  Nothing ->
+    div_ [ class_ "sidebar-usage sidebar-usage-placeholder", term "aria-hidden" "true" ] do
+      div_ [ class_ "sidebar-usage-track" ] mempty
+      span_ [ class_ "sidebar-usage-label" ] nbsp
+  Just DiskUsage { total, used }
+    | total > 0 ->
+        let pct     = (used * 100) `div` total :: Integer
+            urgency = if pct > 90 then " urgent" else if pct > 70 then " warn" else "" :: Text
+         in div_ [ class_ "sidebar-usage" ] do
+              div_ [ class_ "sidebar-usage-track" ] do
+                div_ [ class_ [iii|sidebar-usage-bar#{urgency}|], style_ [iii|width:#{pct}%|] ] mempty
+              span_ [ class_ "sidebar-usage-label" ] (toHtml (formatBytes used <> " / " <> formatBytes total))
+    | otherwise ->
+        div_ [ class_ "sidebar-usage" ] do
+          span_ [ class_ "sidebar-usage-label" ] (toHtml (formatBytes used <> " used"))
+  where
     formatBytes :: Integer -> Text
     formatBytes b
       | b >= gb   = fmt (b `div` gb)   "GB"
@@ -606,3 +620,7 @@ sideBar targets (TargetView currentTarget _) = do
         mb  = 1024 * kb
         gb  = 1024 * mb
         fmt n unit = txt_pack (show n) <> " " <> unit
+
+
+nbsp :: Html ()
+nbsp = toHtmlRaw ("&nbsp;" :: Text)

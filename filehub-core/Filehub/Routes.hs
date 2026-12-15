@@ -552,6 +552,15 @@ data Api mode = Api
                           :> Get '[HTML] NoContent
 
 
+  , sidebarUsage          :: mode
+                          :- "sidebar"
+                          :> "usage"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> QueryParam "target" TargetId
+                          :> Get '[HTML] (Html ())
+
+
 
   , themeCss              :: mode
                           :- "theme.css"
@@ -747,6 +756,7 @@ apiLinksConf = emptyApiConf
   , delete            = LinkConf Nothing None Nothing
   , cancel            = LinkConf Nothing None Nothing
   , toggleSidebar     = LinkConf Nothing None Nothing
+  , sidebarUsage      = LinkConf (Just "this") OuterHTML Nothing
   , toggleTheme       = LinkConf (Just "#index") OuterHTML Nothing
   , selectLayout      = LinkConf (Just "#index") OuterHTML Nothing
   , changeLocale      = LinkConf (Just "#index") OuterHTML Nothing

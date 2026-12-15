@@ -6,6 +6,7 @@ import * as DesktopDrag from './hdesktop/drag.js';
 import * as DesktopScroll from './hdesktop/scroll.js';
 import * as DesktopSelected from './hdesktop/selected.js';
 import * as DesktopSort from './hdesktop/sort.js';
+import * as Thumbnails from './hdesktop/thumbnails.js';
 import * as MobileCloseSidebar from './hmobile/closeSidebar.js';
 import * as MobilePanel from './hmobile/panel.js';
 import * as MobileSelected from './hmobile/selected.js';
@@ -81,6 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const homeCanvas = document.getElementById('home-canvas');
         if (homeCanvas)
             Home.mount(homeCanvas);
+        Workspace.addHomeListener(Home.renderSidebarSummary);
     }
     if (display === 'Mobile') {
         MobileCloseSidebar.register();
@@ -121,11 +123,14 @@ document.addEventListener('DOMContentLoaded', () => {
             else if (!homeCanvas && Home.isMounted()) {
                 Home.unmount();
             }
+            Home.renderSidebarSummary();
         }
         initTomlEditors();
         initPluginToggles();
-        if (display === 'Desktop')
+        if (display === 'Desktop') {
             initVideoHover();
+            Thumbnails.scan();
+        }
     });
     document.addEventListener('animationend', (e) => {
         const el = e.target;
@@ -135,8 +140,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     initTomlEditors();
     initPluginToggles();
-    if (display === 'Desktop')
+    if (display === 'Desktop') {
         initVideoHover();
+        Thumbnails.scan();
+    }
 });
 if ('serviceWorker' in navigator && window.top === window.self) {
     window.addEventListener('load', () => {

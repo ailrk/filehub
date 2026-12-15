@@ -27,6 +27,15 @@ export function refresh() {
     if (canvasEl)
         render();
 }
+/** The Home tab's second row in the sidebar: how many links and tools Home has. */
+export function renderSidebarSummary() {
+    const label = document.querySelector('.sidebar-home-summary .sidebar-usage-label');
+    if (!label)
+        return;
+    const links = Workspace.getHLinks().length;
+    const tools = Plugins.desktopTools().length;
+    label.innerHTML = `<i class="bx bx-link"></i> ${links}&emsp;<i class="bx bx-grid-alt"></i> ${tools}`;
+}
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -41,6 +50,7 @@ function render() {
     Plugins.desktopTools().forEach((tool, i) => {
         canvasEl.appendChild(makeToolIcon(tool, placed[tool.key] ?? defaultToolPosition(i)));
     });
+    renderSidebarSummary();
 }
 /** Tools nobody has moved yet stand in a column at the right edge. */
 function defaultToolPosition(i) {
