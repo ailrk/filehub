@@ -40,17 +40,26 @@ export interface WorkspaceStore {
   onRender(cb: (doc: WorkspaceDoc) => void): void;
   /** Pushes are failing and being retried. */
   isOffline(): boolean;
+  /** Called when isOffline() changes. */
+  onStatus(cb: (offline: boolean) => void): void;
 }
 
 export function start(): WorkspaceStore {
   const channel = new BroadcastChannel(CHANNEL_NAME);
   const renderers: ((doc: WorkspaceDoc) => void)[] = [];
+  const statusListeners: ((offline: boolean) => void)[] = [];
   let state: SyncState;
+  let wasOffline = false;
 
   const dispatch = (event: SyncEvent) => {
     const result = Sync.step(state, event);
     state = result.state;
     result.effects.forEach(perform);
+    const offline = Sync.isOffline(state);
+    if (offline !== wasOffline) {
+      wasOffline = offline;
+      statusListeners.forEach(cb => cb(offline));
+    }
   };
 
   function perform(effect: Effect): void {
@@ -110,6 +119,7 @@ export function start(): WorkspaceStore {
       cb(state.doc);
     },
     isOffline: () => Sync.isOffline(state),
+    onStatus: cb => { statusListeners.push(cb); },
   };
 }
 

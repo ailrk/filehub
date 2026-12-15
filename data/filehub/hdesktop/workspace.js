@@ -16,6 +16,9 @@
  * A window is synced only if main.ts knows how to reopen it (node plugins, the
  * viewer). Other windows (debug, one-off plugin scripts) stay local to the tab.
  * Also local, never synced: which workspace this tab shows, focus, stacking.
+ *
+ * Each window's titlebar badge says which of these it is: local to the tab,
+ * synced, synced with shared plugin state (CRDT), or synced but offline.
  */
 import { createWindow } from '../widget.js';
 import * as NodeGraph from './nodeGraph.js';
@@ -68,6 +71,8 @@ export function init(theStore, theKinds) {
         }
     });
     NodeGraph.onCableChangedListener(writeCables);
+    store.onStatus(() => { for (const id of windows.keys())
+        updateBadge(id); });
     store.onRender(render);
 }
 /** Render again, e.g. after plugins registered and more windows can be reopened. */
@@ -223,6 +228,7 @@ function writeCables() {
 // Plugin state (the `win.state(key, initial)` API, see pluginUI.ts)
 // ---------------------------------------------------------------------------
 export function windowState(windowId, key, initial) {
+    markUsesState(windowId);
     return {
         get: () => readState(windowId, key, initial),
         set: value => writeState(windowId, key, value),
@@ -265,6 +271,7 @@ export function setWindowPluginState(id, state) {
     const w = windows.get(id);
     if (!w)
         return;
+    markUsesState(id);
     w.pluginState = state ?? null;
     writeWindowField(id, 'pluginState', w.pluginState);
 }
@@ -285,8 +292,10 @@ export function openWindow(pluginName, opts = {}) {
         minimized: false,
         synced: !opts.transient && (kinds?.canReopen(pluginName) ?? false),
         pluginState: null,
+        usesState: false,
     };
     windows.set(id, mw);
+    updateBadge(id);
     handle.onFocus = () => { focusedWindowId = id; updateAllChips(); };
     handle.onMinimize = () => minimizeWindow(id);
     handle.onClose = () => {
@@ -315,6 +324,33 @@ export function openWindow(pluginName, opts = {}) {
     if (workspaceId === activeWorkspaceId)
         createChip(mw, id);
     return handle;
+}
+// ---------------------------------------------------------------------------
+// Sync badge
+// ---------------------------------------------------------------------------
+function syncBadge(mw) {
+    if (!mw.synced) {
+        return { icon: 'bx-desktop', label: 'Local to this tab: not synced' };
+    }
+    if (store?.isOffline()) {
+        return { icon: 'bx-wifi-off', tone: 'warning',
+            label: 'Synced, but offline: changes are kept and sent when the server is back' };
+    }
+    return mw.usesState
+        ? { icon: 'bx-git-merge', label: 'Synced, with shared plugin state (CRDT): follows you across tabs and devices' }
+        : { icon: 'bx-cloud', label: 'Synced: position and size follow you across tabs and devices' };
+}
+function updateBadge(id) {
+    const mw = windows.get(id);
+    if (mw)
+        mw.handle.setBadge(syncBadge(mw));
+}
+function markUsesState(id) {
+    const mw = windows.get(id);
+    if (!mw || mw.usesState)
+        return;
+    mw.usesState = true;
+    updateBadge(id);
 }
 /** Close without animation. Used when the doc says the window is gone. */
 function closeWindowNow(id) {

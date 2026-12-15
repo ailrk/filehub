@@ -203,6 +203,13 @@ function bringToFront(el: HTMLElement) {
   el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
 }
 
+/** A small icon at the start of the titlebar, with a tooltip. */
+export interface WindowBadge {
+  icon: string;          // boxicons class, e.g. 'bx-cloud'
+  label: string;         // tooltip and accessible name
+  tone?: 'normal' | 'warning';
+}
+
 export interface WindowHandle {
   readonly id: string;
   readonly root: HTMLElement;
@@ -214,6 +221,8 @@ export interface WindowHandle {
   close(): void;
   minimize(): void;
   restore(): void;
+  /** Show a badge in the titlebar, or remove it with null. */
+  setBadge(badge: WindowBadge | null): void;
 }
 
 export interface WindowOptions {
@@ -235,6 +244,10 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
 
   const titlebar = document.createElement('div');
   titlebar.className = 'filehub-window-titlebar';
+
+  const badgeEl = document.createElement('span');
+  badgeEl.className = 'filehub-window-badge';
+  badgeEl.hidden = true;
 
   const titleEl = document.createElement('span');
   titleEl.className = 'filehub-window-title';
@@ -281,6 +294,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   controls.appendChild(minBtn);
   controls.appendChild(maxBtn);
   controls.appendChild(closeBtn);
+  titlebar.appendChild(badgeEl);
   titlebar.appendChild(titleEl);
   titlebar.appendChild(controls);
 
@@ -358,6 +372,15 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
     },
 
     minimize() { win.style.display = 'none'; handle.onMinimize?.(); },
+
+    setBadge(badge) {
+      badgeEl.hidden = badge === null;
+      if (!badge) return;
+      badgeEl.innerHTML = `<i class="bx ${badge.icon}"></i>`;
+      badgeEl.title = badge.label;
+      badgeEl.setAttribute('aria-label', badge.label);
+      badgeEl.dataset.tone = badge.tone ?? 'normal';
+    },
 
     restore() {
       win.style.display = '';

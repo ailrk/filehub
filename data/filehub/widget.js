@@ -194,6 +194,9 @@ export function createWindow(opts = {}) {
     win.setAttribute('tabindex', '-1');
     const titlebar = document.createElement('div');
     titlebar.className = 'filehub-window-titlebar';
+    const badgeEl = document.createElement('span');
+    badgeEl.className = 'filehub-window-badge';
+    badgeEl.hidden = true;
     const titleEl = document.createElement('span');
     titleEl.className = 'filehub-window-title';
     titleEl.textContent = opts.title ?? '';
@@ -235,6 +238,7 @@ export function createWindow(opts = {}) {
     controls.appendChild(minBtn);
     controls.appendChild(maxBtn);
     controls.appendChild(closeBtn);
+    titlebar.appendChild(badgeEl);
     titlebar.appendChild(titleEl);
     titlebar.appendChild(controls);
     const body = document.createElement('div');
@@ -309,6 +313,15 @@ export function createWindow(opts = {}) {
             win.addEventListener('animationend', () => { win.remove(); handle.onClose?.(); }, { once: true });
         },
         minimize() { win.style.display = 'none'; handle.onMinimize?.(); },
+        setBadge(badge) {
+            badgeEl.hidden = badge === null;
+            if (!badge)
+                return;
+            badgeEl.innerHTML = `<i class="bx ${badge.icon}"></i>`;
+            badgeEl.title = badge.label;
+            badgeEl.setAttribute('aria-label', badge.label);
+            badgeEl.dataset.tone = badge.tone ?? 'normal';
+        },
         restore() {
             win.style.display = '';
             void win.offsetWidth; // force reflow so getBoundingClientRect is accurate when ports reposition

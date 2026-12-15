@@ -769,6 +769,18 @@ hr {
   user-select: none;
   flex-shrink: 0;
 }
+.filehub-window-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-size: 0.95rem;
+  color: var(--frontground);
+  opacity: 0.5;
+  cursor: default;
+}
+.filehub-window-badge[hidden] { display: none; }
+.filehub-window-badge[data-tone="warning"] { color: var(--secondary); opacity: 1; }
+
 .filehub-window-title {
   flex: 1;
   font-size: 0.85rem;

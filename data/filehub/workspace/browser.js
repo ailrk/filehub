@@ -23,11 +23,18 @@ const CHANNEL_NAME = 'filehub-workspace';
 export function start() {
     const channel = new BroadcastChannel(CHANNEL_NAME);
     const renderers = [];
+    const statusListeners = [];
     let state;
+    let wasOffline = false;
     const dispatch = (event) => {
         const result = Sync.step(state, event);
         state = result.state;
         result.effects.forEach(perform);
+        const offline = Sync.isOffline(state);
+        if (offline !== wasOffline) {
+            wasOffline = offline;
+            statusListeners.forEach(cb => cb(offline));
+        }
     };
     function perform(effect) {
         switch (effect.kind) {
@@ -100,6 +107,7 @@ export function start() {
             cb(state.doc);
         },
         isOffline: () => Sync.isOffline(state),
+        onStatus: cb => { statusListeners.push(cb); },
     };
 }
 // ---------------------------------------------------------------------------
