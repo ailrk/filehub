@@ -29,12 +29,31 @@ function syncCurrentTarget() {
 export function getCurrentTargetId() {
     return sessionStorage.getItem(SESSION_TARGET_KEY);
 }
-export function filehubFetch(input, init) {
+// ---------------------------------------------------------------------------
+// Session expiry
+//
+// The server answers 401 (not a redirect) to htmx / fetch / EventSource
+// requests once the login is gone. The first 401 flips this flag and fires
+// `filehub:sessionExpired` on document.body exactly once; anything that talks
+// to the server (sync, SSE) should stop when it sees it.
+// ---------------------------------------------------------------------------
+let _sessionExpired = false;
+export function isSessionExpired() { return _sessionExpired; }
+export function markSessionExpired() {
+    if (_sessionExpired)
+        return;
+    _sessionExpired = true;
+    document.body.dispatchEvent(new CustomEvent('filehub:sessionExpired'));
+}
+export async function filehubFetch(input, init) {
     const targetId = getCurrentTargetId();
     const headers = new Headers(init?.headers);
     if (targetId)
         headers.set('X-Filehub-TargetId', targetId);
-    return fetch(input, { ...init, headers });
+    const res = await fetch(input, { ...init, headers });
+    if (res.status === 401)
+        markSessionExpired();
+    return res;
 }
 export function init() {
     syncCurrentTarget();
@@ -44,5 +63,14 @@ export function init() {
         if (targetId) {
             e.detail.headers['X-Filehub-TargetId'] = targetId;
         }
+    });
+    // Don't fire more requests at a server that already said we're logged out.
+    document.body.addEventListener('htmx:beforeRequest', (e) => {
+        if (_sessionExpired)
+            e.preventDefault();
+    });
+    document.body.addEventListener('htmx:responseError', (e) => {
+        if (e.detail.xhr?.status === 401)
+            markSessionExpired();
     });
 }

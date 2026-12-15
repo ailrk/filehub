@@ -782,6 +782,12 @@ body.has-taskbar #index {
   transform: scale(1.2);
 }
 
+/* While dragging a cable: inputs that don't accept the output's data kind */
+.node-port-input.node-port-incompatible {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
 .node-port-label {
   position: absolute;
   font-size: 0.6rem;

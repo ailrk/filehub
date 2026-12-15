@@ -15,7 +15,7 @@ export function isMounted() {
 }
 export function mount(el) {
     canvasEl = el;
-    Workspace.addSwitchListener(refresh);
+    Workspace.addHomeListener(refresh);
     render();
 }
 export function unmount() {

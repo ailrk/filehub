@@ -5,6 +5,7 @@ const nodes = new Map();
 const cables = new Map();
 let cableCounter = 0;
 let _cableChangedCb = null;
+/** Called when the user connects or removes a cable (not when code does). */
 export function onCableChangedListener(cb) { _cableChangedCb = cb; }
 function registerNode(windowId, hasOutput) {
     nodes.set(windowId, { inputHandlers: new Map(), hasOutput });
@@ -22,7 +23,7 @@ function registerInputHandler(windowId, portName, handler) {
 }
 function connect(fromWindowId, toWindowId, toPortName) {
     const id = 'cable-' + (++cableCounter);
-    cables.set(id, { id, fromWindowId, toWindowId, toPortName, updatedAt: Date.now() });
+    cables.set(id, { id, fromWindowId, toWindowId, toPortName });
     return id;
 }
 function disconnect(cableId) {
@@ -57,19 +58,26 @@ function deliver(cable, data, visited) {
 const TITLEBAR_H = 37;
 const SOCKET_D = 14;
 const INPUT_GAP = 28;
+// A cable may connect an output to an input only if the input accepts what the
+// output produces. Either side left undeclared means "don't know", so allow it.
+function isCompatible(produces, accepts) {
+    if (!produces || !accepts || accepts.length === 0)
+        return true;
+    return accepts.includes(produces);
+}
 const portRegistry = new Map();
 const windowVisible = new Map(); // false = workspace-hidden
-function portRegisterWindow(windowId, winEl, inputs, hasOutput, onMoved) {
+function portRegisterWindow(windowId, winEl, inputs, output, onMoved) {
     const records = [];
-    if (hasOutput) {
+    if (output) {
         const el = makePortEl('output', windowId, '');
         document.body.appendChild(el);
-        records.push({ el, windowId, kind: 'output', portName: '', placed: false });
+        records.push({ el, windowId, kind: 'output', portName: '', placed: false, produces: output.produces });
     }
     inputs.forEach(def => {
         const el = makePortEl('input', windowId, def.name);
         document.body.appendChild(el);
-        records.push({ el, windowId, kind: 'input', portName: def.name, placed: false });
+        records.push({ el, windowId, kind: 'input', portName: def.name, placed: false, accepts: def.accepts });
     });
     portRegistry.set(windowId, records);
     placeAll(windowId, winEl);
@@ -127,10 +135,13 @@ function getAllInputPorts() {
     for (const recs of portRegistry.values()) {
         for (const r of recs) {
             if (r.kind === 'input')
-                out.push({ windowId: r.windowId, portName: r.portName, el: r.el });
+                out.push({ windowId: r.windowId, portName: r.portName, el: r.el, accepts: r.accepts });
         }
     }
     return out;
+}
+function getOutputProduces(windowId) {
+    return portRegistry.get(windowId)?.find(r => r.kind === 'output')?.produces;
 }
 function portSetWindowVisible(windowId, visible) {
     windowVisible.set(windowId, visible);
@@ -214,6 +225,13 @@ function beginDrag(fromWindowId) {
     const ghost = makeCablePath(true);
     cableSvg.appendChild(ghost);
     drag = { fromWindowId, ghost, snap: null };
+    // Dim the ports this output can't connect to for the duration of the drag.
+    const produces = getOutputProduces(fromWindowId);
+    for (const inp of getAllInputPorts()) {
+        if (inp.windowId !== fromWindowId && !isCompatible(produces, inp.accepts)) {
+            inp.el.classList.add('node-port-incompatible');
+        }
+    }
 }
 function onCableMove(e) {
     if (!drag)
@@ -223,8 +241,11 @@ function onCableMove(e) {
         return;
     let tx = e.clientX, ty = e.clientY;
     let snap = null;
+    const produces = getOutputProduces(drag.fromWindowId);
     for (const inp of getAllInputPorts()) {
         if (inp.windowId === drag.fromWindowId)
+            continue;
+        if (!isCompatible(produces, inp.accepts))
             continue;
         const c = getCenter(inp.windowId, 'input', inp.portName);
         if (!c)
@@ -253,7 +274,7 @@ function onCableUp(_e) {
         addCable(cableId, drag.fromWindowId, drag.snap.windowId, drag.snap.portName);
         _cableChangedCb?.();
     }
-    getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'));
+    getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap', 'node-port-incompatible'));
     drag = null;
 }
 function makeCablePath(isDrag) {
@@ -325,7 +346,7 @@ export function onWindowCreated(windowId, root, pluginName) {
     for (const { name, handler } of pendingHandlers) {
         registerInputHandler(windowId, name, handler);
     }
-    portRegisterWindow(windowId, root, def.inputs ?? [], hasOutput, () => redrawForWindow(windowId));
+    portRegisterWindow(windowId, root, def.inputs ?? [], def.output, () => redrawForWindow(windowId));
     if (hasOutput) {
         getOutputEl(windowId)?.addEventListener('mousedown', (e) => {
             e.stopPropagation();
@@ -345,22 +366,23 @@ export function onWindowClosed(windowId) {
     unregisterNode(windowId);
     portUnregisterWindow(windowId);
 }
-export function getCablesState() {
+/** The cables currently connected. */
+export function getCables() {
     return [...cables.values()].map(c => ({
         fromWindowId: c.fromWindowId,
         toWindowId: c.toWindowId,
         toPortName: c.toPortName,
-        updatedAt: c.updatedAt,
     }));
 }
-export function restoreCable(fromWindowId, toWindowId, toPortName, updatedAt) {
-    const cableId = connect(fromWindowId, toWindowId, toPortName);
-    cables.get(cableId).updatedAt = updatedAt;
-    addCable(cableId, fromWindowId, toWindowId, toPortName);
+/** Connect a cable (from the synced state; not reported as a user change). */
+export function addCableBetween(ends) {
+    const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName);
+    addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName);
 }
-export function removeCableByEndpoints(fromWindowId, toWindowId, toPortName) {
+/** Remove a cable (from the synced state; not reported as a user change). */
+export function removeCableBetween(ends) {
     for (const [id, c] of cables) {
-        if (c.fromWindowId === fromWindowId && c.toWindowId === toWindowId && c.toPortName === toPortName) {
+        if (c.fromWindowId === ends.fromWindowId && c.toWindowId === ends.toWindowId && c.toPortName === ends.toPortName) {
             disconnect(id);
             removeCable(id);
             return;

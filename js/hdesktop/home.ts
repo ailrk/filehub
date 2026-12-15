@@ -23,7 +23,7 @@ export function isMounted(): boolean {
 
 export function mount(el: HTMLElement): void {
   canvasEl = el;
-  Workspace.addSwitchListener(refresh);
+  Workspace.addHomeListener(refresh);
   render();
 }
 

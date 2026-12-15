@@ -29,6 +29,9 @@ export const defaultI18n = {
     share_link_expiry: 'Expires after',
     share_passcode: 'Passcode (optional)',
     share_create: 'Create link',
+    session_expired_title: 'Session expired',
+    session_expired_body: 'You have been logged out. Log in again to continue; your workspace is kept.',
+    session_expired_login: 'Log in',
 };
 export function i18n() {
     return { ...defaultI18n, ...(window.filehubI18n ?? {}) };

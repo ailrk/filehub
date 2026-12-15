@@ -1,114 +1,315 @@
 /*
- * Workspace manager — owns WorkspaceState (home slots + windows + cables).
- * Renders and updates the taskbar. WorkspaceState is designed to be
- * serialized to a file for save/load without server involvement.
+ * Workspace view: the desktop's windows, taskbar and workspaces.
+ *
+ * The synced state lives in a WorkspaceDoc (workspace/doc.ts), kept in sync
+ * across tabs, devices and the server by workspace/browser.ts. This module
+ * does two things:
+ *
+ *   render(doc)  make the screen match the doc: open, close, move and minimise
+ *                windows, draw cables, refresh the home desktop.
+ *   UI -> edit   when the user changes something, write the new value into the
+ *                doc, but only if the doc says something different.
+ *
+ * Edits only happen when screen and doc differ, and render makes them equal,
+ * so rendering never causes an edit and the two can't loop.
+ *
+ * A window is synced only if main.ts knows how to reopen it (node plugins, the
+ * viewer). Other windows (debug, one-off plugin scripts) stay local to the tab.
+ * Also local, never synced: which workspace this tab shows, focus, stacking.
  */
 import { createWindow } from '../widget.js';
 import * as NodeGraph from './nodeGraph.js';
+import * as Doc from '../workspace/doc.js';
 import { uid } from '../uid.js';
-export const WORKSPACE_STATE_VERSION = 1;
 // ---------------------------------------------------------------------------
-// State
+// State (per tab)
 // ---------------------------------------------------------------------------
-const workspaces = new Map();
-const workspaceLayers = new Map();
+const SESSION_WS_KEY = 'filehub-active-ws';
+let store = null;
+let kinds = null;
 const windows = new Map();
+const workspaceLayers = new Map();
 const chipEls = new Map();
-let activeWorkspaceId = '';
+let activeWorkspaceId = sessionStorage.getItem(SESSION_WS_KEY) ?? Doc.DEFAULT_WORKSPACE_ID;
 let focusedWindowId = null;
-const switchListeners = [];
-const _pluginStateListeners = [];
+/** Set while reopening a window from the doc, so it lands in its own workspace. */
+let reopeningInWorkspace = null;
+const homeListeners = [];
+let lastHomeKey = '';
 let chipContainer = null;
 let workspaceBtnEl = null;
 let wsPopup = null;
-let _pendingRestore = null;
-let _suppressSave = false;
-let _forceWorkspaceId = null;
-let _lastSavedHash = 0;
-let _lastServerVersion = 0;
-const _channel = new BroadcastChannel('filehub-state');
-const _stateChangeListeners = [];
-let _pushCallback = null;
 // ---------------------------------------------------------------------------
-// Persistence
+// Init
 // ---------------------------------------------------------------------------
-const STORAGE_KEY = 'filehub-project';
-function fnv1a(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 16777619) >>> 0;
+export function init(theStore, theKinds) {
+    store = theStore;
+    kinds = theKinds;
+    const taskbar = document.createElement('div');
+    taskbar.id = 'filehub-taskbar';
+    workspaceBtnEl = document.createElement('button');
+    workspaceBtnEl.id = 'filehub-workspace-btn';
+    workspaceBtnEl.className = 'filehub-workspace-btn';
+    workspaceBtnEl.addEventListener('click', toggleWsPopup);
+    chipContainer = document.createElement('div');
+    chipContainer.className = 'filehub-taskbar-chips';
+    taskbar.appendChild(workspaceBtnEl);
+    taskbar.appendChild(chipContainer);
+    taskbar.appendChild(makeTaskbarPanel());
+    document.body.appendChild(taskbar);
+    document.body.classList.add('has-taskbar');
+    document.addEventListener('click', (e) => {
+        if (wsPopup && !wsPopup.contains(e.target) &&
+            !workspaceBtnEl.contains(e.target)) {
+            closeWsPopup();
+        }
+    });
+    NodeGraph.onCableChangedListener(writeCables);
+    store.onRender(render);
+}
+/** Render again, e.g. after plugins registered and more windows can be reopened. */
+export function rerender() {
+    if (store)
+        render(store.doc());
+}
+// ---------------------------------------------------------------------------
+// Render: make the screen match the doc
+// ---------------------------------------------------------------------------
+function render(doc) {
+    renderWorkspaces(doc);
+    renderWindows(doc);
+    renderCables(doc);
+    applyVisibility();
+    refreshChips();
+    notifyHomeIfChanged();
+}
+function renderWorkspaces(doc) {
+    const live = Doc.live(doc, 'workspaces');
+    for (const ws of live)
+        ensureWorkspaceLayer(ws.id);
+    if (!live.some(ws => ws.id === activeWorkspaceId)) {
+        activeWorkspaceId = live[0]?.id ?? Doc.DEFAULT_WORKSPACE_ID;
+        sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
     }
-    return h;
+    renderWorkspaceLabel();
 }
-function serializeState() {
-    return {
-        version: WORKSPACE_STATE_VERSION,
-        workspaces: Array.from(workspaces.values()).map(ws => ({
-            id: ws.id,
-            name: ws.name,
-            updatedAt: ws.updatedAt,
-            hLinks: Array.from(ws.hLinks.values()),
-        })),
-        windows: Array.from(windows.entries()).flatMap(([id, mw]) => {
-            if (mw.transient)
-                return [];
-            try {
-                const root = mw.handle.root;
-                return [{
-                        id,
-                        pluginName: mw.pluginName,
-                        title: mw.title,
-                        workspaceId: mw.workspaceId,
-                        minimized: mw.minimized,
-                        updatedAt: mw.updatedAt,
-                        x: parseInt(root.style.left) || 0,
-                        y: parseInt(root.style.top) || 0,
-                        width: parseInt(root.style.width) || 400,
-                        height: parseInt(root.style.height) || 300,
-                        pluginState: mw.pluginState,
-                    }];
-            }
-            catch {
-                return [];
-            }
-        }),
-        cables: NodeGraph.getCablesState(),
-    };
+function renderWindows(doc) {
+    const wanted = new Map(Doc.live(doc, 'windows').map(w => [w.id, w]));
+    for (const [id, w] of windows) {
+        if (w.synced && !wanted.has(id))
+            closeWindowNow(id);
+    }
+    for (const win of wanted.values()) {
+        const open = windows.get(win.id);
+        if (open)
+            applyToWindow(win.id, open, win);
+        else if (kinds?.canReopen(win.meta.pluginName))
+            reopenFromDoc(win);
+    }
 }
-function saveState() {
-    if (_suppressSave)
-        return;
+function reopenFromDoc(win) {
+    reopeningInWorkspace = win.meta.workspaceId;
     try {
-        const state = serializeState();
-        const json = JSON.stringify(state);
-        const hash = fnv1a(json);
-        if (hash === _lastSavedHash)
-            return;
-        _lastSavedHash = hash;
-        localStorage.setItem(STORAGE_KEY, json);
-        _channel.postMessage(state);
-        _pushCallback?.(state);
+        kinds.reopen(win);
     }
-    catch { }
+    finally {
+        reopeningInWorkspace = null;
+    }
+    const open = windows.get(win.id);
+    if (!open)
+        return;
+    open.pluginState = win.pluginState; // the window was opened with it
+    applyToWindow(win.id, open, win);
 }
-export function onStatePersisted(cb) { _pushCallback = cb; }
-export function onWindowPluginStateChanged(cb) {
-    _pluginStateListeners.push(cb);
+function applyToWindow(id, open, win) {
+    const root = open.handle.root;
+    if (!sameValue(readGeometry(root), win.geometry)) {
+        root.style.left = win.geometry.x + 'px';
+        root.style.top = win.geometry.y + 'px';
+        root.style.width = win.geometry.width + 'px';
+        root.style.height = win.geometry.height + 'px';
+        root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+    }
+    if (open.workspaceId !== win.meta.workspaceId) {
+        open.workspaceId = win.meta.workspaceId;
+        ensureWorkspaceLayer(open.workspaceId).appendChild(root);
+    }
+    setMinimized(id, win.minimized);
+    if (!sameValue(open.pluginState, win.pluginState)) {
+        open.pluginState = win.pluginState;
+        kinds?.onPluginState(id, open.pluginName, win.pluginState);
+    }
 }
+function renderCables(doc) {
+    const wanted = byCableId(Doc.visibleCables(doc).map(c => c.ends).filter(bothWindowsOpen));
+    const current = byCableId(NodeGraph.getCables().filter(bothWindowsOpen));
+    for (const [id, ends] of current)
+        if (!wanted.has(id))
+            NodeGraph.removeCableBetween(ends);
+    for (const [id, ends] of wanted)
+        if (!current.has(id))
+            NodeGraph.addCableBetween(ends);
+}
+function notifyHomeIfChanged() {
+    const key = activeWorkspaceId + Doc.canonicalJson(getHLinks());
+    if (key === lastHomeKey)
+        return;
+    lastHomeKey = key;
+    for (const cb of homeListeners)
+        cb();
+}
+// ---------------------------------------------------------------------------
+// UI -> edit: write what the screen shows into the doc, if it differs
+// ---------------------------------------------------------------------------
+function writeWindowField(id, field, value) {
+    if (!store)
+        return;
+    const current = Doc.get(store.doc(), 'windows', id);
+    if (!current || sameValue(current[field], value))
+        return;
+    store.edit((doc, stamp) => Doc.update(doc, 'windows', id, field, value, stamp));
+}
+/** A synced window was shown for the first time: add it to the doc. */
+function writeOpened(id) {
+    const w = windows.get(id);
+    if (!store || !w?.synced || Doc.get(store.doc(), 'windows', id))
+        return;
+    const fields = {
+        meta: { pluginName: w.pluginName, title: w.title, workspaceId: w.workspaceId },
+        geometry: readGeometry(w.handle.root),
+        minimized: w.minimized,
+        pluginState: w.pluginState ?? null,
+    };
+    store.edit((doc, stamp) => Doc.create(doc, 'windows', id, fields, stamp));
+}
+function writeClosed(id) {
+    if (!store || !Doc.get(store.doc(), 'windows', id))
+        return;
+    store.edit((doc, stamp) => Doc.remove(doc, 'windows', id, stamp));
+}
+/** The user connected or removed a cable: make the doc's cables between open windows match. */
+function writeCables() {
+    if (!store)
+        return;
+    const onScreen = byCableId(NodeGraph.getCables().filter(bothWindowsOpen));
+    const inDoc = byCableId(Doc.visibleCables(store.doc()).map(c => c.ends).filter(bothWindowsOpen));
+    const added = [...onScreen].filter(([id]) => !inDoc.has(id));
+    const removed = [...inDoc.keys()].filter(id => !onScreen.has(id));
+    if (added.length === 0 && removed.length === 0)
+        return;
+    store.edit((doc, stamp) => {
+        for (const [id, ends] of added)
+            doc = Doc.create(doc, 'cables', id, { ends }, stamp);
+        for (const id of removed)
+            doc = Doc.remove(doc, 'cables', id, stamp);
+        return doc;
+    });
+}
+/** Set by plugins (e.g. the viewer navigating). */
 export function setWindowPluginState(id, state) {
+    const w = windows.get(id);
+    if (!w)
+        return;
+    w.pluginState = state ?? null;
+    writeWindowField(id, 'pluginState', w.pluginState);
+}
+// ---------------------------------------------------------------------------
+// Windows
+// ---------------------------------------------------------------------------
+export function openWindow(pluginName, opts = {}) {
+    if (!chipContainer)
+        return createWindow(opts); // before init
+    const workspaceId = reopeningInWorkspace ?? activeWorkspaceId;
+    const handle = createWindow({ ...opts, container: ensureWorkspaceLayer(workspaceId) });
+    const id = handle.id;
+    const mw = {
+        handle,
+        pluginName,
+        title: opts.title ?? pluginName,
+        workspaceId,
+        minimized: false,
+        synced: !opts.transient && (kinds?.canReopen(pluginName) ?? false),
+        pluginState: null,
+    };
+    windows.set(id, mw);
+    handle.onFocus = () => { focusedWindowId = id; updateAllChips(); };
+    handle.onMinimize = () => minimizeWindow(id);
+    handle.onClose = () => {
+        windows.delete(id);
+        removeChip(id);
+        if (focusedWindowId === id)
+            focusedWindowId = null;
+        NodeGraph.onWindowClosed(id);
+        writeClosed(id);
+    };
+    if (NodeGraph.hasPending(pluginName)) {
+        NodeGraph.onWindowCreated(id, handle.root, pluginName);
+    }
+    // Moves end with dragend; CSS resizes only with a mouseup. Both write the
+    // geometry, which is a no-op unless it changed (a plain click changes nothing).
+    const writeGeometry = () => writeWindowField(id, 'geometry', readGeometry(handle.root));
+    handle.root.addEventListener('filehub:windowdragend', writeGeometry);
+    handle.root.addEventListener('mouseup', writeGeometry, true);
+    handle.root.addEventListener('filehub:windowshown', () => writeOpened(id), { once: true });
+    if (workspaceId === activeWorkspaceId)
+        createChip(mw, id);
+    return handle;
+}
+/** Close without animation. Used when the doc says the window is gone. */
+function closeWindowNow(id) {
     const mw = windows.get(id);
     if (!mw)
         return;
-    mw.pluginState = state;
-    mw.updatedAt = Date.now();
-    saveState();
+    mw.handle.root.style.display = 'none'; // bypass onMinimize; close() fires synchronously
+    mw.handle.close();
 }
-export function getLastServerVersion() { return _lastServerVersion; }
-export function setLastServerVersion(v) { _lastServerVersion = v; }
-export function beginBatchRestore() { _suppressSave = true; }
-export function setRestoreWorkspaceId(id) { _forceWorkspaceId = id; }
-export function commitBatchRestore() { _suppressSave = false; applyVisibility(); saveState(); }
+/** Show or hide a window as minimised. Screen only; callers decide whether to write. */
+function setMinimized(id, minimized) {
+    const mw = windows.get(id);
+    if (!mw || mw.minimized === minimized)
+        return;
+    mw.minimized = minimized;
+    if (minimized) {
+        mw.handle.root.style.display = 'none';
+        if (focusedWindowId === id)
+            focusedWindowId = null;
+        NodeGraph.onWindowVisible(id, false);
+    }
+    else {
+        NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
+        mw.handle.restore(); // display='', bring to front, focus, windowmoved
+    }
+    updateChip(id);
+}
+function minimizeWindow(id) {
+    setMinimized(id, true);
+    writeWindowField(id, 'minimized', true);
+}
+function restoreWindow(id) {
+    setMinimized(id, false);
+    writeWindowField(id, 'minimized', false);
+}
+export function toggleMinimizeAllWindows() {
+    const active = [...windows.values()].filter(mw => mw.workspaceId === activeWorkspaceId);
+    const allMinimized = active.length > 0 && active.every(mw => mw.minimized);
+    for (const mw of active) {
+        if (allMinimized)
+            restoreWindow(mw.handle.id);
+        else
+            minimizeWindow(mw.handle.id);
+    }
+}
+function readGeometry(root) {
+    return {
+        x: parseInt(root.style.left) || 0,
+        y: parseInt(root.style.top) || 0,
+        width: parseInt(root.style.width) || 400,
+        height: parseInt(root.style.height) || 300,
+    };
+}
+// ---------------------------------------------------------------------------
+// Workspaces
+// ---------------------------------------------------------------------------
 export function getActiveWorkspaceId() { return activeWorkspaceId; }
 function ensureWorkspaceLayer(wsId) {
     const existing = workspaceLayers.get(wsId);
@@ -128,91 +329,85 @@ function applyVisibility() {
         NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId && !mw.minimized);
     }
 }
-function loadState() {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw)
-            return null;
-        const state = JSON.parse(raw);
-        if (state.version !== WORKSPACE_STATE_VERSION)
-            return null;
-        _lastSavedHash = fnv1a(raw);
-        return state;
-    }
-    catch {
-        return null;
-    }
+function addWorkspace() {
+    if (!store)
+        return;
+    const id = uid();
+    const name = 'Workspace ' + (Doc.live(store.doc(), 'workspaces').length + 1);
+    store.edit((doc, stamp) => Doc.create(doc, 'workspaces', id, { name }, stamp));
+    switchWorkspace(id);
 }
-const SESSION_WS_KEY = 'filehub-active-ws';
-function restoreState(state) {
-    for (const wsSave of state.workspaces) {
-        const ws = {
-            id: wsSave.id,
-            name: wsSave.name,
-            updatedAt: wsSave.updatedAt ?? 0,
-            hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
-        };
-        workspaces.set(ws.id, ws);
-    }
-    const fromSession = sessionStorage.getItem(SESSION_WS_KEY);
-    activeWorkspaceId = (fromSession && workspaces.has(fromSession))
-        ? fromSession
-        : state.workspaces[0]?.id ?? '';
-}
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-export function init() {
-    NodeGraph.onCableChangedListener(saveState);
-    const saved = loadState();
-    if (saved && saved.workspaces.length > 0) {
-        restoreState(saved);
-        if (saved.windows.length > 0 || (saved.cables?.length ?? 0) > 0) {
-            _pendingRestore = { windows: saved.windows, cables: saved.cables ?? [] };
-        }
-    }
-    else {
-        const ws = addWorkspace('Workspace 1');
-        ws.updatedAt = 0; // provisional — replaced when remote state arrives
-        activeWorkspaceId = ws.id;
-        sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
-    }
-    const taskbar = document.createElement('div');
-    taskbar.id = 'filehub-taskbar';
-    workspaceBtnEl = document.createElement('button');
-    workspaceBtnEl.id = 'filehub-workspace-btn';
-    workspaceBtnEl.className = 'filehub-workspace-btn';
-    renderWorkspaceLabel();
-    workspaceBtnEl.addEventListener('click', toggleWsPopup);
-    chipContainer = document.createElement('div');
-    chipContainer.className = 'filehub-taskbar-chips';
-    taskbar.appendChild(workspaceBtnEl);
-    taskbar.appendChild(chipContainer);
-    taskbar.appendChild(makeTaskbarPanel());
-    document.body.appendChild(taskbar);
-    document.body.classList.add('has-taskbar');
-    for (const ws of workspaces.values())
-        ensureWorkspaceLayer(ws.id);
+/** Show another workspace in this tab. Local: other tabs keep showing theirs. */
+function switchWorkspace(toId) {
+    if (toId === activeWorkspaceId)
+        return;
+    activeWorkspaceId = toId;
+    sessionStorage.setItem(SESSION_WS_KEY, toId);
+    focusedWindowId = null;
     applyVisibility();
-    document.addEventListener('click', (e) => {
-        if (wsPopup && !wsPopup.contains(e.target) &&
-            !workspaceBtnEl.contains(e.target)) {
-            closeWsPopup();
-        }
+    refreshChips();
+    renderWorkspaceLabel();
+    closeWsPopup();
+    notifyHomeIfChanged();
+}
+// ---------------------------------------------------------------------------
+// Home desktop links
+// ---------------------------------------------------------------------------
+/** Called when the active workspace, or its home links, change. */
+export function addHomeListener(cb) {
+    homeListeners.push(cb);
+}
+export function getHLinks() {
+    if (!store)
+        return [];
+    return Doc.live(store.doc(), 'hLinks')
+        .filter(h => h.target.workspaceId === activeWorkspaceId)
+        .map(h => {
+        const { workspaceId: _ws, ...target } = h.target;
+        return { id: h.id, ...target, label: h.label, x: h.position.x, y: h.position.y };
     });
-    _channel.onmessage = (e) => {
-        const json = JSON.stringify(e.data);
-        const hash = fnv1a(json);
-        if (hash === _lastSavedHash)
-            return;
-        _lastSavedHash = hash;
-        try {
-            localStorage.setItem(STORAGE_KEY, json);
-        }
-        catch { }
-        for (const cb of _stateChangeListeners)
-            cb(e.data);
+}
+export function addHLink(targetId, path, clientPath, mime, icon, mtime, atime, size, label) {
+    if (!store)
+        return;
+    const id = uid();
+    const fields = {
+        target: { workspaceId: activeWorkspaceId, targetId, path, clientPath, mime, icon, mtime, atime, size },
+        position: { x: 80, y: 80 },
+        label,
     };
+    store.edit((doc, stamp) => Doc.create(doc, 'hLinks', id, fields, stamp));
+}
+export function moveHLink(id, x, y) {
+    writeHLinkField(id, 'position', { x, y });
+}
+export function relabelHLink(id, label) {
+    writeHLinkField(id, 'label', label);
+}
+export function removeHLink(id) {
+    if (!store || !Doc.get(store.doc(), 'hLinks', id))
+        return;
+    store.edit((doc, stamp) => Doc.remove(doc, 'hLinks', id, stamp));
+}
+function writeHLinkField(id, field, value) {
+    if (!store)
+        return;
+    const current = Doc.get(store.doc(), 'hLinks', id);
+    if (!current || sameValue(current[field], value))
+        return;
+    store.edit((doc, stamp) => Doc.update(doc, 'hLinks', id, field, value, stamp));
+}
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function sameValue(a, b) {
+    return Doc.canonicalJson(a) === Doc.canonicalJson(b);
+}
+function bothWindowsOpen(ends) {
+    return windows.has(ends.fromWindowId) && windows.has(ends.toWindowId);
+}
+function byCableId(ends) {
+    return new Map(ends.map(e => [Doc.cableId(e), e]));
 }
 // ---------------------------------------------------------------------------
 // Taskbar control panel
@@ -267,31 +462,6 @@ function makeTaskbarPanel() {
     return panel;
 }
 // ---------------------------------------------------------------------------
-// Workspace management
-// ---------------------------------------------------------------------------
-function addWorkspace(name) {
-    const id = uid();
-    const ws = { id, name, updatedAt: Date.now(), hLinks: new Map() };
-    workspaces.set(id, ws);
-    if (chipContainer)
-        ensureWorkspaceLayer(id); // DOM ready after init
-    return ws;
-}
-function switchWorkspace(toId) {
-    if (toId === activeWorkspaceId)
-        return;
-    activeWorkspaceId = toId;
-    sessionStorage.setItem(SESSION_WS_KEY, toId);
-    applyVisibility();
-    focusedWindowId = null;
-    refreshChips();
-    renderWorkspaceLabel();
-    closeWsPopup();
-    for (const cb of switchListeners)
-        cb();
-    saveState();
-}
-// ---------------------------------------------------------------------------
 // Workspace popup
 // ---------------------------------------------------------------------------
 function toggleWsPopup() {
@@ -299,11 +469,11 @@ function toggleWsPopup() {
         closeWsPopup();
         return;
     }
-    if (!workspaceBtnEl)
+    if (!workspaceBtnEl || !store)
         return;
     wsPopup = document.createElement('div');
     wsPopup.className = 'filehub-ws-popup';
-    for (const ws of workspaces.values()) {
+    for (const ws of Doc.live(store.doc(), 'workspaces')) {
         const item = document.createElement('button');
         item.className = 'filehub-ws-popup-item' + (ws.id === activeWorkspaceId ? ' active' : '');
         item.textContent = ws.name;
@@ -316,10 +486,7 @@ function toggleWsPopup() {
     const newBtn = document.createElement('button');
     newBtn.className = 'filehub-ws-popup-item filehub-ws-popup-new';
     newBtn.innerHTML = `<i class="bx bx-plus"></i> New workspace`;
-    newBtn.addEventListener('click', () => {
-        const ws = addWorkspace('Workspace ' + (workspaces.size + 1));
-        switchWorkspace(ws.id);
-    });
+    newBtn.addEventListener('click', addWorkspace);
     wsPopup.appendChild(newBtn);
     const rect = workspaceBtnEl.getBoundingClientRect();
     wsPopup.style.left = rect.left + 'px';
@@ -331,252 +498,9 @@ function closeWsPopup() {
     wsPopup = null;
 }
 function renderWorkspaceLabel() {
-    if (!workspaceBtnEl)
+    if (!workspaceBtnEl || !store)
         return;
-    const ws = workspaces.get(activeWorkspaceId);
-    workspaceBtnEl.textContent = ws?.name ?? '';
-}
-// ---------------------------------------------------------------------------
-// HLink operations
-// ---------------------------------------------------------------------------
-export function addHLink(targetId, path, clientPath, mime, icon, mtime, atime, size, label) {
-    const ws = workspaces.get(activeWorkspaceId);
-    if (!ws)
-        throw new Error('no active workspace');
-    const id = uid();
-    const hLink = {
-        id, targetId,
-        path, clientPath, mime, icon, mtime, atime, size, label,
-        x: 80, y: 80,
-        updatedAt: Date.now()
-    };
-    ws.hLinks.set(id, hLink);
-    saveState();
-    return hLink;
-}
-export function removeHLink(id) {
-    workspaces.get(activeWorkspaceId)?.hLinks.delete(id);
-    saveState();
-}
-export function moveHLink(id, x, y) {
-    const hLink = workspaces.get(activeWorkspaceId)?.hLinks.get(id);
-    if (hLink) {
-        hLink.x = x;
-        hLink.y = y;
-        hLink.updatedAt = Date.now();
-        saveState();
-    }
-}
-export function relabelHLink(id, label) {
-    const hLink = workspaces.get(activeWorkspaceId)?.hLinks.get(id);
-    if (hLink) {
-        hLink.label = label;
-        hLink.updatedAt = Date.now();
-        saveState();
-    }
-}
-export function getHLinks() {
-    return Array.from(workspaces.get(activeWorkspaceId)?.hLinks.values() ?? []);
-}
-export function addSwitchListener(cb) {
-    switchListeners.push(cb);
-}
-export function takePendingRestore() {
-    const v = _pendingRestore;
-    _pendingRestore = null;
-    return v;
-}
-export function onExternalStateChange(cb) {
-    _stateChangeListeners.push(cb);
-}
-export function peekStoredState() {
-    return loadState();
-}
-function _mergeWindowState(id, mw, save) {
-    mw.updatedAt = save.updatedAt ?? 0;
-    const root = mw.handle.root;
-    root.style.left = save.x + 'px';
-    root.style.top = save.y + 'px';
-    root.style.width = save.width + 'px';
-    root.style.height = save.height + 'px';
-    root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-    if (mw.minimized !== save.minimized) {
-        mw.minimized = save.minimized;
-        root.style.display = save.minimized ? 'none' : '';
-        if (!save.minimized) {
-            void root.offsetWidth;
-            root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-        }
-        NodeGraph.onWindowVisible(id, !save.minimized && mw.workspaceId === activeWorkspaceId);
-        updateChip(id);
-    }
-}
-export function applyExternalData(state) {
-    // Drop provisional workspaces (updatedAt === 0, never interacted with) when
-    // the remote state has real ones. Prevents duplicate "Workspace 1" on a fresh device.
-    const hasRealWorkspaces = state.workspaces.some(ws => (ws.updatedAt ?? 0) > 0);
-    if (hasRealWorkspaces) {
-        for (const [id, ws] of workspaces) {
-            if (ws.updatedAt === 0) {
-                workspaces.delete(id);
-                const layer = workspaceLayers.get(id);
-                if (layer) {
-                    layer.remove();
-                    workspaceLayers.delete(id);
-                }
-            }
-        }
-        if (!workspaces.has(activeWorkspaceId))
-            activeWorkspaceId = '';
-    }
-    for (const wsSave of state.workspaces) {
-        const incomingTs = wsSave.updatedAt ?? 0;
-        const existing = workspaces.get(wsSave.id);
-        if (!existing) {
-            workspaces.set(wsSave.id, {
-                id: wsSave.id,
-                name: wsSave.name,
-                updatedAt: incomingTs,
-                hLinks: new Map(wsSave.hLinks.map(h => [h.id, { ...h, updatedAt: h.updatedAt ?? 0 }])),
-            });
-            ensureWorkspaceLayer(wsSave.id);
-        }
-        else {
-            if (incomingTs >= existing.updatedAt) {
-                existing.name = wsSave.name;
-                existing.updatedAt = incomingTs;
-            }
-            for (const lnk of wsSave.hLinks) {
-                const local = existing.hLinks.get(lnk.id);
-                if (!local || (lnk.updatedAt ?? 0) >= local.updatedAt) {
-                    existing.hLinks.set(lnk.id, { ...lnk, updatedAt: lnk.updatedAt ?? 0 });
-                }
-            }
-        }
-    }
-    // If the active workspace was provisional and got dropped, switch to first real one
-    if (!workspaces.has(activeWorkspaceId) && workspaces.size > 0) {
-        activeWorkspaceId = workspaces.keys().next().value;
-        sessionStorage.setItem(SESSION_WS_KEY, activeWorkspaceId);
-        applyVisibility();
-        renderWorkspaceLabel();
-    }
-    for (const winSave of state.windows) {
-        const mw = windows.get(winSave.id);
-        if (!mw)
-            continue;
-        if ((winSave.updatedAt ?? 0) >= mw.updatedAt) {
-            const prevPluginState = JSON.stringify(mw.pluginState);
-            _mergeWindowState(winSave.id, mw, winSave);
-            if (winSave.pluginState !== undefined) {
-                mw.pluginState = winSave.pluginState;
-                if (JSON.stringify(winSave.pluginState) !== prevPluginState) {
-                    for (const cb of _pluginStateListeners)
-                        cb(winSave.id, mw.pluginName, winSave.pluginState);
-                }
-            }
-        }
-    }
-}
-export function getWindowIds() {
-    return [...windows.keys()];
-}
-export function getWindowInfo(id) {
-    const mw = windows.get(id);
-    if (!mw)
-        return undefined;
-    return {
-        pluginName: mw.pluginName,
-        title: mw.title,
-        workspaceId: mw.workspaceId,
-        minimized: mw.minimized,
-        updatedAt: mw.updatedAt,
-        handle: mw.handle,
-        pluginState: mw.pluginState,
-    };
-}
-export function closeWindowNow(id) {
-    const mw = windows.get(id);
-    if (!mw)
-        return;
-    mw.handle.root.style.display = 'none'; // bypass onMinimize; close() fires synchronously
-    mw.handle.close();
-}
-// ---------------------------------------------------------------------------
-// Window management
-// ---------------------------------------------------------------------------
-function minimizeWindow(id) {
-    const mw = windows.get(id);
-    if (!mw || mw.minimized)
-        return;
-    mw.minimized = true;
-    mw.updatedAt = Date.now();
-    mw.handle.root.style.display = 'none';
-    if (focusedWindowId === id)
-        focusedWindowId = null;
-    NodeGraph.onWindowVisible(id, false);
-    updateChip(id);
-    saveState();
-}
-function restoreWindow(id) {
-    const mw = windows.get(id);
-    if (!mw || !mw.minimized)
-        return;
-    mw.minimized = false;
-    mw.updatedAt = Date.now();
-    NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
-    mw.handle.restore(); // display='', bringToFront, fires onFocus(→focusedWindowId+chips), windowmoved
-    saveState();
-}
-export function toggleMinimizeAllWindows() {
-    const active = [...windows.values()].filter(mw => mw.workspaceId === activeWorkspaceId);
-    const allMinimized = active.length > 0 && active.every(mw => mw.minimized);
-    if (allMinimized) {
-        active.forEach(mw => restoreWindow(mw.handle.id));
-    }
-    else {
-        active.forEach(mw => minimizeWindow(mw.handle.id));
-    }
-}
-export function openWindow(pluginName, opts = {}) {
-    if (!chipContainer) {
-        return createWindow(opts);
-    }
-    const workspaceId = _forceWorkspaceId ?? activeWorkspaceId;
-    const layer = ensureWorkspaceLayer(workspaceId);
-    const handle = createWindow({ ...opts, container: layer });
-    const id = handle.id;
-    const mw = {
-        handle,
-        pluginName,
-        title: opts.title ?? pluginName,
-        workspaceId,
-        minimized: false,
-        updatedAt: Date.now(),
-        transient: opts.transient ?? false,
-    };
-    windows.set(id, mw);
-    handle.onFocus = () => { focusedWindowId = id; updateAllChips(); };
-    handle.onMinimize = () => minimizeWindow(id);
-    handle.onClose = () => {
-        windows.delete(id);
-        removeChip(id);
-        if (focusedWindowId === id)
-            focusedWindowId = null;
-        NodeGraph.onWindowClosed(id);
-        saveState();
-    };
-    if (NodeGraph.hasPending(pluginName)) {
-        NodeGraph.onWindowCreated(id, handle.root, pluginName);
-    }
-    const saveGeometry = () => { mw.updatedAt = Date.now(); saveState(); };
-    handle.root.addEventListener('filehub:windowdragend', saveGeometry);
-    handle.root.addEventListener('mouseup', saveGeometry, true);
-    handle.root.addEventListener('filehub:windowshown', saveGeometry, { once: true });
-    if (workspaceId === activeWorkspaceId) {
-        createChip(mw, id);
-    }
-    return handle;
+    workspaceBtnEl.textContent = Doc.get(store.doc(), 'workspaces', activeWorkspaceId)?.name ?? '';
 }
 // ---------------------------------------------------------------------------
 // Taskbar chips

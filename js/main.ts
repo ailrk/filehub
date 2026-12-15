@@ -21,6 +21,8 @@ import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
 import * as Home from './hdesktop/home.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
+import * as WorkspaceStore from './workspace/browser.js';
+import type { Live, WindowFields } from './workspace/doc.js';
 import Viewer, { setWindowProvider, ViewerSaveState } from './viewer.js';
 import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, TaskFailed, UploadProgressed } from './def.js';
 import { Display } from './def.js';
@@ -38,6 +40,7 @@ if (display === 'Desktop' && document.getElementById('control-panel-btn')) {
   display = 'Mobile';
 }
 let evtSource: EventSource | null;
+let workspaceStore: WorkspaceStore.WorkspaceStore | null = null;
 const taskLabels: Map<number, string> = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -56,20 +59,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', closeDropdowns);
     document.addEventListener('htmx:afterSettle', closeDropdowns);
     document.addEventListener('click', openPluginScriptOnClick);
-    Workspace.init();
     NodeGraph.init();
-    Workspace.onExternalStateChange(applyExternalState);
-    Workspace.onStatePersisted(scheduleRemotePush);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible') return;
-      if (Client.isSessionExpired()) return;
-      const stored = Workspace.peekStoredState();
-      if (stored) applyExternalState(stored);
-      fetchRemoteState();
-    });
-    fetchRemoteState();
-    const homeCanvas = document.getElementById('home-canvas');
-    if (homeCanvas) Home.mount(homeCanvas);
+    patchRegisterPlugin();  // node plugin defs first, so their windows can be reopened
     setWindowProvider((title, winOpts) => {
       const h = Workspace.openWindow('__viewer__', {
         title, width: winOpts?.width ?? 680, height: winOpts?.height ?? 460,
@@ -87,11 +78,14 @@ document.addEventListener('DOMContentLoaded', () => {
         updateState(s: ViewerSaveState) { Workspace.setWindowPluginState(h.id, s); },
       };
     });
-    Workspace.onWindowPluginStateChanged((windowId, pluginName, state) => {
-      if (pluginName !== '__viewer__' || !viewer) return;
-      const vs = state as ViewerSaveState | undefined;
-      if (vs?.path && vs.path !== viewer.currentPath) viewer.navigateTo(vs.path, vs.mime, vs.targetId);
+    workspaceStore = WorkspaceStore.start();
+    Workspace.init(workspaceStore, windowKinds);
+    workspaceStore.pull();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') workspaceStore?.pull();
     });
+    const homeCanvas = document.getElementById('home-canvas');
+    if (homeCanvas) Home.mount(homeCanvas);
   }
 
   if (display === 'Mobile') {
@@ -129,6 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
       DesktopSelected.collectFromHtml();
       updatePluginToolbarActions();
       patchRegisterPlugin();
+      Workspace.rerender();
       const homeCanvas = document.getElementById('home-canvas');
       if (homeCanvas && !Home.isMounted()) {
         Home.mount(homeCanvas);
@@ -141,10 +136,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (display === 'Desktop') initVideoHover();
   });
 
-  if (display === 'Desktop') {
-    patchRegisterPlugin();
-    restoreNodeWindows();
-  }
 
   document.addEventListener('animationend', (e: AnimationEvent) => {
     const el = e.target as Element;
@@ -472,157 +463,43 @@ function updatePluginToolbarActions() {
   }
 }
 
-function openNodeWindow(savedWin: Workspace.WindowSaveState): ReturnType<typeof Workspace.openWindow> | null {
-  const def = NodeGraph.getDef(savedWin.pluginName);
-  if (!def) return null;
+// ---------------------------------------------------------------------------
+// Reopening synced windows (see hdesktop/workspace.ts)
+// ---------------------------------------------------------------------------
 
-  Workspace.setRestoreWorkspaceId(savedWin.workspaceId);
-  const { inputs, output } = NodeGraph.preparePorts(savedWin.pluginName, def);
-  let restoredHandle: ReturnType<typeof Workspace.openWindow> | null = null;
+const windowKinds: Workspace.WindowKinds = {
+  canReopen: pluginName => pluginName === '__viewer__' || NodeGraph.getDef(pluginName) !== undefined,
+  reopen: win => win.meta.pluginName === '__viewer__' ? reopenViewerWindow(win) : reopenNodeWindow(win),
+  onPluginState: (_id, pluginName, state) => {
+    if (pluginName !== '__viewer__' || !viewer) return;
+    const vs = state as ViewerSaveState | null;
+    if (vs?.path && vs.path !== viewer.currentPath) viewer.navigateTo(vs.path, vs.mime, vs.targetId);
+  },
+};
 
-  const baseUi = createPluginUI(savedWin.pluginName);
-  const patchedUi = {
+/** Run the node plugin again, with its window opened at the saved id and geometry. */
+function reopenNodeWindow(win: Live<WindowFields>): void {
+  const pluginName = win.meta.pluginName;
+  const def = NodeGraph.getDef(pluginName);
+  if (!def) return;
+  const { inputs, output } = NodeGraph.preparePorts(pluginName, def);
+  const baseUi = createPluginUI(pluginName);
+  const ui = {
     ...baseUi,
     window(opts: Parameters<typeof baseUi.window>[0] = {}) {
-      const handle = Workspace.openWindow(savedWin.pluginName, {
-        ...opts,
-        id:     savedWin.id,
-        title:  savedWin.title,
-        x:      savedWin.x,
-        y:      savedWin.y,
-        width:  savedWin.width,
-        height: savedWin.height,
-      });
-      restoredHandle = handle;
-      return handle;
+      return Workspace.openWindow(pluginName, { ...opts, id: win.id, title: win.meta.title, ...win.geometry });
     },
   };
-
-  def.run(inputs, output, patchedUi);
-  Workspace.setRestoreWorkspaceId(null);
-
-  if (restoredHandle && savedWin.minimized) {
-    (restoredHandle as ReturnType<typeof Workspace.openWindow>).minimize();
-  }
-
-  return restoredHandle;
+  def.run(inputs, output, ui);
 }
 
-// A window is "managed" if reconcileWindows knows how to open and close it.
-// Every type added to the opening pass must also appear here.
-function isManagedWindow(pluginName: string): boolean {
-  return NodeGraph.getDef(pluginName) !== undefined || pluginName === '__viewer__';
-}
-
-export function reconcileWindows(
-  newWindows: Workspace.WindowSaveState[],
-  newCables:  Workspace.CableSaveState[],
-): void {
-  Workspace.beginBatchRestore();
-
-  const currentAllIds     = new Set(Workspace.getWindowIds());
-  const currentManagedIds = new Set(
-    [...currentAllIds].filter(id => {
-      const info = Workspace.getWindowInfo(id);
-      return info && isManagedWindow(info.pluginName);
-    })
-  );
-  const newWinMap = new Map(newWindows.map(w => [w.id, w]));
-
-  // Close managed windows absent from new state
-  for (const id of currentManagedIds) {
-    if (!newWinMap.has(id)) Workspace.closeWindowNow(id);
-  }
-
-  // Open managed windows new to this state
-  for (const savedWin of newWindows) {
-    if (currentAllIds.has(savedWin.id)) continue;
-    if (NodeGraph.getDef(savedWin.pluginName) !== undefined) {
-      openNodeWindow(savedWin);
-    } else if (savedWin.pluginName === '__viewer__') {
-      openViewerWindow(savedWin);
-    }
-  }
-
-  // Diff cables against the now-current window set
-  const existingIds     = new Set(Workspace.getWindowIds());
-  const currentCableSet = new Set(
-    NodeGraph.getCablesState()
-      .filter(c => existingIds.has(c.fromWindowId) && existingIds.has(c.toWindowId))
-      .map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`)
-  );
-  const newCableSet = new Set(
-    newCables
-      .filter(c => existingIds.has(c.fromWindowId) && existingIds.has(c.toWindowId))
-      .map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`)
-  );
-
-  for (const key of currentCableSet) {
-    if (!newCableSet.has(key)) {
-      const [from, to, port] = key.split('|');
-      NodeGraph.removeCableByEndpoints(from, to, port);
-    }
-  }
-  for (const c of newCables) {
-    const key = `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`;
-    if (!currentCableSet.has(key) && existingIds.has(c.fromWindowId) && existingIds.has(c.toWindowId)) {
-      NodeGraph.restoreCable(c.fromWindowId, c.toWindowId, c.toPortName, c.updatedAt ?? 0);
-    }
-  }
-
-  Workspace.commitBatchRestore();
-}
-
-function activeHLinksChanged(state: Workspace.WorkspaceState): boolean {
-  const wsId = Workspace.getActiveWorkspaceId();
-  const incoming = state.workspaces.find(ws => ws.id === wsId);
-  if (!incoming) return false;
-  const local = Workspace.getHLinks();
-  if (incoming.hLinks.length !== local.length) return true;
-  const localTs = new Map(local.map(h => [h.id, h.updatedAt]));
-  return incoming.hLinks.some(h => (h.updatedAt ?? 0) > (localTs.get(h.id) ?? 0));
-}
-
-function windowsOrCablesChanged(state: Workspace.WorkspaceState): boolean {
-  const currentIds  = new Set(Workspace.getWindowIds());
-  const incomingIds = new Set(state.windows.map(w => w.id));
-  if (currentIds.size !== incomingIds.size) return true;
-  for (const id of incomingIds) if (!currentIds.has(id)) return true;
-  const currentCables = new Set(
-    NodeGraph.getCablesState().map(c => `${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`)
-  );
-  if (currentCables.size !== state.cables.length) return true;
-  return state.cables.some(c => !currentCables.has(`${c.fromWindowId}|${c.toWindowId}|${c.toPortName}`));
-}
-
-function applyExternalState(state: Workspace.WorkspaceState): void {
-  const prevActiveWsId   = Workspace.getActiveWorkspaceId();
-  const needsHomeRefresh  = activeHLinksChanged(state);
-  const needsWinReconcile = windowsOrCablesChanged(state);
-
-  Workspace.applyExternalData(state);
-
-  const wsChanged = Workspace.getActiveWorkspaceId() !== prevActiveWsId;
-  if (needsWinReconcile) reconcileWindows(state.windows, state.cables);
-  if ((needsHomeRefresh || wsChanged) && Home.isMounted()) Home.refresh();
-}
-
-function openViewerWindow(savedWin: Workspace.WindowSaveState): void {
-  const vs = savedWin.pluginState as ViewerSaveState | undefined;
+function reopenViewerWindow(win: Live<WindowFields>): void {
+  const vs = win.pluginState as ViewerSaveState | null;
   if (!vs?.path) return;
-  Workspace.setRestoreWorkspaceId(savedWin.workspaceId);
   const v = new Viewer(vs.path, undefined, vs.mime, vs.targetId);
-  v.setWinOpts({ id: savedWin.id, x: savedWin.x, y: savedWin.y, width: savedWin.width, height: savedWin.height });
+  v.setWinOpts({ id: win.id, ...win.geometry });
   viewer = v;
   v.show();
-  if (savedWin.minimized) Workspace.getWindowInfo(savedWin.id)?.handle.minimize();
-  Workspace.setRestoreWorkspaceId(null);
-}
-
-function restoreNodeWindows(): void {
-  const restore = Workspace.takePendingRestore();
-  if (!restore) return;
-  reconcileWindows(restore.windows, restore.cables);
 }
 
 
@@ -683,8 +560,7 @@ function initPluginToggles() {
 // or pushed, and cover the page with a notice that leads back to /login.
 function onSessionExpired(): void {
   stopListenSSE();
-  if (_remotePushTimer) { clearTimeout(_remotePushTimer); _remotePushTimer = null; }
-  if (display === 'Desktop') Workspace.suspendSync();
+  workspaceStore?.suspend();
   showSessionExpiredNotice();
 }
 
@@ -709,57 +585,6 @@ function showSessionExpiredNotice(): void {
   btn.addEventListener('click', () => { window.location.href = '/login'; });
   document.body.appendChild(modal);
   btn.focus();
-}
-
-// ---------------------------------------------------------------------------
-// Remote workspace state sync
-// ---------------------------------------------------------------------------
-
-let _remotePushTimer: ReturnType<typeof setTimeout> | null = null;
-
-function scheduleRemotePush(state: Workspace.WorkspaceState): void {
-  if (Client.isSessionExpired()) return;
-  if (_remotePushTimer) clearTimeout(_remotePushTimer);
-  _remotePushTimer = setTimeout(() => pushRemoteState(state), 300);
-}
-
-async function pushRemoteState(state: Workspace.WorkspaceState): Promise<void> {
-  _remotePushTimer = null;
-  try {
-    Debug.logWorkspaceSend(`${state.workspaces.length} ws, ${state.windows.length} win`);
-    const res = await Client.filehubFetch('/workspace/state', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state),
-    });
-    if (res.ok) {
-      const ack = await res.json() as { serverVersion: number };
-      Workspace.setLastServerVersion(ack.serverVersion);
-      Debug.logWorkspaceSend(`ack serverVersion=${ack.serverVersion}`);
-    } else {
-      Debug.logWorkspaceSend(`error ${res.status}`);
-    }
-  } catch (err) {
-    Debug.logWorkspaceSend(`exception: ${err}`);
-  }
-}
-
-async function fetchRemoteState(): Promise<void> {
-  if (Client.isSessionExpired()) return;
-  try {
-    const res = await Client.filehubFetch('/workspace/state');
-    if (!res.ok) { Debug.logWorkspaceRecv(`error ${res.status}`); return; }
-    const data = await res.json() as { serverVersion: number; state: Workspace.WorkspaceState | null };
-    if (data.state && data.serverVersion > Workspace.getLastServerVersion()) {
-      Workspace.setLastServerVersion(data.serverVersion);
-      Debug.logWorkspaceRecv(`serverVersion=${data.serverVersion} ${data.state.workspaces.length} ws`);
-      applyExternalState(data.state);
-    } else {
-      Debug.logWorkspaceRecv(`no-op serverVersion=${data.serverVersion} (local=${Workspace.getLastServerVersion()})`);
-    }
-  } catch (err) {
-    Debug.logWorkspaceRecv(`exception: ${err}`);
-  }
 }
 
 // EventSource retries by itself on network errors. It gives up (CLOSED) on a
@@ -857,14 +682,8 @@ function startListenSSE() {
   });
 
   evtSource.addEventListener('WorkspaceStateChanged', e => {
-    const data = JSON.parse(e.data) as { serverVersion: number; state: Workspace.WorkspaceState };
-    if (data.serverVersion > Workspace.getLastServerVersion()) {
-      Workspace.setLastServerVersion(data.serverVersion);
-      Debug.logWorkspaceEvent(`serverVersion=${data.serverVersion} ${data.state.workspaces.length} ws`);
-      applyExternalState(data.state);
-    } else {
-      Debug.logWorkspaceEvent(`stale serverVersion=${data.serverVersion} (local=${Workspace.getLastServerVersion()}), skipped`);
-    }
+    const data = JSON.parse(e.data) as { state: unknown };
+    workspaceStore?.fromServer(data.state);
   });
 }
 

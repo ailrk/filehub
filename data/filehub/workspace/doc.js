@@ -1,0 +1,264 @@
+/*
+ * Workspace document: the synchronised part of the desktop workspace, as plain data.
+ *
+ * Pure: no DOM, storage or network, and no imports. The view renders a doc;
+ * sync moves docs between tabs, the server and devices. Every incoming doc goes
+ * through `mergeDocs`, and every local change goes through `create`, `update`
+ * or `remove`. Tested in test/doc.test.ts.
+ *
+ * ---------------------------------------------------------------------------
+ * Model (a state-based CRDT)
+ *
+ *   doc      = four tables: workspaces, windows, hLinks, cables
+ *   table    = entries keyed by id
+ *   entry    = registers: `alive`, plus one per field group
+ *   register = { value, stamp }
+ *
+ * Merging two registers keeps the one with the larger stamp (ties, which a
+ * correct clock never produces, are broken by comparing the values). Entries,
+ * tables and docs merge key by key.
+ *
+ * Why replicas converge: picking the larger of two values under a total order
+ * is commutative, associative and idempotent, and merging key by key keeps all
+ * three properties. So replicas that have received the same docs, in any order,
+ * any number of times, hold equal docs.
+ *
+ * Deletion: `alive` is a register like any other. Removing an entry sets it to
+ * false (a tombstone; the fields are kept). A later edit sets it back to true.
+ * Whatever happened last wins, with no special cases.
+ *
+ * Time: stamps come from a hybrid logical clock (wall time in ms, a counter,
+ * and the replica id). A replica's next stamp is always greater than any stamp
+ * it has seen, so an edit made after receiving a doc beats everything in it,
+ * even when device clocks disagree.
+ *
+ * Every edit is a merge with a doc holding just the new registers, so applying
+ * an edit and receiving the resulting doc are the same thing.
+ * ---------------------------------------------------------------------------
+ */
+/** The smallest stamp. Anything written with it loses to any real edit. */
+export const GENESIS = { wall: 0, counter: 0, replica: '' };
+export function compareStamps(a, b) {
+    if (a.wall !== b.wall)
+        return a.wall < b.wall ? -1 : 1;
+    if (a.counter !== b.counter)
+        return a.counter < b.counter ? -1 : 1;
+    if (a.replica !== b.replica)
+        return a.replica < b.replica ? -1 : 1;
+    return 0;
+}
+export function newClock(replica) {
+    return { replica, wall: 0, counter: 0 };
+}
+/** Issue a stamp at local time `now`, greater than everything seen so far. */
+export function tick(clock, now) {
+    const wall = Math.max(now, clock.wall);
+    const counter = wall === clock.wall ? clock.counter + 1 : 0;
+    const next = { replica: clock.replica, wall, counter };
+    return { clock: next, stamp: next };
+}
+/** Advance the clock past every stamp in `doc`. Call after receiving a doc. */
+export function observe(clock, doc) {
+    let { wall, counter } = clock;
+    forEachRegister(doc, reg => {
+        const s = reg.stamp;
+        if (s.wall > wall || (s.wall === wall && s.counter > counter)) {
+            wall = s.wall;
+            counter = s.counter;
+        }
+    });
+    return { replica: clock.replica, wall, counter };
+}
+export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables'];
+export const DOC_VERSION = 2;
+/**
+ * Every doc starts with the default workspace, written at GENESIS. Two fresh
+ * devices therefore create the very same entry and merge to one workspace, and
+ * any real edit (e.g. a rename) beats it.
+ */
+export const DEFAULT_WORKSPACE_ID = 'default';
+export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
+export function emptyDoc() {
+    const doc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {} };
+    return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
+}
+function mergeRegisters(a, b) {
+    const byStamp = compareStamps(a.stamp, b.stamp);
+    if (byStamp !== 0)
+        return byStamp > 0 ? a : b;
+    // Same stamp: only possible with a broken clock or hand-made data. Still pick
+    // deterministically, so merge stays commutative.
+    return canonicalJson(a.value) >= canonicalJson(b.value) ? a : b;
+}
+/** Merge two records key by key; keys present on one side only are kept. */
+function mergeByKey(a, b, mergeValue) {
+    const out = { ...a };
+    for (const [key, value] of Object.entries(b)) {
+        out[key] = key in out ? mergeValue(out[key], value) : value;
+    }
+    return out;
+}
+const mergeEntries = (a, b) => mergeByKey(a, b, mergeRegisters);
+const mergeTables = (a, b) => mergeByKey(a, b, mergeEntries);
+export function mergeDocs(a, b) {
+    const out = {};
+    for (const name of TABLE_NAMES)
+        out[name] = mergeTables(a[name], b[name]);
+    return { version: DOC_VERSION, ...out };
+}
+/** Same content, regardless of key order. */
+export function sameDoc(a, b) {
+    return canonicalJson(a) === canonicalJson(b);
+}
+// ---------------------------------------------------------------------------
+// Edits. Each returns a new doc and never lowers a register (see header).
+// ---------------------------------------------------------------------------
+/** Write `entry` into the doc by merging, so an older stamp can never win. */
+function writeEntry(doc, table, id, entry) {
+    const current = doc[table];
+    const merged = id in current ? mergeEntries(current[id], entry) : entry;
+    return { ...doc, [table]: { ...current, [id]: merged } };
+}
+const reg = (value, stamp) => ({ value, stamp });
+/** Create (or overwrite) an entry with all its fields. */
+export function create(doc, table, id, fields, stamp) {
+    const entry = { alive: reg(true, stamp) };
+    for (const [field, value] of Object.entries(fields))
+        entry[field] = reg(value, stamp);
+    return writeEntry(doc, table, id, entry);
+}
+/** Set one field group. Also marks the entry alive: editing brings a deleted entry back. */
+export function update(doc, table, id, field, value, stamp) {
+    if (!(id in doc[table]))
+        return doc; // can't edit what we've never seen
+    return writeEntry(doc, table, id, { alive: reg(true, stamp), [field]: reg(value, stamp) });
+}
+/** Delete an entry, leaving a tombstone. */
+export function remove(doc, table, id, stamp) {
+    if (!(id in doc[table]))
+        return doc;
+    return writeEntry(doc, table, id, { alive: reg(false, stamp) });
+}
+/** One id per connection, so two replicas making the same connection create one cable. */
+export function cableId(ends) {
+    return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
+}
+/** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */
+export function pruneTombstones(doc, now, maxAgeMs) {
+    const out = {};
+    for (const name of TABLE_NAMES) {
+        const kept = {};
+        for (const [id, entry] of Object.entries(doc[name])) {
+            const alive = entry.alive;
+            if (alive && alive.value === false && alive.stamp.wall < now - maxAgeMs)
+                continue;
+            kept[id] = entry;
+        }
+        out[name] = kept;
+    }
+    return { version: DOC_VERSION, ...out };
+}
+/** The current values of one entry, or null if it is deleted or unknown. */
+export function get(doc, table, id) {
+    const entry = doc[table][id];
+    if (!entry || entry.alive?.value !== true)
+        return null;
+    const out = { id };
+    for (const [field, register] of Object.entries(entry)) {
+        if (field !== 'alive')
+            out[field] = register.value;
+    }
+    return out;
+}
+/** All live entries of a table, sorted by id so every replica lists them in the same order. */
+export function live(doc, table) {
+    return Object.keys(doc[table]).sort()
+        .map(id => get(doc, table, id))
+        .filter((x) => x !== null);
+}
+/**
+ * Cables to draw: live, with both windows live. Closing a window doesn't delete
+ * its cables; they're hidden, and come back if the window does.
+ */
+export function visibleCables(doc) {
+    return live(doc, 'cables').filter(c => get(doc, 'windows', c.ends.fromWindowId) !== null &&
+        get(doc, 'windows', c.ends.toWindowId) !== null);
+}
+/**
+ * Convert a v1 doc. v1 timestamps become stamps from replica 'v1'.
+ *
+ * v1 created its first workspace with updatedAt 0 and never changed it, so
+ * every device had its own "Workspace 1" (the duplicate-workspace bug). Those
+ * all become the shared default workspace, together with their windows and links.
+ */
+export function fromV1(v1) {
+    const stampOf = (updatedAt) => ({ wall: updatedAt ?? 0, counter: 0, replica: 'v1' });
+    const wsId = (ws) => (ws.updatedAt ?? 0) === 0 ? DEFAULT_WORKSPACE_ID : ws.id;
+    const renamed = new Map(v1.workspaces.map(ws => [ws.id, wsId(ws)]));
+    const toWsId = (id) => renamed.get(id) ?? id;
+    let doc = emptyDoc();
+    for (const ws of v1.workspaces) {
+        if (wsId(ws) !== DEFAULT_WORKSPACE_ID)
+            doc = create(doc, 'workspaces', ws.id, { name: ws.name }, stampOf(ws.updatedAt));
+        for (const { id, label, x, y, updatedAt, ...target } of ws.hLinks) {
+            doc = create(doc, 'hLinks', id, {
+                target: { ...target, workspaceId: toWsId(ws.id) },
+                position: { x, y },
+                label,
+            }, stampOf(updatedAt));
+        }
+    }
+    for (const w of v1.windows) {
+        doc = create(doc, 'windows', w.id, {
+            meta: { pluginName: w.pluginName, title: w.title, workspaceId: toWsId(w.workspaceId) },
+            geometry: { x: w.x, y: w.y, width: w.width, height: w.height },
+            minimized: w.minimized,
+            pluginState: w.pluginState ?? null,
+        }, stampOf(w.updatedAt));
+    }
+    for (const { updatedAt, ...ends } of v1.cables) {
+        doc = create(doc, 'cables', cableId(ends), { ends }, stampOf(updatedAt));
+    }
+    return doc;
+}
+// ---------------------------------------------------------------------------
+// Parsing docs that come from storage or the network
+// ---------------------------------------------------------------------------
+/**
+ * A doc from storage or the network: v2 as is, v1 migrated, anything else null.
+ * Only the outer shape is checked; registers are trusted (they come from our
+ * own code, and merge copes with odd values).
+ */
+export function parseDoc(raw) {
+    if (!raw || typeof raw !== 'object')
+        return null;
+    const r = raw;
+    if (r.version === 1) {
+        const v1 = raw;
+        return Array.isArray(v1.workspaces) && Array.isArray(v1.windows) && Array.isArray(v1.cables) ? fromV1(v1) : null;
+    }
+    if (r.version !== DOC_VERSION)
+        return null;
+    const doc = raw;
+    const isTable = (t) => !!t && typeof t === 'object' && !Array.isArray(t);
+    if (!TABLE_NAMES.every(name => isTable(doc[name])))
+        return null;
+    return raw;
+}
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function forEachRegister(doc, f) {
+    for (const name of TABLE_NAMES) {
+        for (const entry of Object.values(doc[name])) {
+            for (const register of Object.values(entry))
+                f(register);
+        }
+    }
+}
+/** JSON with object keys sorted, so equal values always serialise the same way. */
+export function canonicalJson(value) {
+    return JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
+        : v) ?? 'undefined';
+}

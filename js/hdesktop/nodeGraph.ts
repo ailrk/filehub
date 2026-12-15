@@ -2,6 +2,8 @@
  * Node graph — types, runtime, ports, cables, and orchestrator.
  */
 
+import type { CableEnds } from '../workspace/doc.js'
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -58,7 +60,6 @@ interface Cable {
   fromWindowId: string
   toWindowId: string
   toPortName: string
-  updatedAt: number
 }
 
 const nodes  = new Map<string, NodeEntry>()
@@ -66,6 +67,7 @@ const cables = new Map<string, Cable>()
 let   cableCounter = 0
 let   _cableChangedCb: (() => void) | null = null
 
+/** Called when the user connects or removes a cable (not when code does). */
 export function onCableChangedListener(cb: () => void): void { _cableChangedCb = cb }
 
 function registerNode(windowId: string, hasOutput: boolean): void {
@@ -87,7 +89,7 @@ function registerInputHandler(windowId: string, portName: string, handler: Input
 
 function connect(fromWindowId: string, toWindowId: string, toPortName: string): string {
   const id = 'cable-' + (++cableCounter)
-  cables.set(id, { id, fromWindowId, toWindowId, toPortName, updatedAt: Date.now() })
+  cables.set(id, { id, fromWindowId, toWindowId, toPortName })
   return id
 }
 
@@ -523,24 +525,25 @@ export function onWindowClosed(windowId: string): void {
   portUnregisterWindow(windowId)
 }
 
-export function getCablesState(): Array<{ fromWindowId: string; toWindowId: string; toPortName: string; updatedAt: number }> {
+/** The cables currently connected. */
+export function getCables(): CableEnds[] {
   return [...cables.values()].map(c => ({
     fromWindowId: c.fromWindowId,
     toWindowId:   c.toWindowId,
     toPortName:   c.toPortName,
-    updatedAt:    c.updatedAt,
   }));
 }
 
-export function restoreCable(fromWindowId: string, toWindowId: string, toPortName: string, updatedAt: number): void {
-  const cableId = connect(fromWindowId, toWindowId, toPortName);
-  cables.get(cableId)!.updatedAt = updatedAt;
-  addCable(cableId, fromWindowId, toWindowId, toPortName);
+/** Connect a cable (from the synced state; not reported as a user change). */
+export function addCableBetween(ends: CableEnds): void {
+  const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName);
+  addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName);
 }
 
-export function removeCableByEndpoints(fromWindowId: string, toWindowId: string, toPortName: string): void {
+/** Remove a cable (from the synced state; not reported as a user change). */
+export function removeCableBetween(ends: CableEnds): void {
   for (const [id, c] of cables) {
-    if (c.fromWindowId === fromWindowId && c.toWindowId === toWindowId && c.toPortName === toPortName) {
+    if (c.fromWindowId === ends.fromWindowId && c.toWindowId === ends.toWindowId && c.toPortName === ends.toPortName) {
       disconnect(id);
       removeCable(id);
       return;
