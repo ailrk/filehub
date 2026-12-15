@@ -15,8 +15,14 @@
  *   register = { value, stamp }
  *
  * Merging two registers keeps the one with the larger stamp (ties, which a
- * correct clock never produces, are broken by comparing the values). Entries,
- * tables and docs merge key by key.
+ * correct clock never produces, are broken by comparing the values with
+ * compareJson). Entries, tables and docs merge key by key.
+ *
+ * The server merges docs too (filehub-core/Filehub/WorkspaceDoc.hs). Both
+ * must pick the same winner for every pair of registers, or a tab and the
+ * server could push their own winner back and forth forever; that's why the
+ * tie-break is compareJson, which is simple to port exactly. Shared fixtures
+ * (test/fixtures) check that the two agree.
  *
  * Why replicas converge: picking the larger of two values under a total order
  * is commutative, associative and idempotent, and merging key by key keeps all
@@ -38,6 +44,7 @@
  */
 /** The smallest stamp. Anything written with it loses to any real edit. */
 export const GENESIS = { wall: 0, counter: 0, replica: '' };
+/** By wall time, then counter, then replica id (UTF-16 code units, JavaScript's `<`). */
 export function compareStamps(a, b) {
     if (a.wall !== b.wall)
         return a.wall < b.wall ? -1 : 1;
@@ -83,12 +90,79 @@ export function emptyDoc() {
     return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 function mergeRegisters(a, b) {
+    // Malformed registers (bugs, hand-made data): still pick deterministically.
+    if (!isStamp(a?.stamp) || !isStamp(b?.stamp))
+        return compareJson(a, b) >= 0 ? a : b;
     const byStamp = compareStamps(a.stamp, b.stamp);
     if (byStamp !== 0)
         return byStamp > 0 ? a : b;
     // Same stamp: only possible with a broken clock or hand-made data. Still pick
     // deterministically, so merge stays commutative.
-    return canonicalJson(a.value) >= canonicalJson(b.value) ? a : b;
+    return compareJson(a.value, b.value) >= 0 ? a : b;
+}
+function isStamp(s) {
+    const st = s;
+    return !!st && typeof st === 'object' &&
+        typeof st.wall === 'number' && typeof st.counter === 'number' && typeof st.replica === 'string';
+}
+/**
+ * A total order on JSON values, defined so that it can be ported exactly
+ * (the server's copy is in Filehub/WorkspaceDoc.hs):
+ *   null < false < true < numbers < strings < arrays < objects
+ *   numbers by value; strings by UTF-16 code units (JavaScript's `<`);
+ *   arrays element by element, then by length;
+ *   objects by their sorted keys (as arrays of strings), then by the values
+ *   in key order. A missing value (undefined) counts as null.
+ */
+export function compareJson(a, b) {
+    const ra = jsonRank(a), rb = jsonRank(b);
+    if (ra !== rb)
+        return ra < rb ? -1 : 1;
+    switch (ra) {
+        case 3: return cmp(a, b);
+        case 4: return cmp(a, b);
+        case 5: return compareArrays(a, b, compareJson);
+        case 6: {
+            const oa = a, ob = b;
+            const ka = Object.keys(oa).sort(), kb = Object.keys(ob).sort();
+            const byKeys = compareArrays(ka, kb, (x, y) => cmp(x, y));
+            if (byKeys !== 0)
+                return byKeys;
+            for (const k of ka) {
+                const c = compareJson(oa[k], ob[k]);
+                if (c !== 0)
+                    return c;
+            }
+            return 0;
+        }
+        default: return 0; // null, false, true
+    }
+}
+function jsonRank(v) {
+    if (v === null || v === undefined)
+        return 0;
+    if (v === false)
+        return 1;
+    if (v === true)
+        return 2;
+    if (typeof v === 'number')
+        return 3;
+    if (typeof v === 'string')
+        return 4;
+    if (Array.isArray(v))
+        return 5;
+    return 6;
+}
+function cmp(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+function compareArrays(a, b, compare) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+        const c = compare(a[i], b[i]);
+        if (c !== 0)
+            return c;
+    }
+    return cmp(a.length, b.length);
 }
 /** Merge two records key by key; keys present on one side only are kept. */
 function mergeByKey(a, b, mergeValue) {

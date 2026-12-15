@@ -2,9 +2,9 @@
  * Tests for workspace/sync.ts: the sync rules, run over a simulated world.
  *
  * World: two browsers (devices), each with its own storage, cross-tab channel
- * and 1-3 tabs, plus a server that behaves like the real one: it stores the
- * last doc pushed and relays it to the user's other sessions, never to the
- * sender's own browser.
+ * and 1-3 tabs, plus a server that behaves like the real one: it merges each
+ * push into its doc, answers the sender with the merged doc, and relays it to
+ * the user's other sessions (never to the sender's own browser).
  *
  * Random events: edits, channel and server deliveries (in any order), push
  * timers, pushes that succeed or fail, pulls, tab reloads and closes. Then the world
@@ -113,9 +113,10 @@ function openTab(world: World, browser: number, src: Source): Tab {
   return tab;
 }
 
-/** The server receives a push: store it, relay to other browsers. */
+/** The server receives a push: merge it in, relay the result to other browsers. */
 function serverReceives(world: World, from: Tab, doc: WorkspaceDoc, opts: Options, src: Source): void {
-  world.server = doc;
+  world.server = world.server ? Doc.mergeDocs(world.server, doc) : doc;
+  doc = world.server;
   const others = world.tabs.filter(t => t.browser !== from.browser);
   const browsers = [...new Set(others.map(t => t.browser))];
   for (const b of browsers) {
@@ -141,6 +142,7 @@ function completePush(world: World, tab: Tab, ok: boolean, opts: Options, src: S
   tab.pushing = null;
   if (ok) serverReceives(world, tab, doc, opts, src);
   deliver(world, tab, { kind: 'pushed', ok }, src);
+  if (ok) world.fromServer.push({ to: tab.id, doc: world.server });  // the PUT's answer: the merged doc
 }
 
 function newWorld(opts: Options, skew: number[]): World {
@@ -307,8 +309,10 @@ test('agreement and no loss, with failing pushes and reloads', () => {
   forAll(history({ relay: 'every-tab', pDropRelay: 0, pPushFails: 0.2 }), settled(false), runs);
 });
 
-test('agreement and no loss when the server relays to only one tab per browser (shared queue)', () => {
-  forAll(history({ relay: 'one-tab', pDropRelay: 0, pPushFails: 0.2 }), settled(false), runs);
+test('agreement and no loss when the server relays to only one tab per browser (shared queue), after a pull', () => {
+  // The tab that takes an event off the shared queue may close before handling
+  // it, which loses the event like a dropped relay: a pull is needed.
+  forAll(history({ relay: 'one-tab', pDropRelay: 0, pPushFails: 0.2 }), settled(true), runs);
 });
 
 test('agreement and no loss with dropped relays, after each tab pulls once', () => {

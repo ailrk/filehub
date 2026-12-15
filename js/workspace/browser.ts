@@ -4,7 +4,8 @@
  * The state machine decides; this file only carries out its effects:
  *   save    merge into localStorage (merge, not overwrite: see sync.ts)
  *   post    BroadcastChannel to the other tabs
- *   push    PUT /workspace/state, then report the result
+ *   push    PUT /workspace/state, then report the result; the answer is the
+ *           server's merged doc, fed back in as a doc from the server
  *   beacon  the same with keepalive, nobody waits for it
  *   timer   setTimeout, then report
  *   render  hand the doc to whoever renders it
@@ -75,6 +76,7 @@ export function start(): WorkspaceStore {
 
   async function push(doc: WorkspaceDoc, beacon: boolean): Promise<void> {
     let ok = false;
+    let merged: unknown = undefined;
     try {
       const res = await Client.filehubFetch('/workspace/state', {
         method: 'PUT',
@@ -83,11 +85,14 @@ export function start(): WorkspaceStore {
         keepalive: beacon,
       });
       ok = res.ok;
+      if (ok && !beacon) merged = ((await res.json()) as { state?: unknown }).state;
       Debug.logWorkspaceSend(ok ? 'ok' : `error ${res.status}`);
     } catch (err) {
       Debug.logWorkspaceSend(`exception: ${err}`);
     }
-    if (!beacon) dispatch({ kind: 'pushed', ok });
+    if (beacon) return;
+    dispatch({ kind: 'pushed', ok });
+    if (merged !== undefined) dispatch({ kind: 'fromServer', doc: merged });
   }
 
   async function pull(): Promise<void> {

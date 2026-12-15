@@ -214,7 +214,8 @@ library filehub-core
                           base64-bytestring,
                           servant-client,
                           servant-lucid,
-                          random
+                          random,
+                          scientific
   exposed-modules:
                           Filehub.ActiveUser
                           Filehub.Auth.OIDC
@@ -243,6 +244,7 @@ library filehub-core
                           Filehub.Storage.S3
                           Filehub.Theme
                           Filehub.Types
+                          Filehub.WorkspaceDoc
                           Paths_filehub
                           Target.File
                           Target.S3
@@ -351,6 +353,7 @@ test-suite filehub_test_integration
                           Test.RateLimit
                           Test.Api.Login
                           Test.Api.File
+                          Test.Api.Workspace
                           Util.Env
   build-depends:          QuickCheck
                         , bcrypt
@@ -388,6 +391,7 @@ test-suite filehub_test_unit
   other-modules:          Data.ClientPathSpec
                           EvtLogSpec
                           SortSpec
+                          WorkspaceDocSpec
   build-depends:          QuickCheck
                         , filehub
                         , filehub-utils

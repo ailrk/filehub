@@ -14,6 +14,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as Doc from '../workspace/doc.ts';
 import type { Stamp, WorkspaceDoc, Clock, Tables, TableName } from '../workspace/doc.ts';
 import { array, bool, chain, constant, elements, int, map, oneOf, record, tuple, unfold, type Gen } from './lib/gen.ts';
@@ -22,6 +23,7 @@ import { inflationary, semilattice } from './lib/laws.ts';
 import { deliveries, product } from './lib/exhaust.ts';
 import { converged, simulation, type Model } from './lib/sim.ts';
 import { applyOp, genOp, geometry, type Op } from './workspaceOps.ts';
+import { jsonValue, richDoc } from './jsonGen.ts';
 
 // ---------------------------------------------------------------------------
 // Generators
@@ -90,6 +92,34 @@ test('mergeDocs is a join on arbitrary docs', () => {
 
 test('mergeDocs is a join on realistic docs', () => {
   semilattice(map(forked, ([a]) => a.doc), Doc.mergeDocs);
+});
+
+test('mergeDocs is a join on docs with rich values and malformed registers', () => {
+  semilattice(map(richDoc, d => d as WorkspaceDoc), Doc.mergeDocs, { runs: 500 });
+});
+
+test('compareJson is a total order that only ties on equal JSON', () => {
+  const sign = (n: number) => Math.sign(n);
+  forAll(tuple(jsonValue(), jsonValue()), ([a, b]) => {
+    assert.equal(sign(Doc.compareJson(a, b)) + sign(Doc.compareJson(b, a)), 0, 'antisymmetric');
+    assert.equal(Doc.compareJson(a, b) === 0, Doc.canonicalJson(a) === Doc.canonicalJson(b), 'ties only on equal JSON');
+  }, { runs: 1000 });
+  forAll(tuple(jsonValue(), jsonValue(), jsonValue()), ([a, b, c]) => {
+    if (Doc.compareJson(a, b) <= 0 && Doc.compareJson(b, c) <= 0) assert.ok(Doc.compareJson(a, c) <= 0, 'transitive');
+  }, { runs: 1000 });
+  // JavaScript's order (UTF-16 code units), not code point order.
+  assert.ok(Doc.compareJson('\u{1F600}', '\uFFFF') < 0);
+});
+
+test('the merge fixtures shared with the server still match this merge', () => {
+  // If this fails after changing the merge: just gen_merge_fixtures, then make
+  // the Haskell merge (Filehub/WorkspaceDoc.hs) pass test_unit again.
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/workspace-merge.json', import.meta.url), 'utf8')) as
+    { a: WorkspaceDoc; b: WorkspaceDoc; merged: unknown }[];
+  assert.ok(cases.length >= 50);
+  for (const { a, b, merged } of cases) {
+    assert.deepEqual(JSON.parse(JSON.stringify(Doc.mergeDocs(a, b))), merged);
+  }
 });
 
 test('mergeDocs agrees with sameDoc', () => {

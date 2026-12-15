@@ -22,8 +22,15 @@ declare module 'node:assert/strict' {
   export default assert;
 }
 
+declare module 'node:fs' {
+  export function readFileSync(path: string | URL, encoding: 'utf8'): string;
+}
+
 declare module 'node:util' {
   export function isDeepStrictEqual(a: unknown, b: unknown): boolean;
 }
 
 declare const process: { env: Record<string, string | undefined> };
+declare const console: { log(...args: unknown[]): void };
+declare class URL { constructor(url: string, base?: string | URL); }
+interface ImportMeta { url: string }

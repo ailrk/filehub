@@ -56,6 +56,10 @@ test_js:
 
 alias testjs := test_js
 
+# Regenerate the merge fixtures shared by the JS and Haskell tests (after changing the merge).
+gen_merge_fixtures:
+  node js/test/fixtures/merge-fixtures.ts > js/test/fixtures/workspace-merge.json
+
 
 release: build
   #!/usr/bin/env bash

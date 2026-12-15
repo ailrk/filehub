@@ -12,6 +12,7 @@ import Filehub.Monad (Filehub)
 import Filehub.Notification.Types (Notification(..))
 import Filehub.ActiveUser (ActiveUser(..))
 import Filehub.Session (Pool(..), SessionId, Session(..), withSession)
+import Filehub.WorkspaceDoc (mergeStored)
 import Control.Monad.Reader (ask, asks)
 import Servant (err403, errBody)
 import UnliftIO.STM (writeTBQueue, readTVar, writeTVar)
@@ -30,21 +31,25 @@ getWorkspaceState sessionId _ = do
         Just (ver, body) -> Aeson.object ["serverVersion" .= ver,        "state" .= body]
 
 
+-- | Merge the pushed doc into the user's doc (see "Filehub.WorkspaceDoc"),
+-- send the result to the user's other sessions, and answer with it, so the
+-- sender also learns anything it was missing.
 putWorkspaceState :: SessionId -> ConfirmLogin -> Aeson.Value -> Filehub Aeson.Value
 putWorkspaceState sessionId _ payload = do
   s <- withSession sessionId pure
   case s.authId of
     Nothing  -> throwIO (HTTPError err403 { errBody = "login required for workspace sync" })
     Just aid -> do
-      env    <- ask
-      newVer <- atomically do
+      env <- ask
+      (newVer, merged) <- atomically do
         m <- readTVar env.workspaceStates
-        let oldVer = maybe 0 fst (map_lookup aid m)
-            newVer' = oldVer + 1
-        writeTVar env.workspaceStates (map_insert aid (newVer', payload) m)
-        pure newVer'
-      broadcastToOtherSessions sessionId aid (WorkspaceStateChanged newVer payload)
-      pure (Aeson.object ["serverVersion" .= newVer])
+        let stored  = map_lookup aid m
+            oldVer  = maybe 0 fst stored
+            merged' = mergeStored (snd <$> stored) payload
+        writeTVar env.workspaceStates (map_insert aid (oldVer + 1, merged') m)
+        pure (oldVer + 1, merged')
+      broadcastToOtherSessions sessionId aid (WorkspaceStateChanged newVer merged)
+      pure (Aeson.object ["serverVersion" .= newVer, "state" .= merged])
 
 
 broadcastToOtherSessions :: SessionId -> AuthId -> Notification -> Filehub ()
