@@ -476,8 +476,8 @@ makeStorageDummy mockFS =
     }
 
 
-makeStorageS3 :: AnyTarget -> Storage Filehub
-makeStorageS3 target =
+makeStorageS3 :: AnyTarget -> TVar AbsPath -> Storage Filehub
+makeStorageS3 target currentDir =
   Storage
     { get = \path -> do
         s3 <- getS3
@@ -520,11 +520,12 @@ makeStorageS3 target =
         s3 <- getS3
         S3.ls s3 filePath
 
-    , cd = \_ -> pure ()
+    , cd = \dir -> atomically (writeTVar currentDir dir)
 
     , lsCwd = do
-        s3 <- getS3
-        S3.lsCwd s3
+        dir <- readTVarIO currentDir
+        s3  <- getS3
+        S3.ls s3 dir
 
     , upload = \filedata -> do
         s3 <- getS3
@@ -627,7 +628,7 @@ makeStorageHome =
 
 makeStorage' :: AnyTarget -> TVar AbsPath -> Filehub (Storage Filehub)
 makeStorage' target currentDir = do
-  let s3Storage      = makeStorageS3 target
+  let s3Storage      = makeStorageS3 target currentDir
       fileStorage    = makeStorageFileSys target currentDir
       onError        = throwIO (FilehubError TargetError "Invalid target")
 
