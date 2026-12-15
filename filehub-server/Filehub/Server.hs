@@ -369,4 +369,5 @@ application env
         :. Filehub.Handler.rateLimitDownloadHandler env
         :. Filehub.Handler.rateLimitSearchHandler env
         :. Filehub.Handler.rateLimitSharedLinkHandler env
+        :. Filehub.Handler.schemeHandler env
         :. EmptyContext

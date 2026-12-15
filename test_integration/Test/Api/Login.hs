@@ -67,6 +67,20 @@ spec = with (Filehub.application <$> patchedEnv) $ do
           simpleBody res `shouldBe` ""
           lookup "HX-Redirect" (simpleHeaders res) `shouldBe` Just "/"
 
+    it "authId cookie is Secure only over https" do
+      let authIdCookie res = [ v | (h, v) <- simpleHeaders res, h == hSetCookie, "authId=" `bs_isPrefixOf` v ]
+          hasSecure = any ("Secure" `bs_isInfixOf`)
+          form = [(hContentType, "application/x-www-form-urlencoded")]
+
+      -- plain http (e.g. http://192.168.x.x): a Secure cookie would be dropped by the browser
+      request methodPost "/login" form (f $ LoginForm "peter" "345") >>= \res -> liftIO do
+        authIdCookie res `shouldSatisfy` (not . null)
+        authIdCookie res `shouldSatisfy` (not . hasSecure)
+
+      -- behind a TLS-terminating proxy
+      request methodPost "/login" (("X-Forwarded-Proto", "https") : form) (f $ LoginForm "peter" "345") >>= \res -> liftIO do
+        authIdCookie res `shouldSatisfy` hasSecure
+
     it "Login failed, return the login form again" do
       request methodPost "/login" [ (hContentType, "application/x-www-form-urlencoded") ] (f $ LoginForm "paul" "xxx") `shouldRespondWith` 200
       request methodPost "/login" [ (hContentType, "application/x-www-form-urlencoded") ] (f $ LoginForm "peter" "xxx") `shouldRespondWith` 200

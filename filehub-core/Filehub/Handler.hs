@@ -13,6 +13,9 @@ module Filehub.Handler
   , rateLimitDownloadHandler
   , rateLimitSearchHandler
   , rateLimitSharedLinkHandler
+  , schemeHandler
+  , RequestScheme(..)
+  , requestScheme
   , ConfirmDesktopOnly(..)
   , ConfirmMobilOnly(..)
   , ConfirmReadOnly(..)
@@ -170,6 +173,30 @@ loginHandler env
 sharedLinkPermitHandler :: Env -> AuthHandler Request (Maybe SharedLinkPermit)
 sharedLinkPermitHandler _env = mkAuthHandler \req ->
   pure $ lookup "Cookie" (requestHeaders req) >>= parseHeader' >>= fromCookies @SharedLinkPermit
+
+
+-- | Whether the client reached us over HTTPS. Decides if cookies can carry
+-- `Secure`: browsers drop a Secure cookie set over plain http (localhost is the
+-- one exception), which made login loop forever on http://<lan-ip>.
+data RequestScheme = Http | Https
+  deriving (Show, Eq)
+
+
+-- | HTTPS if Warp terminated TLS itself, or a reverse proxy in front of us
+-- (Cloudflare, nginx, ...) says the original request was https.
+requestScheme :: Request -> RequestScheme
+requestScheme req
+  | isSecure req = Https
+  | Just proto <- lookup "X-Forwarded-Proto" (requestHeaders req)
+  , firstHop proto == "https" = Https
+  | otherwise = Http
+  where
+    -- Proxies may append: "https, http". The first entry is the client's.
+    firstHop = txt_toLower . txt_strip . txt_takeWhile (/= ',') . txt_decode
+
+
+schemeHandler :: Env -> AuthHandler Request RequestScheme
+schemeHandler _ = mkAuthHandler (pure . requestScheme)
 
 
 -- ---------------------------------------------------------------------------

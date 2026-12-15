@@ -12,7 +12,7 @@ import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
 import Filehub.Cookie qualified as Cookies
 import Filehub.Error ( FilehubError(..), Error' (..) )
-import Filehub.Handler (ConfirmLogin, ConfirmRateLimitLogin(..))
+import Filehub.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
 import Filehub.Locale (Locale (..))
 import Filehub.Monad
 import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId, getSession)
@@ -77,11 +77,11 @@ loginChangeLocale sessionId (Just locale) = do
 
 
 -- | Handle the simple authetication login.
-loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> LoginForm
+loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> LoginForm
                 -> Filehub (Headers '[ Header "Set-Cookie" SetCookie
                                      , Header "HX-Redirect" Text
                                      ] (Html ()))
-loginAuthSimple sessionId _ form@(LoginForm username _) =  do
+loginAuthSimple sessionId _ scheme form@(LoginForm username _) =  do
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   ctx <- makeTemplateContext sessionId targetId
   let failed = runTemplate ctx (Template.Login.loginFailed Nothing)
@@ -89,21 +89,8 @@ loginAuthSimple sessionId _ form@(LoginForm username _) =  do
   case mSession of
     Just session -> do
       case session.authId of
-        Just (AuthId authId) -> do
-          let bytes = UUID.toASCIIBytes authId
-          let setCookie = defaultSetCookie
-                { setCookieName     = "authId"
-                , setCookieValue    = bytes
-                , setCookieExpires  = Just session.expireDate
-#ifdef DEBUG
-                , setCookieHttpOnly = False
-#else
-                , setCookieHttpOnly = True
-#endif
-                , setCookiePath     = Just "/"
-                , setCookieSecure   = True
-                , setCookieSameSite = Just sameSiteStrict
-                }
+        Just authId -> do
+          let setCookie = authIdCookie scheme session.expireDate authId
           logInfo_ [i|[2445sz] User #{username} logged in|]
           addHeader setCookie . addHeader "/" <$> pure mempty
         Nothing -> noHeader . noHeader <$> (pure failed)
@@ -129,6 +116,7 @@ loginAuthOIDCRedirect sessionId _ providerName = do
 
 loginAuthOIDCCallback :: SessionId
                       -> ConfirmRateLimitLogin
+                      -> RequestScheme
                       -> Maybe Text
                       -> Maybe Text
                       -> Maybe Text
@@ -136,7 +124,7 @@ loginAuthOIDCCallback :: SessionId
                       -> Maybe Text
                       -> Maybe Text
                       -> Filehub NoContent
-loginAuthOIDCCallback sessionId _ (Just code) (Just state) _ _ _ _ = do
+loginAuthOIDCCallback sessionId _ scheme (Just code) (Just state) _ _ _ _ = do
 
   withSession sessionId (pure . (.oidcFlow)) >>= \case
     Just (SomeOIDCFlow (stage@AuthRequestPrepared {})) -> do
@@ -150,21 +138,8 @@ loginAuthOIDCCallback sessionId _ (Just code) (Just state) _ _ _ _ = do
       pure ()
   session <- getSession sessionId >>= atomically
   case session.authId of
-    Just (AuthId authId) -> do
-      let bytes = UUID.toASCIIBytes authId
-      let setCookie = defaultSetCookie
-            { setCookieName     = "authId"
-            , setCookieValue    = bytes
-            , setCookieExpires  = Just session.expireDate
-#ifdef DEBUG
-            , setCookieHttpOnly = False
-#else
-            , setCookieHttpOnly = True
-#endif
-            , setCookiePath     = Just "/"
-            , setCookieSecure   = True
-            , setCookieSameSite = Just sameSiteStrict
-            }
+    Just authId -> do
+      let setCookie = authIdCookie scheme session.expireDate authId
       throwIO do
         HTTPError err303
           { errHeaders = [( "Location" , "/"), ("Set-Cookie", Cookies.renderSetCookie setCookie)]
@@ -176,7 +151,7 @@ loginAuthOIDCCallback sessionId _ (Just code) (Just state) _ _ _ _ = do
           }
 
 
-loginAuthOIDCCallback _ _ _ _ mErr mErrDescription _ _ = do
+loginAuthOIDCCallback _ _ _ _ _ mErr mErrDescription _ _ = do
   let message = fromMaybe "" mErr <> ", " <> fromMaybe "" mErrDescription
   throwIO do
     HTTPError err303
@@ -184,28 +159,12 @@ loginAuthOIDCCallback _ _ _ _ mErr mErrDescription _ _ = do
       }
 
 
-logout :: SessionId -> ConfirmLogin -> Filehub (Headers '[ Header "Set-Cookie" SetCookie
+logout :: SessionId -> ConfirmLogin -> RequestScheme -> Filehub (Headers '[ Header "Set-Cookie" SetCookie
                                                          , Header "HX-Redirect" Text
                                                          ] NoContent)
-logout sessionId _ = do
+logout sessionId _ scheme = do
   session <- getSession sessionId >>= atomically
-  let mSetCookie =
-        fmap (\(AuthId authId) -> do
-          let bytes = UUID.toASCIIBytes authId
-          defaultSetCookie
-            { setCookieName     = "authId"
-            , setCookieValue    = bytes
-            , setCookieExpires  = Just session.expireDate
-#ifdef DEBUG
-            , setCookieHttpOnly = False
-#else
-            , setCookieHttpOnly = True
-#endif
-            , setCookiePath     = Just "/"
-            , setCookieSecure   = True
-            , setCookieSameSite = Just sameSiteStrict
-            })
-       session.authId
+  let mSetCookie = authIdCookie scheme session.expireDate <$> session.authId
 
   case (,) <$> mSetCookie  <*> session.authId of
     Just (setCookie, authId) -> do
@@ -220,3 +179,22 @@ logout sessionId _ = do
         . addHeader "/login"
         <$> pure NoContent
     Nothing -> noHeader . noHeader <$> pure NoContent
+
+
+-- | The `authId` cookie, used both to log in and (with a past expiry) to log out.
+-- `Secure` only over HTTPS: browsers refuse a Secure cookie set over plain http
+-- (except on localhost), so on http://<lan-ip> the login would never stick.
+authIdCookie :: RequestScheme -> UTCTime -> AuthId -> SetCookie
+authIdCookie scheme expires (AuthId authId) = defaultSetCookie
+  { setCookieName     = "authId"
+  , setCookieValue    = UUID.toASCIIBytes authId
+  , setCookieExpires  = Just expires
+#ifdef DEBUG
+  , setCookieHttpOnly = False
+#else
+  , setCookieHttpOnly = True
+#endif
+  , setCookiePath     = Just "/"
+  , setCookieSecure   = scheme == Https
+  , setCookieSameSite = Just sameSiteStrict
+  }

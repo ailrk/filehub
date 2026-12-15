@@ -93,6 +93,7 @@ import Filehub.Types
 import Filehub.Handler ( ConfirmReadOnly, ConfirmMobilOnly, ConfirmDesktopOnly, ConfirmLogin
                        , ConfirmRateLimitLogin, ConfirmRateLimitUpload, ConfirmRateLimitDownload
                        , ConfirmRateLimitSearch, ConfirmRateLimitSharedLink
+                       , RequestScheme
                        )
 import Conduit (ConduitT, ResourceT)
 import Amazonka.Data (Value)
@@ -117,6 +118,7 @@ type instance AuthServerData (AuthProtect "rate-limit-upload")    = ConfirmRateL
 type instance AuthServerData (AuthProtect "rate-limit-download")  = ConfirmRateLimitDownload
 type instance AuthServerData (AuthProtect "rate-limit-search")    = ConfirmRateLimitSearch
 type instance AuthServerData (AuthProtect "rate-limit-sharedlink") = ConfirmRateLimitSharedLink
+type instance AuthServerData (AuthProtect "scheme")               = RequestScheme
 
 
 -- | Filehub custom headers are in format `X-Filehub-*`. They are usually used to report the server state
@@ -172,6 +174,7 @@ data Api mode = Api
                           :- "login"
                           :> AuthProtect "session"
                           :> AuthProtect "rate-limit-login"
+                          :> AuthProtect "scheme"
                           :> ReqBody '[FormUrlEncoded] LoginForm
                           :> Post '[HTML] (Headers '[ Header "Set-Cookie" SetCookie
                                                     , Header "HX-Redirect" Text
@@ -190,6 +193,7 @@ data Api mode = Api
                           :- "login" :> "oidc" :> "callback"
                           :> AuthProtect "session"
                           :> AuthProtect "rate-limit-login"
+                          :> AuthProtect "scheme"
                           -- on success
                           :> QueryParam "code"  Text
                           :> QueryParam "state" Text
@@ -205,6 +209,7 @@ data Api mode = Api
                           :- "logout"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
+                          :> AuthProtect "scheme"
                           :> Post '[HTML] (Headers '[ Header "Set-Cookie" SetCookie
                                                     , Header "HX-Redirect" Text
                                                     ] NoContent)
