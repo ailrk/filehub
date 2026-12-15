@@ -271,8 +271,9 @@ function placeAll(windowId: string): void {
 }
 
 /**
- * Ports of a minimised window, on its taskbar chip: the output at the right
- * end, the inputs spread down the left end. Above the taskbar, below windows.
+ * Ports of a minimised window, along the top edge of its taskbar chip: the
+ * inputs spread over the left part, the output near the right end. Above the
+ * taskbar, below windows. Cables reach them from above (see redrawCable).
  */
 const DOCKED_Z = '760'
 function placeDocked(windowId: string, recs: PortRecord[], chip: HTMLElement): void {
@@ -285,8 +286,10 @@ function placeDocked(windowId: string, recs: PortRecord[], chip: HTMLElement): v
     r.placed = true
     r.el.style.visibility = visible ? '' : 'hidden'
     const i  = inputs.indexOf(r)
-    const cx = r.kind === 'output' ? rect.right : rect.left
-    const cy = r.kind === 'output' ? rect.top + rect.height / 2 : rect.top + (i + 1) * rect.height / (inputs.length + 1)
+    const cx = r.kind === 'output'
+      ? rect.left + rect.width * 0.85
+      : rect.left + rect.width * 0.6 * (i + 1) / (inputs.length + 1)
+    const cy = rect.top
     r.el.style.left = (cx - d / 2) + 'px'
     r.el.style.top  = (cy - d / 2) + 'px'
   }
@@ -421,7 +424,7 @@ function redrawCable(cableId: string): void {
   const from = getCenter(c.fromWindowId, 'output', '')
   const to   = getCenter(c.toWindowId,   'input',  c.toPortName)
   if (!from || !to) return
-  c.path.setAttribute('d', bezier(from.x, from.y, to.x, to.y))
+  c.path.setAttribute('d', bezier(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId)))
 }
 
 function beginDrag(fromWindowId: string): void {
@@ -463,7 +466,7 @@ function onCableMove(e: MouseEvent): void {
 
   if (!snap) getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'))
   drag.snap = snap
-  drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty))
+  drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty, !!dockOf(drag.fromWindowId)))
 }
 
 function onCableUp(_e: MouseEvent): void {
@@ -488,9 +491,16 @@ function makeCablePath(isDrag: boolean): SVGPathElement {
   return p
 }
 
-function bezier(x1: number, y1: number, x2: number, y2: number): string {
+/**
+ * A cable from (x1, y1) to (x2, y2). It leaves an output going right and
+ * enters an input from the left; an end docked on a chip goes up instead.
+ */
+function bezier(x1: number, y1: number, x2: number, y2: number, fromDocked = false, toDocked = false): string {
   const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60)
-  return `M ${x1} ${y1} C ${x1+dx} ${y1}, ${x2-dx} ${y2}, ${x2} ${y2}`
+  const dy = Math.max(Math.abs(y2 - y1) * 0.5, 60)
+  const [c1x, c1y] = fromDocked ? [x1, y1 - dy] : [x1 + dx, y1]
+  const [c2x, c2y] = toDocked   ? [x2, y2 - dy] : [x2 - dx, y2]
+  return `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`
 }
 
 // ---------------------------------------------------------------------------
