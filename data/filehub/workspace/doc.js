@@ -9,7 +9,8 @@
  * ---------------------------------------------------------------------------
  * Model (a state-based CRDT)
  *
- *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons
+ *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons,
+ *              textRuns, textDeletes (shared texts, see text.ts)
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -76,7 +77,7 @@ export function observe(clock, doc) {
     });
     return { replica: clock.replica, wall, counter };
 }
-export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons'];
+export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'textRuns', 'textDeletes'];
 export const DOC_VERSION = 2;
 /**
  * Every doc starts with the default workspace, written at GENESIS. Two fresh
@@ -86,7 +87,10 @@ export const DOC_VERSION = 2;
 export const DEFAULT_WORKSPACE_ID = 'default';
 export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 export function emptyDoc() {
-    const doc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {} };
+    const doc = {
+        version: DOC_VERSION,
+        workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, textRuns: {}, textDeletes: {},
+    };
     return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 function mergeRegisters(a, b) {
@@ -174,11 +178,14 @@ function mergeByKey(a, b, mergeValue) {
 }
 const mergeEntries = (a, b) => mergeByKey(a, b, mergeRegisters);
 const mergeTables = (a, b) => mergeByKey(a, b, mergeEntries);
+/**
+ * Every table either doc has, like the server: a doc from before a table
+ * existed still merges, and a tab never drops a table it doesn't know yet.
+ */
 export function mergeDocs(a, b) {
-    const out = {};
-    for (const name of TABLE_NAMES)
-        out[name] = mergeTables(a[name], b[name]);
-    return { version: DOC_VERSION, ...out };
+    const { version: _va, ...tablesA } = a;
+    const { version: _vb, ...tablesB } = b;
+    return { ...mergeByKey(tablesA, tablesB, mergeTables), version: DOC_VERSION };
 }
 /** Same content, regardless of key order. */
 export function sameDoc(a, b) {

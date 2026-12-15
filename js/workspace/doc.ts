@@ -9,7 +9,8 @@
  * ---------------------------------------------------------------------------
  * Model (a state-based CRDT)
  *
- *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons
+ *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons,
+ *              textRuns, textDeletes (shared texts, see text.ts)
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -179,6 +180,35 @@ export interface ToolIconFields {
   position: { x: number; y: number };
 }
 
+/** A shared text: one key of a window's plugin state (see workspace/text.ts). */
+export interface TextOwner {
+  windowId: string;
+  key: string;
+}
+
+/** A character of a shared text: position `offset` in run `run`. */
+export interface CharId {
+  run: string;
+  offset: number;
+}
+
+/**
+ * Text inserted in one go (workspace/text.ts). Its first character hangs off
+ * `origin`; each later character follows the one before it. Only the replica
+ * that made the run extends `text`, and only by appending.
+ */
+export interface TextRunFields {
+  owner: TextOwner;
+  origin: { parent: CharId | null; side: 'left' | 'right' };
+  text: string;
+}
+
+/** Characters deleted by one edit, as [from, to) offsets of runs. Never undone. */
+export interface TextDeleteFields {
+  owner: TextOwner;
+  ranges: { run: string; from: number; to: number }[];
+}
+
 export interface Tables {
   workspaces: WorkspaceFields;
   windows: WindowFields;
@@ -186,11 +216,13 @@ export interface Tables {
   cables: CableFields;
   windowState: WindowStateFields;
   toolIcons: ToolIconFields;
+  textRuns: TextRunFields;
+  textDeletes: TextDeleteFields;
 }
 
 export type TableName = keyof Tables;
 
-export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons'];
+export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'textRuns', 'textDeletes'];
 
 export const DOC_VERSION = 2;
 
@@ -207,7 +239,10 @@ export const DEFAULT_WORKSPACE_ID = 'default';
 export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 
 export function emptyDoc(): WorkspaceDoc {
-  const doc: WorkspaceDoc = { version: DOC_VERSION, workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {} };
+  const doc: WorkspaceDoc = {
+    version: DOC_VERSION,
+    workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, textRuns: {}, textDeletes: {},
+  };
   return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
 
@@ -299,10 +334,14 @@ function mergeByKey<V>(a: { readonly [k: string]: V }, b: { readonly [k: string]
 const mergeEntries = (a: AnyEntry, b: AnyEntry): AnyEntry => mergeByKey(a, b, mergeRegisters);
 const mergeTables = (a: AnyTable, b: AnyTable): AnyTable => mergeByKey(a, b, mergeEntries);
 
+/**
+ * Every table either doc has, like the server: a doc from before a table
+ * existed still merges, and a tab never drops a table it doesn't know yet.
+ */
 export function mergeDocs(a: WorkspaceDoc, b: WorkspaceDoc): WorkspaceDoc {
-  const out: { [N in TableName]?: AnyTable } = {};
-  for (const name of TABLE_NAMES) out[name] = mergeTables(a[name] as AnyTable, b[name] as AnyTable);
-  return { version: DOC_VERSION, ...out } as WorkspaceDoc;
+  const { version: _va, ...tablesA } = a as unknown as Record<string, AnyTable>;
+  const { version: _vb, ...tablesB } = b as unknown as Record<string, AnyTable>;
+  return { ...mergeByKey(tablesA, tablesB, mergeTables), version: DOC_VERSION } as unknown as WorkspaceDoc;
 }
 
 /** Same content, regardless of key order. */

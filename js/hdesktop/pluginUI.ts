@@ -17,8 +17,21 @@
  * under one key when its parts must change together. Values must be JSON.
  * `subscribe` is not called for the window's own `set`s.
  *
- * State is synced only for windows the workspace can reopen (node plugins);
- * for other windows it stays in this tab, with the same API.
+ * For text that several people may edit at once, use `win.text(key)` instead:
+ * concurrent edits merge character by character (a Fugue CRDT: see
+ * workspace/text.ts) rather than the later one replacing the other.
+ *
+ *   const text = win.text('body');
+ *   ta.value = text.get();
+ *   ta.oninput = () => text.set(ta.value);        // records only what changed
+ *   text.subscribe((v, move) => {                 // keep the caret in place
+ *     const [s, e] = [move(ta.selectionStart), move(ta.selectionEnd)];
+ *     ta.value = v;
+ *     ta.setSelectionRange(s, e);
+ *   });
+ *
+ * State and text are synced only for windows the workspace can reopen (node
+ * plugins); for other windows they stay in this tab, with the same API.
  *
  * Synced state must be self-contained: it must say everything needed to show
  * it in any tab or device, without relying on what that tab has on screen
@@ -32,13 +45,14 @@ import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
 import type { WindowHandle, WindowOptions } from '../widget.js';
 export type { WindowHandle } from '../widget.js';
-export type { SharedValue } from './workspace.js';
+export type { SharedValue, SharedText } from './workspace.js';
 
 declare var htmx: any;
 
-/** A plugin's window: a WindowHandle plus its synced state. */
+/** A plugin's window: a WindowHandle plus its synced state and texts. */
 export interface PluginWindow extends WindowHandle {
   state<T>(key: string, initial: T): Workspace.SharedValue<T>;
+  text(key: string): Workspace.SharedText;
 }
 
 export interface PluginUI {
@@ -60,6 +74,7 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
       const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
       return Object.assign(handle, {
         state: <T>(key: string, initial: T) => Workspace.windowState(handle.id, key, initial),
+        text: (key: string) => Workspace.windowText(handle.id, key),
       });
     },
 

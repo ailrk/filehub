@@ -17,8 +17,21 @@
  * under one key when its parts must change together. Values must be JSON.
  * `subscribe` is not called for the window's own `set`s.
  *
- * State is synced only for windows the workspace can reopen (node plugins);
- * for other windows it stays in this tab, with the same API.
+ * For text that several people may edit at once, use `win.text(key)` instead:
+ * concurrent edits merge character by character (a Fugue CRDT: see
+ * workspace/text.ts) rather than the later one replacing the other.
+ *
+ *   const text = win.text('body');
+ *   ta.value = text.get();
+ *   ta.oninput = () => text.set(ta.value);        // records only what changed
+ *   text.subscribe((v, move) => {                 // keep the caret in place
+ *     const [s, e] = [move(ta.selectionStart), move(ta.selectionEnd)];
+ *     ta.value = v;
+ *     ta.setSelectionRange(s, e);
+ *   });
+ *
+ * State and text are synced only for windows the workspace can reopen (node
+ * plugins); for other windows they stay in this tab, with the same API.
  *
  * Synced state must be self-contained: it must say everything needed to show
  * it in any tab or device, without relying on what that tab has on screen
@@ -39,6 +52,7 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
             const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
             return Object.assign(handle, {
                 state: (key, initial) => Workspace.windowState(handle.id, key, initial),
+                text: (key) => Workspace.windowText(handle.id, key),
             });
         },
         notify(msg, kind = 'info') {

@@ -24,6 +24,7 @@
 import { createWindow } from '../widget.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as Doc from '../workspace/doc.js';
+import * as Text from '../workspace/text.js';
 import { uid } from '../uid.js';
 // ---------------------------------------------------------------------------
 // State (per tab)
@@ -40,6 +41,7 @@ let focusedWindowId = null;
 let reopeningInWorkspace = null;
 const homeListeners = [];
 const stateSubscriptions = new Set();
+const textSubscriptions = new Set();
 /** Plugin state of windows that aren't synced: kept in this tab only. */
 const localState = new Map();
 let lastHomeKey = '';
@@ -96,6 +98,7 @@ function render(doc) {
     refreshChips();
     notifyHomeIfChanged();
     notifyStateSubscribers();
+    notifyTextSubscribers();
 }
 function renderWorkspaces(doc) {
     const live = Doc.live(doc, 'workspaces');
@@ -166,6 +169,19 @@ function notifyStateSubscribers() {
             continue;
         sub.seen = seen;
         sub.cb(value);
+    }
+}
+function notifyTextSubscribers() {
+    for (const sub of textSubscriptions) {
+        const now = readTextLayout(sub.owner);
+        const own = writingText !== null && sameOwner(writingText, sub.owner);
+        if (own || now.text === sub.seen.text) {
+            sub.seen = now;
+            continue;
+        }
+        const before = sub.seen;
+        sub.seen = now;
+        sub.cb(now.text, i => Text.moveIndex(before, now, i));
     }
 }
 function notifyHomeIfChanged() {
@@ -263,6 +279,53 @@ function writeState(windowId, key, value) {
     if (json === Doc.canonicalJson(Doc.getWindowState(store.doc(), windowId, key)))
         return;
     store.edit((doc, stamp) => Doc.setWindowState(doc, windowId, key, value, stamp));
+}
+// ---------------------------------------------------------------------------
+// Shared text (the `win.text(key)` API, see pluginUI.ts)
+// ---------------------------------------------------------------------------
+/** Texts of windows that aren't synced: a doc of their own, in this tab only. */
+let localTexts = Doc.emptyDoc();
+let localClock = Doc.newClock('local');
+/** The text this tab is writing right now: its own subscribers aren't called back. */
+let writingText = null;
+const sameOwner = (a, b) => a.windowId === b.windowId && a.key === b.key;
+export function windowText(windowId, key) {
+    markUsesState(windowId);
+    const owner = { windowId, key };
+    return {
+        get: () => readTextLayout(owner).text,
+        set: value => writeText(owner, value),
+        subscribe: cb => {
+            const sub = { owner, cb, seen: readTextLayout(owner) };
+            textSubscriptions.add(sub);
+            return () => { textSubscriptions.delete(sub); };
+        },
+    };
+}
+function readTextLayout(owner) {
+    return Text.layout(isSynced(owner.windowId) ? store.doc() : localTexts, owner);
+}
+function writeText(owner, value) {
+    if (value === readTextLayout(owner).text)
+        return;
+    writingText = owner;
+    try {
+        if (isSynced(owner.windowId)) {
+            store.edit((doc, stamp) => Text.setText(doc, owner, value, stamp));
+        }
+        else {
+            const { clock, stamp } = Doc.tick(localClock, Date.now());
+            localClock = clock;
+            localTexts = Text.setText(localTexts, owner, value, stamp);
+        }
+    }
+    finally {
+        writingText = null;
+    }
+    const now = readTextLayout(owner);
+    for (const sub of textSubscriptions)
+        if (sameOwner(sub.owner, owner))
+            sub.seen = now;
 }
 // ---------------------------------------------------------------------------
 // Windows

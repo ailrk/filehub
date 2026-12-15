@@ -27,7 +27,8 @@ declare var htmx: any;
 import { createWindow, WindowBadge, WindowHandle, WindowOptions } from '../widget.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as Doc from '../workspace/doc.js';
-import type { CableEnds, Live, WindowFields, WorkspaceDoc } from '../workspace/doc.js';
+import * as Text from '../workspace/text.js';
+import type { CableEnds, Live, TextOwner, WindowFields, WorkspaceDoc } from '../workspace/doc.js';
 import type { WorkspaceStore } from '../workspace/browser.js';
 import { uid } from '../uid.js';
 
@@ -81,6 +82,28 @@ export interface SharedValue<T> {
   subscribe(cb: (value: T) => void): () => void;
 }
 
+/**
+ * A shared text (see the plugin API in pluginUI.ts): concurrent edits from
+ * several tabs merge character by character instead of one overwriting the other.
+ */
+export interface SharedText {
+  get(): string;
+  /** Make the text `value`; only the changed span is recorded as an edit. */
+  set(value: string): void;
+  /**
+   * Called when the text changes elsewhere. `moveIndex` maps an index of the
+   * previous text (e.g. a caret) to the same place in the new one.
+   */
+  subscribe(cb: (value: string, moveIndex: (index: number) => number) => void): () => void;
+}
+
+interface TextSubscription {
+  owner: TextOwner;
+  /** The layout this subscriber last saw. */
+  seen: Text.Layout;
+  cb: (value: string, moveIndex: (index: number) => number) => void;
+}
+
 interface StateSubscription {
   windowId: string;
   key: string;
@@ -109,6 +132,7 @@ let reopeningInWorkspace: string | null = null;
 
 const homeListeners: Array<() => void> = [];
 const stateSubscriptions = new Set<StateSubscription>();
+const textSubscriptions = new Set<TextSubscription>();
 /** Plugin state of windows that aren't synced: kept in this tab only. */
 const localState = new Map<string, unknown>();
 let lastHomeKey = '';
@@ -175,6 +199,7 @@ function render(doc: WorkspaceDoc): void {
   refreshChips();
   notifyHomeIfChanged();
   notifyStateSubscribers();
+  notifyTextSubscribers();
 }
 
 function renderWorkspaces(doc: WorkspaceDoc): void {
@@ -241,6 +266,17 @@ function notifyStateSubscribers(): void {
     if (seen === sub.seen) continue;
     sub.seen = seen;
     sub.cb(value);
+  }
+}
+
+function notifyTextSubscribers(): void {
+  for (const sub of textSubscriptions) {
+    const now = readTextLayout(sub.owner);
+    const own = writingText !== null && sameOwner(writingText, sub.owner);
+    if (own || now.text === sub.seen.text) { sub.seen = now; continue; }
+    const before = sub.seen;
+    sub.seen = now;
+    sub.cb(now.text, i => Text.moveIndex(before, now, i));
   }
 }
 
@@ -337,6 +373,54 @@ function writeState(windowId: string, key: string, value: unknown): void {
   }
   if (json === Doc.canonicalJson(Doc.getWindowState(store!.doc(), windowId, key))) return;
   store!.edit((doc, stamp) => Doc.setWindowState(doc, windowId, key, value, stamp));
+}
+
+// ---------------------------------------------------------------------------
+// Shared text (the `win.text(key)` API, see pluginUI.ts)
+// ---------------------------------------------------------------------------
+
+/** Texts of windows that aren't synced: a doc of their own, in this tab only. */
+let localTexts = Doc.emptyDoc();
+let localClock = Doc.newClock('local');
+/** The text this tab is writing right now: its own subscribers aren't called back. */
+let writingText: TextOwner | null = null;
+
+const sameOwner = (a: TextOwner, b: TextOwner) => a.windowId === b.windowId && a.key === b.key;
+
+export function windowText(windowId: string, key: string): SharedText {
+  markUsesState(windowId);
+  const owner: TextOwner = { windowId, key };
+  return {
+    get: () => readTextLayout(owner).text,
+    set: value => writeText(owner, value),
+    subscribe: cb => {
+      const sub: TextSubscription = { owner, cb, seen: readTextLayout(owner) };
+      textSubscriptions.add(sub);
+      return () => { textSubscriptions.delete(sub); };
+    },
+  };
+}
+
+function readTextLayout(owner: TextOwner): Text.Layout {
+  return Text.layout(isSynced(owner.windowId) ? store!.doc() : localTexts, owner);
+}
+
+function writeText(owner: TextOwner, value: string): void {
+  if (value === readTextLayout(owner).text) return;
+  writingText = owner;
+  try {
+    if (isSynced(owner.windowId)) {
+      store!.edit((doc, stamp) => Text.setText(doc, owner, value, stamp));
+    } else {
+      const { clock, stamp } = Doc.tick(localClock, Date.now());
+      localClock = clock;
+      localTexts = Text.setText(localTexts, owner, value, stamp);
+    }
+  } finally {
+    writingText = null;
+  }
+  const now = readTextLayout(owner);
+  for (const sub of textSubscriptions) if (sameOwner(sub.owner, owner)) sub.seen = now;
 }
 
 // ---------------------------------------------------------------------------
