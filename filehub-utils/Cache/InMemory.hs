@@ -187,7 +187,8 @@ lookupDyn now key cache =
 delete :: SomeCacheKey -> Cache -> Cache
 delete key cache@Cache { dependencies = dependencies } =
   cache
-    { queue = foldr HashPSQ.delete cache.queue toDelete
+    { queue        = queue'
+    , size         = cache.size - removed
     , dependencies = coerce
                    $ fmap (`Set.difference` toDelete)
                    $ foldr Map.delete (coerce dependencies)
@@ -195,3 +196,5 @@ delete key cache@Cache { dependencies = dependencies } =
     }
   where
     toDelete = reachable key (coerce dependencies)
+    queue'   = foldr HashPSQ.delete cache.queue toDelete
+    removed  = HashPSQ.size cache.queue - HashPSQ.size queue'
