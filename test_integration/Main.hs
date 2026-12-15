@@ -5,6 +5,7 @@ import Filehub.Prelude
 import Test.Api.File qualified
 import Test.Api.Login qualified
 import Test.Api.Workspace qualified
+import Test.Api.Storage qualified
 import Test.Cache qualified
 import Test.Hspec.Runner
 import Test.Middleware qualified
@@ -22,6 +23,7 @@ main = hspecWith
     Test.Api.File.spec
     Test.Api.Login.spec
     Test.Api.Workspace.spec
+    Test.Api.Storage.spec
     Test.Middleware.spec
     Test.Cache.spec
     Test.SharedLink.spec

@@ -12,7 +12,8 @@ import Test.QuickCheck
 
 
 spec :: Spec
-spec =
+spec = do
+  resolveDotsSpec
   describe "ClientPath (property-based)" do
     it "fromClientPath . toClientPath = id" do
       property $ \(RelPath p) -> do
@@ -83,3 +84,23 @@ genSafePath = do
   return $ foldr1 (\a b -> a ++ "/" ++ b) segments
   where
     genSegment = listOf1 (suchThat arbitrary (\c -> isPrint c && c /= '/'))
+
+
+resolveDotsSpec :: Spec
+resolveDotsSpec = describe "resolveDots" do
+  it "resolves . and .." do
+    ClientPath.resolveDots "/a/./b/../c" `shouldBe` "/a/c"
+    ClientPath.resolveDots "a/b/../../c" `shouldBe` "c"
+
+  it "never climbs above the top" do
+    ClientPath.resolveDots "/.." `shouldBe` "/"
+    ClientPath.resolveDots "/a/../../etc" `shouldBe` "/etc"
+
+  it "leaves a path without . or .. alone" do
+    ClientPath.resolveDots "/srv/files/a b.txt" `shouldBe` "/srv/files/a b.txt"
+
+  it "a client path with .. lands outside the root, where withinRoot catches it" do
+    let root = Root (AbsPath "/srv/files")
+        path = ClientPath.fromClientPath root (ClientPath "..%2Fetc%2Fpasswd")
+    path `shouldBe` AbsPath "/srv/etc/passwd"
+    ClientPath.withinRoot root path `shouldBe` False

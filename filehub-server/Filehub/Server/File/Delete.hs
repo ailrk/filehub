@@ -6,7 +6,7 @@ module Filehub.Server.File.Delete (delete) where
 import Filehub.Prelude
 import Filehub.Notification.Notifier qualified as Notifier
 import Control.Monad.Reader (MonadReader(..))
-import Data.ClientPath (ClientPath (..), Root(..), AbsPath(..))
+import Data.ClientPath (ClientPath (..), AbsPath)
 import Data.ClientPath (ClientPathView(..), asClientPathView)
 import Data.Ratio ((%))
 import Filehub.Handler (ConfirmLogin, ConfirmReadOnly)
@@ -14,7 +14,7 @@ import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
 import Filehub.Server.UI qualified as UI
-import Filehub.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession, getAllSelected)
+import Filehub.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
 import Target.Types (getTargetId)
 import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
@@ -25,9 +25,7 @@ import Control.Concurrent.STM (flushTQueue)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import Filehub.Server.Util (throttle, withQueryParam)
-import Target.File (Target(..), FileSys)
-import Target.S3 (S3)
-import Target.Types (TargetId, handleTarget, targetHandler)
+import Target.Types (TargetId)
 
 
 -- | Delete files.
@@ -54,6 +52,15 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
          , root
          , allSelected
          )
+
+  -- Check every path against its target's root before anything is deleted.
+  fromParams <- for clientPaths \clientPath -> (\p -> (clientPath, p)) <$> fromClientPathChecked root clientPath
+  fromSelection <-
+    if not deleteSelected then pure [] else
+      for allSelected \(target, selected) -> do
+        checked <- for (selectedToList selected) \clientPath ->
+          (\p -> (clientPath, p)) <$> fromClientPathChecked (targetRoot target) clientPath
+        pure (target, checked)
 
   -- States
   deleteCounter <- newTVarIO @_ @Integer 0
@@ -84,39 +91,21 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
           , htmxResponse = Just htmx
           }
 
+      deleteAll :: Storage Filehub -> [(ClientPath, AbsPath)] -> Filehub ()
+      deleteAll storage paths =
+        forConcurrently_ paths \(clientPath, path) -> do
+          storage.delete path
+          atomically do
+            n <- jot clientPath
+            throttle n total do
+              notify n
+
       doDelete = do
-        -- Delete from parameters
-        do
-           storage <- makeStorageForTargetId sessionId targetId
-           forConcurrently_ clientPaths \clientPath -> do
-             let ClientPathView { path } = asClientPathView root clientPath
-             storage.delete path
-             atomically do
-               n <- jot clientPath
-               throttle n total do
-                 notify n
-
-        -- Delete all selected files
-        when deleteSelected do
-          for_ allSelected \(target, selected) -> do
-            storage <- makeStorageForTarget sessionId target
-
-            case selected of
-              NoSelection   -> pure ()
-
-              Selected x xs -> do
-                let targetRoot = fromMaybe (Root (AbsPath "")) $ handleTarget target
-                      [ targetHandler @FileSys \(FileBackend { root = r }) -> r
-                      , targetHandler @S3      \_ -> Root (AbsPath "")
-                      ]
-                    ps = fmap (asClientPathView targetRoot) (x:xs)
-
-                forConcurrently_ ps \(ClientPathView { path, clientPath }) -> do
-                  storage.delete path
-                  atomically do
-                    n <- jot clientPath
-                    throttle n total do
-                      notify n
+        storage <- makeStorageForTargetId sessionId targetId
+        deleteAll storage fromParams
+        for_ fromSelection \(target, paths) -> do
+          selectionStorage <- makeStorageForTarget sessionId target
+          deleteAll selectionStorage paths
 
       cleanup = do
         UI.clear sessionId

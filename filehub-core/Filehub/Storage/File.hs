@@ -28,7 +28,7 @@ import Control.Service.LockManager qualified as LockManager
 import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as BB
-import Data.ClientPath (AbsPath(..), withinRoot)
+import Data.ClientPath (AbsPath(..), Root(..), withinRoot)
 import Data.ClientPath (ClientPath)
 import Data.ClientPath qualified as ClientPath
 import Data.ClientPath (validateAbsPath)
@@ -43,12 +43,13 @@ import Log (logTrace_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
 import Servant.Multipart (Mem, FileData (..))
-import System.FilePath ((</>), takeDirectory, takeFileName)
-import System.IO.Error (isDoesNotExistError)
+import System.FilePath ((</>), takeDirectory, takeFileName, dropTrailingPathSeparator)
+import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
+import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import Target.File (Target(..), FileSys)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
-import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, copyFile, listDirectory, removeDirectoryRecursive, withCurrentDirectory, getTemporaryDirectory, canonicalizePath)
+import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
 
 
@@ -58,12 +59,29 @@ instance CacheKeyComponent "dir"          [FileInfo] where toCacheKeyComponent =
 instance CacheKeyComponent "file-content" ByteString where toCacheKeyComponent = "fc"
 
 
+-- | Whether a path, with every symlink resolved, is inside the root. This is
+-- what decides whether the server may follow it (read, write, list, enter).
+-- Works for paths that don't exist yet: the existing part is resolved.
+resolvesWithinRoot :: Root -> AbsPath -> Filehub Bool
+resolvesWithinRoot (Root (AbsPath root)) (AbsPath path) = do
+  realRoot <- canonicalizePath root
+  realPath <- canonicalizePath path
+  pure (withinRoot (Root (AbsPath realRoot)) (AbsPath realPath))
+
+
+-- | Whether the folder a path lives in, with symlinks resolved, is inside the
+-- root. Enough for operations on the entry itself (delete, rename, move), which
+-- don't follow it: a symlink pointing outside can still be deleted.
+parentWithinRoot :: Root -> AbsPath -> Filehub Bool
+parentWithinRoot root (AbsPath path) = resolvesWithinRoot root (AbsPath (takeDirectory (dropTrailingPathSeparator path)))
+
+
 validateFileName :: String -> Filehub ()
 validateFileName name
   | null name         = throwIO (FilehubError InvalidPath "Empty filename")
   | '/' `elem` name  = throwIO (FilehubError InvalidPath "Filename may not contain '/'")
   | '\0' `elem` name = throwIO (FilehubError InvalidPath "Filename may not contain null byte")
-  | name == ".."     = throwIO (FilehubError InvalidPath "Filename may not be '..'")
+  | name `elem` [".", ".."] = throwIO (FilehubError InvalidPath "Filename may not be '.' or '..'")
   | otherwise        = pure ()
 
 
@@ -269,17 +287,28 @@ write File{ content, path = path } = do
     FileContentDir _ -> pure ()
     FileContentNull -> pure ()
   where
+    -- Write to a temp file next to the target, then rename it over the target,
+    -- so readers never see a half-written file. A symlink is written through
+    -- (its target is replaced, the link stays). The temp file gets the
+    -- target's permissions; a new file first gets created the normal way, so
+    -- it has the system's default permissions rather than the temp file's 600.
     go performWrite = do
       LockManager.withLock (LockManager.mkLockKey path) do
-        fileExists <- doesFileExist (coerce path)
-        let dir = takeDirectory (coerce path)
-        let name = takeFileName (coerce path)
+        isLink <- isSymlink path
+        real   <- if isLink then canonicalizePath (coerce path) else pure (coerce path)
+        fileExists <- doesFileExist real
+        unless fileExists do
+          liftIO (B.writeFile real "")
+        let dir  = takeDirectory real
+            name = takeFileName real
         withTempFile dir name \tempFile h -> do
-          performWrite tempFile h
-          renameFile tempFile (coerce path)
-        cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 path)))
+          _ <- performWrite tempFile h
+          copyPermissions real tempFile
+          renameFile tempFile real
+        for_ [coerce path, real] \p ->
+          cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 p)))
         when (not fileExists) do
-          cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (coerce BB.string8 dir)))
+          cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
 
 
 mv :: [(AbsPath, AbsPath)] -> Filehub ()
@@ -291,18 +320,15 @@ mv cpPairs = do
                    then [LockManager.mkLockKey src]
                    else (fmap LockManager.mkLockKey [src, dst])
     LockManager.withLocks locks do
-      isDir <- isDirectory src
-      if isDir
-        then do
-          copyDirectoryRecursive src dst
+      -- A rename moves files, folders and symlinks as they are. Only across
+      -- filesystems (where rename can't work) do we copy and delete.
+      moved <- tryIO (renamePath (coerce src) (coerce dst))
+      case moved of
+        Right () -> pure ()
+        Left e | isUnsupportedOperation e -> do
+          copyEntry src dst
           delete' src
-        else do
-          moved <- tryIO (renameFile (coerce src) (coerce dst))
-          case moved of
-            Right () -> pure ()
-            Left _   -> do
-              copyFile (coerce src) (coerce dst)
-              delete' src
+        Left e -> throwIO e
       cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory src))))
       cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory dst))))
 
@@ -320,35 +346,53 @@ rename oldPath newName = do
   LockManager.withLock (LockManager.mkLockKey oldPath) do
     newPath <- validateAbsPath (dir </> newName) (FilehubError InvalidPath ("<redacted>/" <> newName))
     LockManager.withLock (LockManager.mkLockKey newPath) do
-      oldExists <- doesFileExist (coerce oldPath)
-
+      oldExists <- entryExists oldPath
       when (not oldExists) do
-        throwIO (FilehubError TargetError ("Can't find file <redacted>/" <> coerce oldName))
+        throwIO (FilehubError InvalidPath ("Can't find <redacted>/" <> coerce oldName))
 
-      newExists <- doesFileExist (coerce newPath)
-
-      when (newExists) do
-        throwIO (FilehubError TargetError ("File <redacted>/" <> coerce newName <> " already exists"))
+      newExists <- entryExists newPath
+      when newExists do
+        throwIO (FilehubError FileExists ("<redacted>/" <> coerce newName <> " already exists"))
 
       cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 newPath)))
       cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 oldPath)))
 
-      renameFile (coerce oldPath) (coerce newPath)
+      renamePath (coerce oldPath) (coerce newPath)
 
 
--- | Copy all files and subdirectories from src to dst.
--- Callers are responsible for locking src and dst before calling this.
-copyDirectoryRecursive :: AbsPath -> AbsPath -> Filehub ()
-copyDirectoryRecursive (AbsPath src) (AbsPath dst) = do
-  createDirectoryIfMissing True dst
-  contents <- listDirectory src
-  forM_ contents \name -> do
-      srcPath <- validateAbsPath (src </> name) (FilehubError InvalidPath ("<redacted>/" <> name))
-      dstPath <- validateAbsPath (dst </> name) (FilehubError InvalidPath ("<redacted>/" <> name))
-      isDir <- doesDirectoryExist (coerce srcPath)
-      if isDir
-         then copyDirectoryRecursive srcPath dstPath
-         else copyFile (coerce srcPath) (coerce dstPath)
+-- | Copy a file, folder or symlink to dst. Folders are copied recursively;
+-- symlinks are copied as symlinks and never followed, so a copy can't pull in
+-- files from outside the root or loop forever on a link back up the tree.
+-- Callers are responsible for locking src and dst.
+copyEntry :: AbsPath -> AbsPath -> Filehub ()
+copyEntry src dst = do
+  isLink <- isSymlink src
+  isDir  <- doesDirectoryExist (coerce src)
+  if | isLink    -> copyLink src dst
+     | isDir     -> do
+         createDirectoryIfMissing True (coerce dst)
+         names <- listDirectory (coerce src)
+         for_ names \name -> copyEntry (AbsPath (coerce src </> name)) (AbsPath (coerce dst </> name))
+     | otherwise -> copyFile (coerce src) (coerce dst)
+
+
+-- | Make dst a symlink with the same target as the symlink src.
+copyLink :: AbsPath -> AbsPath -> Filehub ()
+copyLink (AbsPath src) (AbsPath dst) = do
+  target  <- getSymbolicLinkTarget src
+  toDir   <- doesDirectoryExist src
+  if toDir then createDirectoryLink target dst else createFileLink target dst
+  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (takeDirectory dst))))
+
+
+-- | Whether a path is a symlink (False if it doesn't exist).
+isSymlink :: AbsPath -> Filehub Bool
+isSymlink (AbsPath p) = pathIsSymbolicLink p `catch` \(_ :: IOException) -> pure False
+
+
+-- | Whether anything is at the path, including a broken symlink.
+entryExists :: AbsPath -> Filehub Bool
+entryExists path = (||) <$> doesPathExist (coerce path) <*> isSymlink path
 
 
 delete :: AbsPath -> Filehub ()
@@ -357,12 +401,17 @@ delete path = LockManager.withLock (LockManager.mkLockKey path) do delete' path
 
 delete' :: AbsPath -> Filehub ()
 delete' path = do
+  isLink     <- isSymlink path
   fileExists <- doesFileExist (coerce path)
   dirExists  <- doesDirectoryExist (coerce path)
   if
-     | fileExists -> withRetry (removeFile (coerce path))
-     | dirExists  -> withRetry (removeDirectoryRecursive (coerce path))
-     | otherwise  -> pure ()
+     -- A symlink (even a broken one, or one to a folder) is removed itself;
+     -- its target is never touched.
+     | isLink && dirExists -> withRetry (removeDirectoryLink (coerce path))
+     | isLink              -> withRetry (removeFile (coerce path))
+     | fileExists          -> withRetry (removeFile (coerce path))
+     | dirExists           -> withRetry (removeDirectoryRecursive (coerce path))
+     | otherwise           -> pure ()
   cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 path)))
   where
     withRetry action = go (0 :: Int)
@@ -388,11 +437,12 @@ ls path = do
       unless exists do
         logAttention "[idvdxa] dir doesn't exists:" path
         throwIO (FilehubError InvalidDir "Can't list, not a directory")
-      (files, cacheDeps) <- withCurrentDirectory (coerce path) do
+      -- (Not withCurrentDirectory: the working directory is shared by every
+      -- thread of the server.)
+      (files, cacheDeps) <-
         unzip <$> do
           listDirectory (coerce path)
-            >>= traverse makeAbsolute
-            >>= traverse (get . coerce)
+            >>= traverse (\name -> get (AbsPath (coerce path </> name)))
             >>= traverse \file -> do
               let depKey = SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 file.path))
               pure (file, depKey)
@@ -426,11 +476,10 @@ upload currentDir file = do
     }
 
 
+-- | Callers check the path against the root (see Filehub.Session).
 download :: Target FileSys -> ClientPath -> Filehub (ConduitT () ByteString (ResourceT IO) ())
 download fileSys clientPath = do
   let path = ClientPath.fromClientPath fileSys.root clientPath
-  unless (withinRoot fileSys.root path) $
-    throwIO (FilehubError InvalidPath "path escapes configured root")
   file <- get path
 
   case file.isLink of
@@ -440,9 +489,11 @@ download fileSys clientPath = do
   case file.content of
     Regular    -> readStream file Nothing Nothing
     Dir     -> do
-      (zipPath, _) <- liftIO do
+      zipPath <- liftIO do
         tempDir <- getTemporaryDirectory >>= canonicalizePath
-        openTempFile tempDir "DXXXXXX.zip"
+        (p, h)  <- openTempFile tempDir "DXXXXXX.zip"
+        hClose h
+        pure p
 
       onException
         (liftIO $ Zip.packDir zipPath (coerce path))
@@ -462,3 +513,8 @@ download fileSys clientPath = do
 toFilePath ::  AbsPath -> FilePath -> Filehub AbsPath
 toFilePath (AbsPath currentDir) name = do
   AbsPath <$> makeAbsolute (currentDir </> name)
+
+
+-- | A rename across filesystems (EXDEV) fails with UnsupportedOperation.
+isUnsupportedOperation :: IOException -> Bool
+isUnsupportedOperation e = ioeGetErrorType e == UnsupportedOperation

@@ -1,3 +1,4 @@
+{-# LANGUAGE MultiWayIf #-}
 module Data.Zip
   ( Entry(..)
   , writeZip
@@ -17,7 +18,7 @@ import Data.Text.Encoding qualified as T
 import Data.Vector.Unboxed (Vector)
 import Data.Vector.Unboxed qualified as V
 import Data.Word (Word16, Word32)
-import System.Directory (doesDirectoryExist, listDirectory)
+import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
 import System.FilePath (makeRelative, (</>))
 import System.IO (Handle, IOMode (..), hTell, withFile)
 
@@ -145,17 +146,20 @@ writeZip zipPath entries =
     writeCentralDirectory h infos
 
 
+-- | The files under @dir@. Symlinks are skipped, never followed: a zip can't
+-- hold links, and following them could reach outside the root or loop.
 collectEntries :: FilePath -> FilePath -> IO [Entry]
 collectEntries root dir = do
   names <- sort <$> listDirectory dir
   fmap concat . forM names $ \name -> do
     let full = dir </> name
-    isDir <- doesDirectoryExist full
-    if isDir
-      then collectEntries root full
-      else do
-        bs <- BS.readFile full
-        pure [Entry { entryName = makeRelative root full, entryBytes = bs }]
+    isLink <- pathIsSymbolicLink full
+    isDir  <- doesDirectoryExist full
+    if | isLink    -> pure []
+       | isDir     -> collectEntries root full
+       | otherwise -> do
+           bs <- BS.readFile full
+           pure [Entry { entryName = makeRelative root full, entryBytes = bs }]
 
 
 -- | Recursively pack @rootDir@ into a ZIP archive at @zipPath@.

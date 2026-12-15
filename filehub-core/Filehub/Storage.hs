@@ -21,6 +21,9 @@ data Storage m = Storage
 
   , mv          :: [(AbsPath, AbsPath)] -> m ()
 
+    -- | Make dst a symlink like the symlink src (filesystem targets only).
+  , copyLink    :: AbsPath -> AbsPath -> m ()
+
   , rename      :: AbsPath -> String -> m ()
 
   , delete      :: AbsPath -> m ()

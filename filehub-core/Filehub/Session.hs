@@ -336,14 +336,30 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
 --------------------------------------------------------------------------------
 -- Session queries & storage handles
 
--- | Convert a ClientPath to AbsPath, throwing InvalidPath if the result escapes
--- the configured root (path traversal guard).
+-- | The path a client sent, checked against the target's root (throws
+-- InvalidPath otherwise):
+--
+--   * after resolving "..", the path must be inside the root;
+--   * for filesystem targets, the folder it lives in must be inside the root
+--     with symlinks resolved too.
+--
+-- Following the entry itself (when it's a symlink) is checked by the storage
+-- whenever it reads, writes, lists or enters it; see 'makeStorageFileSys'.
 fromClientPathChecked :: Root -> ClientPath -> Filehub AbsPath
 fromClientPathChecked root cp = do
   let path = fromClientPath root cp
-  unless (withinRoot root path) $
-    throwIO (FilehubError InvalidPath "path escapes configured root")
+  unless (withinRoot root path) escapesRoot
+  when (isFileSystemRoot root) do
+    ok <- File.parentWithinRoot root path
+    unless ok escapesRoot
   pure path
+  where
+    escapesRoot = throwIO (FilehubError InvalidPath "path escapes configured root")
+
+
+-- | S3 targets have an empty root; their keys aren't files on this machine.
+isFileSystemRoot :: Root -> Bool
+isFileSystemRoot (Root (AbsPath r)) = not (null r)
 
 
 getTarget :: HasTargetId t => Env -> Session -> t -> STM TargetView
@@ -450,6 +466,7 @@ makeStorageDummy mockFS =
 
     , write       = error "not implemented"
     , mv          = error "not implemented"
+    , copyLink    = error "not implemented"
     , rename      = error "not implemented"
     , delete      = error "not implemented"
     , new         = error "not implemented"
@@ -482,6 +499,8 @@ makeStorageS3 target =
     , mv = \mvPairs -> do
         s3 <- getS3
         S3.mv s3 mvPairs
+
+    , copyLink = \_ _ -> throwIO (FilehubError TargetError "S3 has no symlinks")
 
     , rename = \o n -> do
         s3 <- getS3
@@ -536,14 +555,18 @@ makeStorageS3 target =
         Nothing -> throwIO (FilehubError TargetError "Target is not valid file system direcotry")
 
 
+-- | Every operation that follows a path (reads, writes, lists or enters it)
+-- refuses one that resolves outside the root, e.g. through a symlink.
+-- Operations on an entry itself (get, delete, rename, move) don't follow it.
 makeStorageFileSys :: AnyTarget -> TVar AbsPath -> Storage Filehub
 makeStorageFileSys target currentDir =
   Storage
     { get         = File.get
-    , read        = File.read
-    , readStream  = File.readStream
-    , ls          = File.ls
+    , read        = \file -> followable file.path >> File.read file
+    , readStream  = \file mOff mLen -> followable file.path >> File.readStream file mOff mLen
+    , ls          = \dir -> followable dir >> File.ls dir
     , cd          = \dir -> do
+                      followable dir
                       exists <- doesDirectoryExist (coerce dir)
                       unless exists do
                         logAttention "[nmb224] dir doesn't exists:" dir
@@ -551,17 +574,31 @@ makeStorageFileSys target currentDir =
                       atomically do writeTVar currentDir dir
     , isDirectory = File.isDirectory
     , doesExist   = File.doesExist
-    , write       = File.write
+    , write       = \file -> followable file.path >> File.write file
     , mv          = File.mv
+    , copyLink    = File.copyLink
     , rename      = File.rename
     , delete      = File.delete
-    , new         = File.new
-    , newFolder   = File.newFolder
-    , lsCwd       = atomically (readTVar currentDir) >>= File.lsCwd
-    , upload      = \filedata -> atomically (readTVar currentDir) >>= flip File.upload filedata
-    , download    = \clientPath -> getFileSys >>= flip File.download clientPath
+    , new         = \path -> followable path >> File.new path
+    , newFolder   = \path -> followable path >> File.newFolder path
+    , lsCwd       = atomically (readTVar currentDir) >>= \dir -> followable dir >> File.lsCwd dir
+    , upload      = \filedata -> do
+                      dir <- atomically (readTVar currentDir)
+                      followable dir
+                      File.upload dir filedata
+    , download    = \clientPath -> do
+                      fileSys <- getFileSys
+                      followable (fromClientPath fileSys.root clientPath)
+                      File.download fileSys clientPath
     }
   where
+    followable :: AbsPath -> Filehub ()
+    followable path = do
+      root <- (.root) <$> getFileSys
+      ok   <- File.resolvesWithinRoot root path
+      unless ok do
+        throwIO (FilehubError InvalidPath "path resolves outside the configured root")
+
     getFileSys :: Filehub (Target FileSys)
     getFileSys = do
       case handleTarget target [ targetHandler @FileSys id ] of
@@ -581,6 +618,7 @@ makeStorageHome =
     , doesExist   = \_ -> pure False
     , write       = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , mv          = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
+    , copyLink    = \_ _ -> throwIO (FilehubError TargetError "Home target is read-only")
     , rename      = \_ _ -> throwIO (FilehubError TargetError "Home target is read-only")
     , delete      = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , new         = \_ -> throwIO (FilehubError TargetError "Home target is read-only")

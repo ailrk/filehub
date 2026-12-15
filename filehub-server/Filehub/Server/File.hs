@@ -30,7 +30,7 @@ import Data.ClientPath (ClientPath (..), AbsPath (..), (<./>), Root (..), valida
 import Data.ClientPath qualified as ClientPath
 import Data.File (FileType(..), File(..), FileContent (..), defaultFileWithContent, FileInfo, IsLink (..))
 import Data.Ratio ((%))
-import Filehub.Error ( FilehubError(..), Error' (..) )
+import Filehub.Error ( FilehubError(..), Error' (..), toServerError )
 import Filehub.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
 import Filehub.Monad
 import Filehub.Notification.Types (Notification(..), newTaskId)
@@ -46,14 +46,15 @@ import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)
 import Network.HTTP.Types (ByteRange(..), parseByteRanges)
-import Network.HTTP.Types.Status (status404, status206, status200, status416)
+import Network.HTTP.Types.Status (status404, status206, status200, status416, mkStatus)
 import Network.Wai (Request(..), responseLBS, responseStream)
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader, Tagged (..), Application, ServerError (..), FromHttpApiData (..), err404)
 import Servant.Multipart (MultipartData(..), Mem, FileData(..))
 import System.Directory (removeFile, getTemporaryDirectory, canonicalizePath)
-import System.FilePath (takeFileName, (</>), makeRelative, takeDirectory)
-import System.IO (openTempFile)
+import System.FilePath (takeFileName, (</>), makeRelative, takeDirectory, dropTrailingPathSeparator)
+import Data.Char (isAsciiUpper, isAsciiLower, isDigit)
+import System.IO (openTempFile, hClose)
 import System.Random (randomRIO)
 import Text.Printf (printf)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
@@ -322,7 +323,7 @@ download sessionId _ _ mTargetId clientPaths = do
   root     <- withSession sessionId \s -> getRoot env s targetId
 
   case clientPaths of
-    [clientPath@(ClientPath path)] -> do
+    [clientPath] -> do
       absPath <- fromClientPathChecked root clientPath
       file    <- storage.get absPath
 
@@ -332,27 +333,34 @@ download sessionId _ _ mTargetId clientPaths = do
 
       conduit <- storage.download clientPath
 
-      let filename = case file.content of
-                       Dir -> printf "attachment; filename=%s.zip" (takeFileName path)
-                       _   -> printf "attachment; filename=%s" (takeFileName path)
+      let name = takeFileName (dropTrailingPathSeparator (coerce absPath))
+          disposition = case file.content of
+            Dir -> attachment (name <> ".zip")
+            _   -> attachment name
 
-      pure $ addHeader filename conduit
+      pure $ addHeader disposition conduit
 
     _ -> do
-      (zipPath, _) <- liftIO do
+      zipPath <- liftIO do
         tempDir <- getTemporaryDirectory >>= canonicalizePath
-        openTempFile tempDir "DXXXXXX.zip"
+        (p, h)  <- openTempFile tempDir "DXXXXXX.zip"
+        hClose h
+        pure p
 
       absPaths <- traverse (fromClientPathChecked root) clientPaths
-      files <- traverse storage.get absPaths
+      selected <- traverse storage.get absPaths
+      -- Folders contribute every file under them. Symlinks are skipped, like
+      -- Zip.packDir: a zip can't hold links, and following them could loop.
+      let filesUnder file = case (file.isLink, file.content) of
+            (NotLink, Dir)     -> concat <$> (storage.ls file.path >>= traverse filesUnder)
+            (NotLink, Regular) -> pure [file]
+            _                  -> pure []
+      files <- concat <$> traverse filesUnder selected
 
-      tasks <- for files \file -> do
+      entries <- for files \file -> do
         conduit <- storage.readStream file Nothing Nothing
-        pure (file.path, conduit)
-
-      entries <- for tasks \(path, conduit) -> do
-        chunks <- liftIO . runResourceT . runConduit $ conduit .| sinkList
-        pure Zip.Entry { entryName = coerce makeRelative root path, entryBytes = mconcat chunks }
+        chunks  <- liftIO . runResourceT . runConduit $ conduit .| sinkList
+        pure Zip.Entry { entryName = coerce makeRelative root file.path, entryBytes = mconcat chunks }
       liftIO $ Zip.writeZip zipPath entries
 
       tag <- txt_pack <$> replicateM 8 (randomRIO ('a', 'z'))
@@ -362,7 +370,7 @@ download sessionId _ _ mTargetId clientPaths = do
               (pure ())
               (\_ -> removeFile zipPath)
               (\_ -> Conduit.sourceFile zipPath)
-      pure $ addHeader (printf "attachement; filename=%s.zip" tag) conduit
+      pure $ addHeader (attachment (txt_unpack tag <> ".zip")) conduit
 
 
 upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload -> Maybe TargetId -> MultipartData Mem
@@ -463,8 +471,14 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
     file <- storage.get path
     pure (Just (file, storage))
 
+  -- A raw handler: answer with the error's own status (e.g. 400 for a refused
+  -- path) instead of letting it become a 500.
+  let respondError err = do
+        let e = toServerError err
+        respond $ responseLBS (mkStatus e.errHTTPCode (bs_packChars e.errReasonPhrase)) [] e.errBody
+
   case res of
-    Left err                         -> throwIO err
+    Left err                         -> respondError err
     Right Nothing                    -> respond $ responseLBS status404 [] "File not found"
     Right (Just (fileInfo, _)) | Unsatisfiable <- requestedRange req (fromMaybe 0 fileInfo.size) ->
       respond $ responseLBS status416
@@ -494,15 +508,17 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
                            ]
                       else [ ("Content-Length", bs_packChars (show fileSize)) ]
 
-      respond do
-        responseStream status headers $ \send flush -> do
+      -- Open the stream before responding: the storage checks the path here
+      -- (e.g. refuses a symlink pointing outside the root), and once the
+      -- status line is sent it's too late to report that.
+      mStream <- runFilehub env do
+        storage.readStream fileInfo mOff mLen
 
-          mStream <- runFilehub env do
-            storage.readStream fileInfo mOff mLen
-
-          case mStream of
-            Left err     -> throwIO do HTTPError err404 { errBody = [i|#{err}|] }
-            Right stream ->
+      case mStream of
+        Left err     -> respondError err
+        Right stream ->
+          respond do
+            responseStream status headers $ \send flush ->
               runResourceT . runConduit
                 $ stream
                 .| Conduit.mapM_C \chunk -> liftIO do send (BB.fromByteString chunk); flush
@@ -529,3 +545,20 @@ requestedRange req fileSize =
       | s >= fileSize -> Unsatisfiable
       | otherwise     -> Partial s (fileSize - 1)
     _                 -> FullContent
+
+
+-- | A Content-Disposition for downloading a file under this name: a quoted
+-- ASCII fallback, plus the exact name percent-encoded as UTF-8 (RFC 6266).
+attachment :: FilePath -> String
+attachment name =
+  "attachment; filename=\"" <> map asciiSafe name <> "\"; filename*=UTF-8''" <> concatMap pctEncode (bs_unpack (txt_encode (txt_pack name)))
+  where
+    asciiSafe c
+      | c == '"' || c == '\\' || c < ' ' || c > '~' = '_'
+      | otherwise                                    = c
+    pctEncode w
+      | isAttrChar w = [toEnum (fromIntegral w)]
+      | otherwise    = printf "%%%02X" w
+    -- RFC 5987 attr-char: letters, digits and !#$&+-.^_`|~
+    isAttrChar w = let c = toEnum (fromIntegral w) :: Char
+                    in w < 128 && (isAsciiUpper c || isAsciiLower c || isDigit c || c `elem` ("!#$&+-.^_`|~" :: String))

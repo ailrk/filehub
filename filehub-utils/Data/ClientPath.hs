@@ -24,6 +24,7 @@ module Data.ClientPath
   , toRawClientPath
   , fromRawClientPath
   , withinRoot
+  , resolveDots
   , validateAbsPath
   , ClientPathView(..)
   , AsClientPathView(..)
@@ -37,7 +38,7 @@ import Data.Hashable (Hashable(..))
 import Data.List (stripPrefix, isPrefixOf)
 import Network.URI.Encode qualified as URI.Encode
 import Servant (FromHttpApiData (..), ToHttpApiData (..))
-import System.FilePath ((</>), normalise, isAbsolute, dropTrailingPathSeparator)
+import System.FilePath ((</>), normalise, isAbsolute, dropTrailingPathSeparator, splitDirectories, joinPath, hasDrive)
 import Text.Debug (Debug(..))
 
 
@@ -109,9 +110,27 @@ toRawClientPath prefix path = do
 {-# INLINE toRawClientPath #-}
 
 
+-- | Prefix the client path. "." and ".." are resolved here, so a client path
+-- like "../etc" ends up outside the prefix, where 'withinRoot' catches it.
 fromRawClientPath :: FilePath -> RawClientPath -> FilePath
-fromRawClientPath prefix (RawClientPath cp) = normalise (prefix </> ensureUnslash cp)
+fromRawClientPath prefix (RawClientPath cp) = resolveDots (normalise (prefix </> ensureUnslash cp))
 {-# INLINE fromRawClientPath #-}
+
+
+-- | Resolve "." and ".." segments without touching the filesystem:
+-- "/a/b/../c" is "/a/c". A ".." can't climb above the top ("/.." is "/",
+-- "C:\\.." is "C:\\"). Uses the platform's separators, so it works on Windows.
+resolveDots :: FilePath -> FilePath
+resolveDots path =
+  let (top, rest) = case splitDirectories path of
+        d : ds | isAbsolute path || hasDrive d -> (Just d, ds)
+        ds                                     -> (Nothing, ds)
+      kept = reverse (foldl step [] rest)
+      step acc seg
+        | seg == "."  = acc
+        | seg == ".." = drop 1 acc
+        | otherwise   = seg : acc
+   in joinPath (maybe kept (: kept) top)
 
 
 removePrefix :: FilePath -> FilePath -> FilePath
