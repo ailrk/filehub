@@ -38,7 +38,7 @@ repl: buildjs
 
 run: buildjs
   just buildjs
-  cabal run --flags=DEBUG -- filehub --config-file _cache/config.toml +RTS -s -RTS
+  cabal run --flags=DEBUG exe:filehub -- --config _cache/config.toml +RTS -s -RTS
 
 
 test_integration:
