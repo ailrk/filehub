@@ -281,7 +281,7 @@ instance FromForm JsPluginForm where
 
 
 data AddTargetForm = AddTargetForm
-  { targetType :: Text    -- "fs" or "s3"
+  { targetType :: Text    -- a backend's name (Filehub.Backend)
   , targetPath :: Text    -- filesystem path or S3 bucket name
   }
 

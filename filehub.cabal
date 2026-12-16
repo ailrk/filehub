@@ -221,6 +221,10 @@ library filehub-core
                           Filehub.Auth.OIDC
                           Filehub.Auth.Simple
                           Filehub.Auth.Types
+                          Filehub.Backend
+                          Filehub.Backend.Types
+                          Filehub.Backend.File
+                          Filehub.Backend.S3
                           Filehub.Cookie
                           Filehub.Display
                           Filehub.Env
@@ -400,9 +404,12 @@ test-suite filehub_test_unit
                           NotifierSpec
                           WorkspaceDocSpec
                           TomlSpec
+                          BackendSpec
   build-depends:          QuickCheck
                         , filehub
                         , filehub-utils
+                        , directory
+                        , log-base
                         , filepath
                         , hspec
                         , http-api-data

@@ -1,5 +1,6 @@
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE LambdaCase #-}
 -- |
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
@@ -10,7 +11,6 @@ module Filehub (main , mainDev)
 
 import Filehub.Prelude
 import Cache.InMemory
-import Data.ClientPath (Root(..), AbsPath(..))
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.Types (OIDCAuthProviders(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
@@ -37,11 +37,8 @@ import Prelude hiding (init, readFile)
 import Servant.Conduit ()
 import System.Directory (doesFileExist)
 import System.Environment (withArgs)
-import Target.File qualified as FS
-import Target.File (Target(..), FileSys)
-import Target.S3 qualified as S3
-import Target.S3 (Target(..), S3)
-import Target.Types (AnyTarget (..), getTargetId, handleTarget, targetHandler, newHomeTarget)
+import Filehub.Backend qualified as Backend
+import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
 import Log (logInfo_, runLogT)
 import Control.Handle.Cache qualified as Cache
@@ -197,10 +194,9 @@ main = Log.withColoredStdoutLogger \logger -> do
 
     fromTargetConfig opts = traverse transform opts
       where
-        transform (FSTargetConfig c) = toAssocItem <$> FS.initialize c
-        transform (S3TargetConfig c) = toAssocItem <$> S3.initialize c
-
-        toAssocItem backend = (getTargetId (AnyTarget backend), AnyTarget backend)
+        transform c = Backend.openTarget c.backend c.settings >>= \case
+          Right t -> pure (getTargetId t, t)
+          Left e  -> liftIO (throwIO (userError (txt_unpack ("target " <> c.backend <> ": " <> e))))
 
 
 -- | The file name of a path, for messages ("/a/b/chess.js" -> "chess.js").
@@ -246,13 +242,7 @@ buildPersistCallback (Just path) themeVar localeVar dynPluginsVar addedJsVar dyn
 -- | Reconstruct a TargetConfig from an initialised AnyTarget for persistence.
 extractTargetConfig :: AnyTarget -> TargetConfig
 extractTargetConfig t =
-  fromMaybe (error "extractTargetConfig: unrecognised target backend") $
-    handleTarget t
-      [ targetHandler @FileSys \(FileBackend { root = Root (AbsPath fp) }) ->
-            FSTargetConfig (FS.Config { root = fp })
-      , targetHandler @S3 \(S3Backend { bucket = b }) ->
-            S3TargetConfig (S3.Config { bucket = txt_unpack b })
-      ]
+  maybe (error "extractTargetConfig: not a backend's target") (\(b, s) -> TargetConfig b s) (Backend.targetConfig t)
 
 
 -- | For developement with ghciwatch

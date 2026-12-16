@@ -88,7 +88,6 @@ import Control.Monad.Reader (MonadReader(..), asks)
 import Data.ClientPath (AbsPath(..), ClientPath, Root(..), fromClientPath, withinRoot)
 import Data.File (File(..), FileContent(..), FileInfo, FileWithContent, extractFileInfo)
 import Data.Monoid (Sum(..))
-import Data.Typeable (cast)
 import Data.UUID.V4 qualified as UUID
 import Filehub.Display qualified as Display
 import Filehub.Error (Error'(..), FilehubError(..))
@@ -104,16 +103,12 @@ import Filehub.Session.Types
   , TargetSessionData(..)
   , TargetView(..)
   )
+import Filehub.Backend (targetRoot, targetStorage)
 import Filehub.Storage (Storage(..))
-import Filehub.Storage.File qualified as File
-import Filehub.Storage.S3 qualified as S3
+import Filehub.Storage.File qualified as File   -- parentWithinRoot: see fromClientPathChecked
 import Filehub.Types (Display(..), Env(..), SortFileBy(..))
-import Log (logAttention)
 import Prelude hiding (read, readFile, writeFile)
-import Target.File (FileSys, Target(..))
-import Target.S3 (S3)
-import Target.Types (AnyTarget(..), HasTargetId(..), Home, IsTarget(..), TargetId, execTarget, handleTarget, targetHandler)
-import UnliftIO.Directory (doesDirectoryExist)
+import Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
 import Filehub.Notification.Notifier (newNotifier)
 
 
@@ -157,14 +152,7 @@ createTargets :: [(TargetId, AnyTarget)] -> Filehub (Map TargetId TargetSessionD
 createTargets ts = do
   tds <- for ts \(tid, t) -> do
     td <- mkDef
-    _ <- execTarget t
-      [ targetHandler @FileSys \(x :: Target FileSys) -> do
-          atomically do
-            writeTVar td.currentDir (coerce x.root)
-      , targetHandler @S3 \(_ :: Target S3) -> do
-          atomically do
-            writeTVar td.currentDir (AbsPath "/")
-      ]
+    atomically do writeTVar td.currentDir (coerce (targetRoot t))   -- a session starts at the root
     pure (tid, td)
   pure $ map_fromList tds
   where
@@ -324,11 +312,7 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
   env <- ask
   (target, root) <- withSession sessionId \s -> do
     TargetView t _ <- getTarget env s targetId
-    let root' = fromMaybe (Root (AbsPath "")) $ handleTarget t
-          [ targetHandler @FileSys \(FileBackend { root }) -> root
-          , targetHandler @S3      \_ -> Root (AbsPath "/")
-          ]
-    pure (t, root')
+    pure (t, targetRoot t)
   paths      <- traverse (fromClientPathChecked root) clientPaths
   targetView <- withSession sessionId \s -> getTarget env s target
   storage    <- makeStorage targetView
@@ -349,7 +333,7 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
 --     is "/" or empty (nothing is outside it; S3 targets have such roots).
 --
 -- Following the entry itself (when it's a symlink) is checked by the storage
--- whenever it reads, writes, lists or enters it; see 'makeStorageFileSys'.
+-- whenever it reads, writes, lists or enters it; see the filesystem backend's storage (Filehub.Backend.File).
 fromClientPathChecked :: Root -> ClientPath -> Filehub AbsPath
 fromClientPathChecked root@(Root (AbsPath r)) cp = do
   let path@(AbsPath p) = fromClientPath root cp
@@ -394,20 +378,8 @@ getDisplay s = do
 
 getRoot :: Env -> Session -> TargetId -> STM Root
 getRoot env s targetId = do
-  (TargetView (AnyTarget tgt) _) <- getTarget env s targetId
-  fromMaybe (pure $ Root (AbsPath "")) . asum $
-    [ cast tgt <&> \(x :: Target FileSys) -> pure x.root
-    , cast tgt <&> \(_ :: Target S3) -> pure (Root (AbsPath "/"))
-    ]
-
-
--- | Extract the root path of any target without needing a session.
-targetRoot :: AnyTarget -> Root
-targetRoot (AnyTarget tgt) =
-  fromMaybe (Root (AbsPath "")) . asum $
-    [ cast tgt <&> \(x :: Target FileSys) -> x.root
-    , cast tgt <&> \(_ :: Target S3) -> Root (AbsPath "/")
-    ]
+  TargetView t _ <- getTarget env s targetId
+  pure (targetRoot t)
 
 
 getControlPanelState :: AllSelected -> Session -> STM ControlPanelState
@@ -481,133 +453,6 @@ makeStorageDummy mockFS =
     }
 
 
-makeStorageS3 :: AnyTarget -> TVar AbsPath -> Storage Filehub
-makeStorageS3 target currentDir =
-  Storage
-    { get = \path -> do
-        s3 <- getS3
-        S3.get s3 path
-
-    , read = \file -> do
-        s3 <- getS3
-        S3.read s3 file
-
-    , readStream = \file mOff mMax -> do
-        s3 <- getS3
-        S3.readStream s3 file mOff mMax
-
-    , write = \fileWithContent -> do
-        s3 <- getS3
-        S3.write s3 fileWithContent
-
-    , mv = \mvPairs -> do
-        s3 <- getS3
-        S3.mv s3 mvPairs
-
-    , copyLink = \_ _ -> throwIO (FilehubError TargetError "S3 has no symlinks")
-
-    , rename = \o n -> do
-        s3 <- getS3
-        S3.rename s3 o n
-
-    , delete = \filePath -> do
-        s3 <- getS3
-        S3.delete s3 filePath
-
-    , new = \filePath -> do
-        s3 <- getS3
-        S3.new s3 filePath
-
-    -- S3 listings are flat (see Filehub.Storage.S3): no folders to create.
-    , newFolder = \_ -> throwIO (FilehubError InvalidDir "S3 has no folders")
-
-    , ls = \filePath -> do
-        s3 <- getS3
-        S3.ls s3 filePath
-
-    , cd = \dir -> atomically (writeTVar currentDir dir)
-
-    , lsCwd = do
-        dir <- readTVarIO currentDir
-        s3  <- getS3
-        S3.ls s3 dir
-
-    , upload = \filedata -> do
-        s3 <- getS3
-        S3.upload s3 filedata
-
-    , download = \clientPath -> do
-        s3 <- getS3
-        S3.download s3 (fromClientPath (Root (AbsPath "/")) clientPath)
-
-    , isDirectory = \filePath -> do
-        s3 <- getS3
-        S3.isDirectory s3 filePath
-
-    , doesExist = \filePath -> do
-        s3 <- getS3
-        isDir <- S3.isDirectory s3 filePath
-        if isDir then pure True else S3.exists s3 filePath
-    }
-  where
-    getS3 :: Filehub (Target S3)
-    getS3 = do
-      case handleTarget target [ targetHandler @S3 id ] of
-        Just r  -> pure r
-        Nothing -> throwIO (FilehubError TargetError "Target is not valid file system direcotry")
-
-
--- | Every operation that follows a path (reads, writes, lists or enters it)
--- refuses one that resolves outside the root, e.g. through a symlink.
--- Operations on an entry itself (get, delete, rename, move) don't follow it.
-makeStorageFileSys :: AnyTarget -> TVar AbsPath -> Storage Filehub
-makeStorageFileSys target currentDir =
-  Storage
-    { get         = File.get
-    , read        = \file -> followable file.path >> File.read file
-    , readStream  = \file mOff mLen -> followable file.path >> File.readStream file mOff mLen
-    , ls          = \dir -> followable dir >> File.ls dir
-    , cd          = \dir -> do
-                      followable dir
-                      exists <- doesDirectoryExist (coerce dir)
-                      unless exists do
-                        logAttention "[nmb224] dir doesn't exists:" dir
-                        throwIO (FilehubError InvalidDir "Can't enter, not a directory")
-                      atomically do writeTVar currentDir dir
-    , isDirectory = File.isDirectory
-    , doesExist   = File.doesExist
-    , write       = \file -> followable file.path >> File.write file
-    , mv          = File.mv
-    , copyLink    = File.copyLink
-    , rename      = File.rename
-    , delete      = File.delete
-    , new         = \path -> followable path >> File.new path
-    , newFolder   = \path -> followable path >> File.newFolder path
-    , lsCwd       = atomically (readTVar currentDir) >>= \dir -> followable dir >> File.lsCwd dir
-    , upload      = \filedata -> do
-                      dir <- atomically (readTVar currentDir)
-                      followable dir
-                      File.upload dir filedata
-    , download    = \clientPath -> do
-                      fileSys <- getFileSys
-                      followable (fromClientPath fileSys.root clientPath)
-                      File.download fileSys clientPath
-    }
-  where
-    followable :: AbsPath -> Filehub ()
-    followable path = do
-      root <- (.root) <$> getFileSys
-      ok   <- File.resolvesWithinRoot root path
-      unless ok do
-        throwIO (FilehubError InvalidPath "path resolves outside the configured root")
-
-    getFileSys :: Filehub (Target FileSys)
-    getFileSys = do
-      case handleTarget target [ targetHandler @FileSys id ] of
-        Just r  -> pure r
-        Nothing -> throwIO (FilehubError TargetError "Target is not valid file system direcotry")
-
-
 makeStorageHome :: Storage Filehub
 makeStorageHome =
   Storage
@@ -632,16 +477,12 @@ makeStorageHome =
 
 
 makeStorage' :: AnyTarget -> TVar AbsPath -> Filehub (Storage Filehub)
-makeStorage' target currentDir = do
-  let s3Storage      = makeStorageS3 target currentDir
-      fileStorage    = makeStorageFileSys target currentDir
-      onError        = throwIO (FilehubError TargetError "Invalid target")
-
-  fromMaybe onError $ handleTarget target
-    [ targetHandler @FileSys  \_ -> pure fileStorage
-    , targetHandler @S3       \_ -> pure s3Storage
-    , targetHandler @Home     \_ -> pure makeStorageHome
-    ]
+makeStorage' target currentDir =
+  case targetStorage target currentDir of
+    Just storage -> pure storage
+    Nothing
+      | isJust (handleTarget target [ targetHandler @Home \_ -> () ]) -> pure makeStorageHome
+      | otherwise -> throwIO (FilehubError TargetError "Invalid target")
 
 
 makeStorage :: TargetView -> Filehub (Storage Filehub)

@@ -55,9 +55,8 @@ import Lucid.Htmx (hxGet, HxTrigger (..), HxPost (..))
 import Network.Mime.Extended (isMime)
 import System.FilePath (splitPath, takeFileName, dropTrailingPathSeparator)
 import Data.DiskUsage (DiskUsage(..))
-import Target.File (FileSys, Target(..))
-import Target.S3 (S3, Target(..))
-import Target.Types (targetHandler, handleTarget, AnyTarget, Home, DummyTarget)
+import Filehub.Backend (Capabilities(..), TargetDisplay(..), targetCapabilities, targetConfig, targetDisplay)
+import Target.Types (AnyTarget)
 import Target.Types qualified as Target
 import Data.Ord (comparing, Down (..))
 import Text.Fuzzy qualified as Fuzzy
@@ -288,18 +287,12 @@ controlPanel
                 fromMaybe mempty mScroll2TopBtn
   where
     sep = span_ [ class_ "control-panel-sep" ] mempty
-    newBtnGroup target = fromMaybe mempty do
-      handleTarget target
-        [ targetHandler @Home \_ -> mempty
-        , targetHandler @S3 \_ -> do
-            newFileBtn
-        , targetHandler @FileSys \_ -> do
-            newFolderBtn
-            newFileBtn
-        , targetHandler @DummyTarget \_ -> do
-            newFolderBtn
-            newFileBtn
-        ]
+    -- Home has no files to make; some backends can't hold empty folders.
+    newBtnGroup target = case targetCapabilities target of
+      Nothing   -> mempty
+      Just caps -> do
+        when caps.folders newFolderBtn
+        newFileBtn
 
 
 -- | A file's icon: the app's one icon system. This builds the markup; the
@@ -518,17 +511,16 @@ emptyDir = do
 
 sideBar :: [(AnyTarget, Int)] -> TargetView -> Template (Html ())
 sideBar targets (TargetView currentTarget _) = do
-  p <- phrase <$> asks (.locale)
   pure do
     div_ [ id_ sideBarId ] do
       div_ [ class_ "sidebar-brand" ] do
         img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "sidebar-brand-logo" ]
         span_ "Filehub"
       div_ [ class_ "sidebar-tabs" ] do
-        traverse_ (targetTab p) targets
+        traverse_ targetTab targets
   where
-    targetTab :: Phrase -> (AnyTarget, Int) -> Html ()
-    targetTab Phrase { target_filesystem, target_s3 } (target, selectedCount) = do
+    targetTab :: (AnyTarget, Int) -> Html ()
+    targetTab (target, selectedCount) = do
       div_ (asHtmx @"changeTarget" hxGet (Just (Target.getTargetId target))
            [ class_ "target-tab", term "hx-indicator" "#global-spinner" ]) do
         span_ [ class_ "target-tab-icon" ] do
@@ -542,23 +534,15 @@ sideBar targets (TargetView currentTarget _) = do
       `with` [class_ " current-target" | Target.getTargetId currentTarget == Target.getTargetId target]
       `with` dataAttrs
       where
-        (iconName, name, secondLine, dataAttrs) = fromMaybe ("bxs-cube", "?", mempty, []) $ handleTarget target
-          [ targetHandler @Home \_ ->
-              ( "bxs-home", "Home"
-              -- Filled in by the client from the workspace.
-              , div_ [ class_ "sidebar-usage sidebar-home-summary" ] (span_ [ class_ "sidebar-usage-label" ] nbsp)
-              , [ term "data-target-type" "home" ] )
-          , targetHandler @S3 \(S3Backend { bucket }) ->
-              ( "bxs-cloud", bucket, lazyUsage
-              , [ term "data-target-type" "s3"
-                , term "data-target-name" bucket
-                , term "data-target-info" [iii| [#{target_s3}] #{bucket} |] ] )
-          , targetHandler @FileSys \(FileBackend { root = Root (AbsPath root) }) ->
-              let folder = txt_pack (case takeFileName (dropTrailingPathSeparator root) of "" -> root; n -> n)
-               in ( "bxs-folder", folder, lazyUsage
-                  , [ term "data-target-type" "fs"
-                    , term "data-target-info" [iii| [#{target_filesystem}] #{folder} |] ] )
-          ]
+        (iconName, name, secondLine, dataAttrs) = case (targetDisplay target, targetConfig target) of
+          (Just d, Just (kind, _)) ->
+            ( d.icon, d.name, lazyUsage
+            , [ term "data-target-type" kind, term "data-target-name" d.name ] )
+          -- Not a backend: Home. Its summary is filled in by the client from the workspace.
+          _ ->
+            ( "bxs-home", "Home"
+            , div_ [ class_ "sidebar-usage sidebar-home-summary" ] (span_ [ class_ "sidebar-usage-label" ] nbsp)
+            , [ term "data-target-type" "home" ] )
         -- Disk usage can be slow (an S3 bucket is sized by listing it), so it
         -- loads after the tab instead of holding up the whole sidebar.
         lazyUsage = sidebarUsage Nothing

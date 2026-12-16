@@ -16,16 +16,12 @@ module Filehub.Template.Settings
 import Filehub.Prelude
 import Filehub.Locale (Locale(..))
 import Filehub.Plugin
-import Data.Maybe (isJust)
 import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
 import Filehub.Template.Profile (ProfileView, profileTab)
 import Lucid
-import Target.File (FileSys, Target(..))
-import Target.S3 (S3, Target(..))
-import Target.Types (AnyTarget, TargetId, Home, handleTarget, targetHandler)
-import Data.ClientPath (Root(..), AbsPath(..))
-import System.FilePath (takeFileName)
+import Filehub.Backend (Backend(..), SomeBackend(..), TargetDisplay(..), backends, targetConfig, targetDisplay)
+import Target.Types (AnyTarget, TargetId)
 import Web.HttpApiData (toUrlPiece)
 import Filehub.Routes (Api(..), apiLinks)
 import Servant.Extended (linkToText)
@@ -473,8 +469,8 @@ settingsTargetsSection allTargets staticTids =
   div_ [id_ targetsListId, class_ "settings-targets-list"] do
     traverse_ (targetRow staticTids) (filter (not . isHome . snd) allTargets)
   where
-    -- Home is built in: nothing to configure or remove.
-    isHome t = isJust (handleTarget t [ targetHandler @Home \_ -> () ])
+    -- Home is built in (not a backend): nothing to configure or remove.
+    isHome t = isNothing (targetDisplay t)
 
 
 targetRow :: Set TargetId -> (TargetId, AnyTarget) -> Html ()
@@ -492,21 +488,13 @@ targetRow staticTids (tid, t) =
                    , term "hx-confirm" "Remove this target?"
                    ] (i_ [class_ "bx bx-trash"] mempty)
   where
-    icon = fromMaybe (i_ [class_ "bx bx-folder"] mempty) $
-      handleTarget t
-        [ targetHandler @S3 \_ ->
-            i_ [class_ "bx bxs-cube"] mempty
-        , targetHandler @FileSys \_ ->
-            i_ [class_ "bx bx-folder"] mempty
-        ]
-    label = fromMaybe "" $
-      handleTarget t
-        [ targetHandler @S3 \(S3Backend { bucket = b }) ->
-            toHtml ("s3: " <> b)
-        , targetHandler @FileSys \(FileBackend { root = Root (AbsPath p) }) ->
-            let display = if set_member tid staticTids then takeFileName p else p
-            in toHtml ("fs: " <> txt_pack display)
-        ]
+    -- "fs: projects": the backend, then the short name for configured
+    -- targets and the full location for ones added here.
+    (icon, label) = case (targetDisplay t, targetConfig t) of
+      (Just d, Just (kind, _)) ->
+        ( i_ [class_ ("bx " <> d.icon)] mempty
+        , toHtml (kind <> ": " <> if set_member tid staticTids then d.name else d.location) )
+      _ -> (mempty, mempty)
 
 
 addTargetForm :: Html ()
@@ -516,11 +504,11 @@ addTargetForm =
         , term "hx-target" ("#" <> targetsListId)
         , term "hx-swap" "outerHTML"
         ] do
+    -- One choice per backend; the field is the one setting each asks for.
     select_ [name_ "type", class_ "form-control form-select"] do
-      option_ [value_ "fs"] "Filesystem"
-      option_ [value_ "s3"] "S3 Bucket"
+      traverse_ (\(SomeBackend b) -> option_ [value_ b.name] (toHtml b.label)) backends
     input_ [ class_ "form-control", name_ "path"
-           , placeholder_ "/path/to/dir  or  bucket-name", required_ ""]
+           , placeholder_ (txt_intercalate "  or  " [ b.placeholder | SomeBackend b <- backends ]), required_ ""]
     button_ [type_ "submit", class_ "btn btn-accent"] do
       i_ [class_ "bx bx-plus"] mempty; " Add Target"
 

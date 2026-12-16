@@ -19,8 +19,7 @@ import Filehub.Theme (Theme (..), CustomTheme(..))
 import Data.Map.Strict qualified as Map
 import Network.URI qualified as URI
 import System.FilePath.Extended (expandVars)
-import Target.File qualified
-import Target.S3 qualified
+import Filehub.Backend qualified as Backend
 import Text.Toml (TomlTable, TomlValue(..), TomlError(..))
 import Text.Toml qualified as Toml
 import Log (LogLevel (..))
@@ -38,13 +37,13 @@ parseConfigFile Nothing = pure mempty
 parseConfigFile (Just filePath) = do
   tbl <- Toml.parseFile filePath >>= either (throwIO . userError . show) pure
   cfg <- either (throwIO . userError . show) pure (decodeConfig tbl)
-  expandFSTargetEnvVars cfg
+  expandTargetEnvVars cfg
   where
-    expandFSTargetEnvVars c = do
-      let expand (FSTargetConfig t) = do
-            root' <- expandVars t.root
-            pure $ FSTargetConfig (t { Target.File.root = root' })
-          expand x = pure x
+    -- "$HOME/Documents": environment variables in any target setting.
+    expandTargetEnvVars c = do
+      let expandValue (TString t) = TString . txt_pack <$> expandVars (txt_unpack t)
+          expandValue v           = pure v
+          expand t = (\s -> t { settings = s }) <$> traverse expandValue t.settings
       targets' <- traverse expand (coerce @_ @[TargetConfig] c.targets)
       pure $ c { targets = coerce @_ @Targets targets' }
 
@@ -92,10 +91,9 @@ decodeConfig tbl = do
 decodeTarget :: TomlTable -> Either TomlError TargetConfig
 decodeTarget tbl = do
   typ <- Toml.getText "type" tbl
-  case typ of
-    "fs" -> FSTargetConfig . Target.File.Config <$> Toml.getString "root"   tbl
-    "s3" -> S3TargetConfig . Target.S3.Config   <$> Toml.getString "bucket" tbl
-    _    -> Left (TomlError ("unknown target type: " <> typ))
+  let settings = Map.delete "type" tbl
+  Backend.checkTarget typ settings   -- a bad target fails at load, not later
+  pure TargetConfig { backend = typ, settings = settings }
 
 
 decodeLogin :: TomlTable -> Either TomlError Auth.Simple.UserRecord
@@ -190,14 +188,7 @@ configToTable cfg = Map.fromList $ concat
 
 
 targetToTable :: TargetConfig -> TomlTable
-targetToTable (FSTargetConfig t) = Map.fromList
-  [ ("type", TString "fs")
-  , ("root", TString (txt_pack t.root))
-  ]
-targetToTable (S3TargetConfig t) = Map.fromList
-  [ ("type",   TString "s3")
-  , ("bucket", TString (txt_pack t.bucket))
-  ]
+targetToTable t = Map.insert "type" (TString t.backend) t.settings
 
 
 loginToTable :: Auth.Simple.UserRecord -> TomlTable

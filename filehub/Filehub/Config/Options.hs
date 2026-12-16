@@ -35,8 +35,8 @@ import Options.Applicative
 import Filehub.Theme (Theme (..))
 import Data.List.Split (splitOn)
 import Filehub.Locale (Locale (..))
-import Target.File qualified
-import Target.S3 qualified
+import Filehub.Backend (Backend(..), SomeBackend(..), backends)
+import Text.Toml (TomlValue(..))
 import Log (LogLevel (..))
 
 
@@ -49,26 +49,18 @@ data Options = Options
   }
 
 
+-- | A target from a flag, one per backend (--fs ROOT, --s3 BUCKET): the same
+-- as a [[target]] table with the one setting Settings also asks for.
 targetConfig :: Parser TargetConfig
-targetConfig = (S3TargetConfig <$> s3TargetConfig) <|> (FSTargetConfig <$> fsTargetConfig)
+targetConfig = asum [ flagTarget b | SomeBackend b <- backends ]
   where
-    s3TargetConfig =
-      Target.S3.Config
-        <$> option str
-              (mconcat
-                [ long "s3"
-                , metavar "BUCKET"
-                , help "S3 bucket"
-                ])
-
-    fsTargetConfig =
-      Target.File.Config
-        <$> option str
-              (mconcat
-                [ long "fs"
-                , metavar "ROOT"
-                , help "File system target"
-                ])
+    flagTarget b =
+      (\v -> TargetConfig { backend = b.name, settings = map_singleton b.field (TString v) })
+        <$> option str (mconcat
+              [ long (txt_unpack b.name)
+              , metavar (txt_unpack (txt_toUpper b.field))
+              , help (txt_unpack (b.label <> " target"))
+              ])
 
 
 simpleAuthUserRecords :: Parser SimpleAuthUserRecords

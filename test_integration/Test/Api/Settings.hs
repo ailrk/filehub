@@ -42,6 +42,15 @@ spec = with (Filehub.application <$> patchedEnv) $ do
       _ <- send cookie methodPost "/settings/js-plugins" "name=My+Plugin&source=one()"
       res <- send cookie methodPost "/settings/js-plugins" "name=my-plugin&source=two()"
       liftIO $ ("already exists" `B.isInfixOf` LB.toStrict (simpleBody res)) `shouldBe` True
+
+  describe "Targets in Settings" do
+    it "are made by the backend the form names, and refused for an unknown one" do
+      cookie <- login
+      added <- send cookie methodPost "/settings/targets" "type=fs&path=%2Ftmp%2Ffilehub-added-target"
+      liftIO $ simpleStatus added `shouldBe` toEnum 200
+      liftIO $ ("fs: /tmp/filehub-added-target" `B.isInfixOf` LB.toStrict (simpleBody added)) `shouldBe` True
+      unknown <- send cookie methodPost "/settings/targets" "type=ftp&path=example.com"
+      liftIO $ simpleStatus unknown `shouldBe` toEnum 400
   where
     patchedEnv = do
       env <- defaultEnv

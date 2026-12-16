@@ -19,7 +19,7 @@ module Filehub.Server.Settings
 
 import Filehub.Prelude
 import Control.Monad.Reader (ask)
-import Data.ClientPath (AbsPath(..), Root(..))
+import Data.ClientPath (Root(..))
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Locale (Locale(..))
@@ -32,10 +32,9 @@ import Filehub.Types
 import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
 import System.Directory (doesFileExist)
-import Target.File (FileSys, Target(..))
-import Target.File qualified as FS
-import Target.S3 qualified as S3
-import Target.Types (AnyTarget(..), TargetId, getTargetId, handleTarget, targetHandler)
+import Filehub.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, targetRoot)
+import Target.Types (AnyTarget(..), TargetId, getTargetId)
+import Text.Toml (TomlValue(..))
 import Filehub.Template.Settings qualified as Template
 import Filehub.Server.Profile qualified as Profile
 
@@ -258,15 +257,15 @@ pluginReplace n newP = map \p ->
 settingsAddTarget :: SessionId -> ConfirmLogin -> AddTargetForm -> Filehub (Html ())
 settingsAddTarget sessionId _ form = do
   env <- ask
-  tgt <- case form.targetType of
-    "fs" -> do
-      t <- FS.initialize FS.Config { root = txt_unpack form.targetPath }
-      pure (AnyTarget t)
-    "s3" -> do
-      t <- S3.initialize S3.Config { bucket = txt_unpack form.targetPath }
-      pure (AnyTarget t)
-    other ->
-      throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{other}|] }))
+  -- The form has the backend and the one setting it asks for (Backend.field).
+  let typ = form.targetType
+      settings b = map_singleton b (TString form.targetPath)
+  tgt <- case lookupBackend typ of
+    Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
+    Just (SomeBackend b) ->
+      openTarget typ (settings b.field) >>= either
+        (\e -> throwIO (HTTPError (err400 { errBody = [i|#{e}|] })))
+        pure
 
   let tid = getTargetId tgt
   atomically do
@@ -343,10 +342,7 @@ settingsUpdateAppearance sessionId _ form = do
 
 mkTargetSessionData :: AnyTarget -> IO TargetSessionData
 mkTargetSessionData tgt = do
-  let initDir = case handleTarget tgt [ targetHandler @FileSys \(FileBackend { root = Root (AbsPath p) }) -> AbsPath p ] of
-                  Just d  -> d
-                  Nothing -> AbsPath ""
-  currentDir   <- newTVarIO initDir
+  currentDir   <- newTVarIO (coerce (targetRoot tgt))   -- it starts at the root
   sortedFileBy <- newTVarIO ByModifiedDown
   selected     <- newTVarIO NoSelection
   pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected }

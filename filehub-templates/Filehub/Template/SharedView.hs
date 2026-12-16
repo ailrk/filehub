@@ -21,9 +21,7 @@ import Filehub.Types (Display(..))
 import Lucid
 import Network.Mime.Extended (isMime)
 import System.FilePath (takeFileName)
-import Target.File (FileSys)
-import Target.S3 (S3)
-import Target.Types (targetHandler, handleTarget, AnyTarget, DummyTarget)
+import Target.Types (AnyTarget)
 
 
 -- | Full-page shared link viewer.

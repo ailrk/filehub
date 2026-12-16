@@ -16,9 +16,7 @@ import Filehub.Auth.Types qualified as Auth.Simple
 import Filehub.Locale (Locale (..))
 import Filehub.Plugin (StaticPlugins, JsPluginSource)
 import Filehub.Theme (Theme (..), CustomTheme)
-import Target.File (FileSys)
-import Target.Types qualified as Target
-import Target.S3 (S3)
+import Text.Toml (TomlTable)
 import Log (LogLevel (..))
 
 
@@ -47,9 +45,12 @@ newtype CustomThemeDark       = CustomThemeDark       { unCustomThemeDark       
 newtype CustomThemeLight      = CustomThemeLight      { unCustomThemeLight      :: CustomTheme }              deriving (Show)
 
 
-data TargetConfig
-  = FSTargetConfig (Target.Config FileSys)
-  | S3TargetConfig (Target.Config S3)
+-- | A [[target]]: its backend (the table's `type`) and the rest of the table,
+-- which only that backend reads (see Filehub.Backend).
+data TargetConfig = TargetConfig
+  { backend  :: Text
+  , settings :: TomlTable
+  }
   deriving (Show, Eq)
 
 

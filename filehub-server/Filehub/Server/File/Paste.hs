@@ -25,8 +25,7 @@ import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader)
 import System.FilePath (takeFileName, (</>), splitExtension, splitDirectories)
 import Data.ClientPath ((<./>))
-import Target.File (FileSys)
-import Target.Types (handleTarget, targetHandler)
+import Filehub.Backend (Capabilities(..), targetCapabilities)
 import Target.Types (AnyTarget, getTargetId, TargetId)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import UnliftIO.Async (pooledForConcurrentlyN_)
@@ -105,13 +104,13 @@ createPasteTasks mode sessionId toDir to selections = do
             subTasks <- for children \child ->
               tasksFor env from child (dst <./> AbsPath (coerce takeFileName child.path))
             pure (Just (CreateDir to dst (catMaybes subTasks)))
-      _ | isFileSystem to -> pure (Just (PasteLink to file.path dst))
+      _ | canHoldLinks to -> pure (Just (PasteLink to file.path dst))
         | otherwise -> do
             let linkPath = file.path
             logAttention_ [i|[p4l7nk] paste: skipping symlink #{show linkPath}, the destination can't hold links|]
             pure Nothing
 
-    isFileSystem t = isJust (handleTarget t [ targetHandler @FileSys (const ()) ])
+    canHoldLinks t = maybe False (.symlinks) (targetCapabilities t)
 
 
 -- | The path itself if it's free, else the first free "name (n).ext".
