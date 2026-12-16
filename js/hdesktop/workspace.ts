@@ -215,7 +215,7 @@ function renderWorkspaces(doc: WorkspaceDoc): void {
 }
 
 function renderWindows(doc: WorkspaceDoc): void {
-  const wanted = new Map(Doc.live(doc, 'windows').map(w => [w.id, w]));
+  const wanted = new Map(Doc.visibleWindows(doc).map(w => [w.id, w]));
 
   for (const [id, w] of windows) {
     if (w.synced && w.shown && !wanted.has(id)) closeWindowNow(id);
@@ -607,6 +607,33 @@ function addWorkspace(): void {
   switchWorkspace(id);
 }
 
+/**
+ * Delete a workspace and everything on it, after asking. The last one stays:
+ * there must always be a workspace to show.
+ */
+function deleteWorkspace(id: string): void {
+  if (!store) return;
+  const doc = store.doc();
+  const all = Doc.live(doc, 'workspaces');
+  const ws = all.find(w => w.id === id);
+  if (!ws || all.length <= 1) return;
+
+  const count = (n: number, what: string) => n ? `${n} ${what}${n === 1 ? '' : 's'}` : '';
+  const contents = [
+    count(Doc.visibleWindows(doc).filter(w => w.meta.workspaceId === id).length, 'window'),
+    count(Doc.live(doc, 'hLinks').filter(h => h.target.workspaceId === id).length, 'Home link'),
+  ].filter(Boolean).join(' and ');
+  closeWsPopup();
+  if (!confirm(`Delete workspace "${ws.name}"?${contents ? ` Its ${contents} will be removed too.` : ''} This can't be undone.`)) return;
+
+  if (id === activeWorkspaceId) switchWorkspace(all.find(w => w.id !== id)!.id);
+  store.edit((d, stamp) => Doc.removeWorkspace(d, id, stamp));
+  // Windows that aren't in the doc (local to this tab) go too, then the layer.
+  for (const [winId, mw] of windows) if (mw.workspaceId === id) closeWindowNow(winId);
+  workspaceLayers.get(id)?.remove();
+  workspaceLayers.delete(id);
+}
+
 /** Show another workspace in this tab. Local: other tabs keep showing theirs. */
 function switchWorkspace(toId: string): void {
   if (toId === activeWorkspaceId) return;
@@ -792,12 +819,25 @@ function toggleWsPopup(): void {
   wsPopup = document.createElement('div');
   wsPopup.className = 'filehub-ws-popup';
 
-  for (const ws of Doc.live(store.doc(), 'workspaces')) {
+  const all = Doc.live(store.doc(), 'workspaces');
+  for (const ws of all) {
+    const row = document.createElement('div');
+    row.className = 'filehub-ws-popup-row';
     const item = document.createElement('button');
     item.className = 'filehub-ws-popup-item' + (ws.id === activeWorkspaceId ? ' active' : '');
     item.textContent = ws.name;
     item.addEventListener('click', () => switchWorkspace(ws.id));
-    wsPopup.appendChild(item);
+    row.appendChild(item);
+    if (all.length > 1) {
+      const del = document.createElement('button');
+      del.className = 'filehub-ws-popup-delete';
+      del.title = `Delete "${ws.name}"`;
+      del.setAttribute('aria-label', del.title);
+      del.innerHTML = '<i class="bx bx-trash"></i>';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteWorkspace(ws.id); });
+      row.appendChild(del);
+    }
+    wsPopup.appendChild(row);
   }
 
   const sep = document.createElement('div');

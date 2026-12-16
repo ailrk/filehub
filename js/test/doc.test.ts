@@ -421,3 +421,46 @@ test('pruneTombstones drops only old tombstones', () => {
   const pruned = Doc.pruneTombstones(r.doc, 10_000, 5_000);
   assert.deepEqual(Object.keys(pruned.windows).sort(), ['alive', 'recent']);
 });
+
+
+test('removing a workspace removes everything on it, and nothing else', () => {
+  const at = (wall: number, replica = 'a'): Stamp => ({ wall, counter: 0, replica });
+  const win = (ws: string) => ({
+    meta: { pluginName: 'P', title: 'T', workspaceId: ws },
+    geometry: { x: 0, y: 0, width: 100, height: 100 }, minimized: false,
+  });
+  const link = (ws: string) => ({
+    target: { workspaceId: ws, targetId: 't', path: '/f', clientPath: 'f', mime: 'text/plain', icon: 'file', mtime: '', atime: '', size: '1' },
+    position: { x: 0, y: 0 }, label: null,
+  });
+  let doc = Doc.create(Doc.emptyDoc(), 'workspaces', 'W', { name: 'Doomed' }, at(1));
+  doc = Doc.create(doc, 'windows', 'w1', win('W'), at(2));
+  doc = Doc.create(doc, 'windows', 'w2', win('W'), at(2));
+  doc = Doc.create(doc, 'windows', 'keep', win(Doc.DEFAULT_WORKSPACE_ID), at(2));
+  const inside = { fromWindowId: 'w1', toWindowId: 'w2', toPortName: 'in' };
+  const across = { fromWindowId: 'keep', toWindowId: 'w1', toPortName: 'in' };
+  doc = Doc.create(doc, 'cables', Doc.cableId(inside), { ends: inside }, at(3));
+  doc = Doc.create(doc, 'cables', Doc.cableId(across), { ends: across }, at(3));
+  doc = Doc.setWindowState(doc, 'w1', 'k', 1, at(3));
+  doc = Doc.setWindowState(doc, 'keep', 'k', 1, at(3));
+  doc = Doc.create(doc, 'hLinks', 'h1', link('W'), at(3));
+  doc = Doc.create(doc, 'hLinks', 'h2', link(Doc.DEFAULT_WORKSPACE_ID), at(3));
+  doc = Doc.placeToolIcon(doc, 'W', 'tool', { x: 1, y: 1 }, at(3));
+  doc = Doc.placeToolIcon(doc, Doc.DEFAULT_WORKSPACE_ID, 'tool', { x: 1, y: 1 }, at(3));
+
+  const removed = Doc.removeWorkspace(doc, 'W', at(10));
+  const ids = (t: TableName) => Doc.live(removed, t).map(e => e.id).sort();
+  assert.deepEqual(ids('workspaces'), [Doc.DEFAULT_WORKSPACE_ID]);
+  assert.deepEqual(ids('windows'), ['keep']);
+  assert.deepEqual(ids('cables'), [], 'cables inside it, and to it from other workspaces');
+  assert.deepEqual(ids('windowState'), [Doc.windowStateId('keep', 'k')]);
+  assert.deepEqual(ids('hLinks'), ['h2']);
+  assert.deepEqual(ids('toolIcons'), [Doc.toolIconId(Doc.DEFAULT_WORKSPACE_ID, 'tool')]);
+
+  // Moving one of its windows elsewhere at the same time revives that window
+  // (an edit wins over a delete), but it stays hidden: its workspace is gone.
+  const moved = Doc.update(doc, 'windows', 'w1', 'geometry', { x: 5, y: 5, width: 100, height: 100 }, at(11, 'b'));
+  const merged = Doc.mergeDocs(removed, moved);
+  assert.deepEqual(Doc.visibleWindows(merged).map(w => w.id), ['keep']);
+  assert.deepEqual(Doc.visibleCables(merged), []);
+});

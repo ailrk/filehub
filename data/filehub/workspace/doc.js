@@ -220,6 +220,28 @@ export function remove(doc, table, id, stamp) {
         return doc;
     return writeEntry(doc, table, id, { alive: reg(false, stamp) });
 }
+/**
+ * Delete a workspace and everything on it: its windows (with their cables,
+ * saved state and shared texts), its Home links and its tool icon places.
+ * Tombstones, like any delete. An edit made at the same time elsewhere
+ * revives the entry it edits (see update), but a window whose workspace is
+ * gone is never shown (visibleWindows), so the workspace stays deleted.
+ */
+export function removeWorkspace(doc, workspaceId, stamp) {
+    const windowIds = new Set(live(doc, 'windows').filter(w => w.meta.workspaceId === workspaceId).map(w => w.id));
+    const doomed = [
+        ['workspaces', workspaceId],
+        ...[...windowIds].map(id => ['windows', id]),
+        ...live(doc, 'cables').filter(c => windowIds.has(c.ends.fromWindowId) || windowIds.has(c.ends.toWindowId))
+            .map(c => ['cables', c.id]),
+        ...live(doc, 'windowState').filter(s => windowIds.has(s.owner.windowId)).map(s => ['windowState', s.id]),
+        ...live(doc, 'textRuns').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textRuns', t.id]),
+        ...live(doc, 'textDeletes').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textDeletes', t.id]),
+        ...live(doc, 'hLinks').filter(h => h.target.workspaceId === workspaceId).map(h => ['hLinks', h.id]),
+        ...live(doc, 'toolIcons').filter(t => t.owner.workspaceId === workspaceId).map(t => ['toolIcons', t.id]),
+    ];
+    return doomed.reduce((d, [table, id]) => remove(d, table, id, stamp), doc);
+}
 /** One id per connection, so two replicas making the same connection create one cable. */
 export function cableId(ends) {
     return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
@@ -282,13 +304,17 @@ export function live(doc, table) {
         .map(id => get(doc, table, id))
         .filter((x) => x !== null);
 }
+/** Windows to show: live, in a live workspace. */
+export function visibleWindows(doc) {
+    return live(doc, 'windows').filter(w => get(doc, 'workspaces', w.meta.workspaceId) !== null);
+}
 /**
- * Cables to draw: live, with both windows live. Closing a window doesn't delete
+ * Cables to draw: live, with both windows shown. Closing a window doesn't delete
  * its cables; they're hidden, and come back if the window does.
  */
 export function visibleCables(doc) {
-    return live(doc, 'cables').filter(c => get(doc, 'windows', c.ends.fromWindowId) !== null &&
-        get(doc, 'windows', c.ends.toWindowId) !== null);
+    const shown = new Set(visibleWindows(doc).map(w => w.id));
+    return live(doc, 'cables').filter(c => shown.has(c.ends.fromWindowId) && shown.has(c.ends.toWindowId));
 }
 /**
  * Convert a v1 doc. v1 timestamps become stamps from replica 'v1'.
