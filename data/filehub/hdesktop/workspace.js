@@ -22,6 +22,7 @@
  * synced, synced with shared plugin state (CRDT), or synced but offline.
  */
 import { createWindow } from '../widget.js';
+import { i18n } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as Doc from '../workspace/doc.js';
 import * as Text from '../workspace/text.js';
@@ -62,6 +63,13 @@ export function init(theStore, theKinds) {
     workspaceBtnEl.addEventListener('click', toggleWsPopup);
     chipContainer = document.createElement('div');
     chipContainer.className = 'filehub-taskbar-chips';
+    // The sidebar's toggle, left of the workspaces (Home has no control panel).
+    const sidebarBtn = document.createElement('button');
+    sidebarBtn.className = 'filehub-taskbar-panel-btn tooltip';
+    sidebarBtn.setAttribute('data-action', 'toggle-sidebar');
+    sidebarBtn.setAttribute('data-tooltip', i18n().toggle_sidebar);
+    sidebarBtn.innerHTML = '<i class="bx bx-sidebar"></i>';
+    taskbar.appendChild(sidebarBtn);
     taskbar.appendChild(workspaceBtnEl);
     taskbar.appendChild(chipContainer);
     taskbar.appendChild(makeTaskbarPanel());
@@ -679,6 +687,15 @@ function makeTaskbarPanel() {
         lockOverlay; // referenced to keep alive; visibility controlled by CSS
     });
     panel.appendChild(lockBtn);
+    // Light or dark: the icon shows what a click switches to (see handleToggleTheme in main.ts).
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+    const themeBtn = document.createElement('button');
+    themeBtn.className = 'filehub-taskbar-panel-btn tooltip';
+    themeBtn.setAttribute('data-action', 'toggle-theme');
+    themeBtn.dataset.currentTheme = dark ? 'dark' : 'light';
+    themeBtn.setAttribute('data-tooltip', dark ? i18n().control_panel_light : i18n().control_panel_dark);
+    themeBtn.innerHTML = `<i class="bx ${dark ? 'bxs-sun' : 'bxs-moon'}"></i>`;
+    panel.appendChild(themeBtn);
     const settingsBtn = document.createElement('button');
     settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
     settingsBtn.setAttribute('data-tooltip', 'Settings');

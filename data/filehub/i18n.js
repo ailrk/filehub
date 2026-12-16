@@ -23,6 +23,7 @@ export const defaultI18n = {
     placeholder_newfoler: 'folder name',
     control_panel_dark: 'Dark',
     control_panel_light: 'Light',
+    toggle_sidebar: 'Toggle sidebar',
     new_file: 'New File',
     new_folder: 'New Folder',
     upload: 'Upload',

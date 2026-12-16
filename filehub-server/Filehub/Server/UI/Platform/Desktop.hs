@@ -70,6 +70,7 @@ i18nPayload readOnly p = "window.filehubI18n=" <> obj <> ";"
       , kv "placeholder_newfoler" p.placeholder_newfoler
       , kv "control_panel_dark"  p.control_panel_dark
       , kv "control_panel_light" p.control_panel_light
+      , kv "toggle_sidebar"      p.toggle_sidebar
       , kv "new_file"            p.control_panel_new_file
       , kv "new_folder"          p.control_panel_new_folder
       , kv "upload"              p.control_panel_upload

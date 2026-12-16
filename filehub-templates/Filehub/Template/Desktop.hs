@@ -101,8 +101,8 @@ toolBar = do
       searchBar'
 
 
--- | The control panel. On the Home desktop there are no files to act on, so
--- it only has the sidebar toggle and the theme toggle.
+-- | The control panel: actions on files, so the Home desktop has none. The
+-- sidebar and theme toggles are on the taskbar (js/hdesktop/workspace.ts).
 controlPanel :: Template (Html ())
 controlPanel = do
   TargetView { target } <- asks (.currentTarget)
@@ -112,10 +112,7 @@ controlPanel = do
 
 
 homeControlPanel :: Template (Html ())
-homeControlPanel = do
-  toggle <- toggleSidebarBtn
-  theme  <- themeBtn
-  pure (div_ [ id_ Template.controlPanelId ] (toggle <> theme))
+homeControlPanel = pure mempty
 
 
 fileControlPanel :: Template (Html ())
@@ -129,10 +126,10 @@ fileControlPanel = join do
     <*> pasteBtn
     <*> deleteBtn
     <*> cancelBtn
-    <*> themeBtn
+    <*> pure mempty   -- theme: on the taskbar
     <*> logoutBtn
     <*> (Just <$> sortBtn)
-    <*> (Just <$> toggleSidebarBtn)
+    <*> pure Nothing  -- sidebar: on the taskbar
     <*> (Just <$> layoutBtn)
     <*> pure Nothing
     <*> (Just <$> shareLinksBtn)
@@ -246,18 +243,6 @@ cancelBtn = do
         i_ [ class_ "bx bxs-message-alt-x" ] mempty
 
 
-toggleSidebarBtn :: Template (Html ())
-toggleSidebarBtn = do
-  Phrase { toggle_sidebar } <- phrase <$> asks (.locale)
-  pure do
-    button_ [ class_ "btn btn-control tooltip"
-            , type_ "button"
-            , term "data-action" "toggle-sidebar"
-            , term "data-tooltip" toggle_sidebar
-            ] do
-      i_ [ class_ "bx bx-sidebar" ] mempty
-
-
 logoutBtn :: Template (Html ())
 logoutBtn = do
   Phrase { confirm_logout } <- phrase <$> asks (.locale)
@@ -269,23 +254,6 @@ logoutBtn = do
             ]) do
       span_ [ class_ "field " ] do
         i_ [ class_ "bx bx-power-off" ] mempty
-
-
-themeBtn :: Template (Html ())
-themeBtn = do
-  Phrase { control_panel_dark, control_panel_light } <- phrase <$> asks (.locale)
-  theme <- asks (.theme)
-  pure do
-    let (tooltip, iconClass, themeName) = case theme of
-          Light -> (control_panel_dark,  "bx bxs-moon", "light" :: Text)
-          Dark  -> (control_panel_light, "bx bxs-sun",  "dark"  :: Text)
-    button_ [ class_ "btn btn-control tooltip"
-            , type_ "button"
-            , term "data-action" "toggle-theme"
-            , term "data-current-theme" themeName
-            , term "data-tooltip" tooltip
-            ] do
-      i_ [ class_ iconClass ] mempty
 
 
 layoutBtn :: Template (Html ())
