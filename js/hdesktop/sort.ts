@@ -78,7 +78,7 @@ function updateSortIcons(sort: string): void {
     if (!isActive) {
       icon.className = 'bx bx-sort';
     } else {
-      icon.className = sort.endsWith('Down') ? 'bx bxs-down-arrow' : 'bx bxs-up-arrow';
+      icon.className = sort.endsWith('Down') ? 'bx bx-down-arrow-alt' : 'bx bx-up-arrow-alt';  // as sortIcon* in Template/Common.hs
     }
   });
 }

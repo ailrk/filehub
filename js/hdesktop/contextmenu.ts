@@ -112,6 +112,9 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
     }));
   }
 
+  // Groups: open | change it | send it, read about it | delete (last, in red)
+  const sep = () => menu.appendChild(document.createElement('hr'));
+  sep();
   menu.appendChild(makeItem(t.copy, 'bxs-copy-alt', {
     'hx-get': `/files/copy1?file=${enc}`, 'hx-target': '#control-panel', 'hx-swap': 'outerHTML',
   }));
@@ -120,17 +123,7 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
     menu.appendChild(makeItem(t.cut, 'bx-cut', {
       'hx-get': `/files/cut1?file=${enc}`, 'hx-target': '#control-panel', 'hx-swap': 'outerHTML',
     }));
-  }
-
-  const dl = document.createElement('a');
-  dl.className = 'dropdown-item';
-  const dlTarget = Client.getCurrentTargetId();
-  dl.href = `/download?file=${enc}${dlTarget ? `&target=${encodeURIComponent(dlTarget)}` : ''}`;
-  dl.innerHTML = `<i class="bx bx-download"></i><span>${t.download}</span>`;
-  menu.appendChild(dl);
-
-  if (!readOnly) {
-    const renameEl = makeClickItem(t.rename, 'bxs-rename', () => {
+    menu.appendChild(makeClickItem(t.rename, 'bxs-rename', () => {
       const filename = decodeURIComponent(path).split('/').pop() ?? path;
       const modal = makeModal('rename-modal');
       const content = modal.querySelector('.modal-content')!;
@@ -148,35 +141,23 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
       appendModal(modal);
       htmx.process(modal);
       (modal.querySelector('input[name="new"]') as HTMLInputElement | null)?.select();
-    });
-    menu.appendChild(renameEl);
-
-    menu.appendChild(makeItem(t.delete, 'bxs-trash', {
-      'hx-delete': `/files/delete?file=${enc}`,
-      'hx-swap': 'none', 'hx-confirm': t.confirmDelete1.replace('{}', path),
     }));
   }
 
-  const shareEl = makeClickItem(t.share, 'bxs-share-alt', () => {
-    showShareModal(path);
-  });
-  menu.appendChild(shareEl);
+  sep();
+  const dl = document.createElement('a');
+  dl.className = 'dropdown-item';
+  const dlTarget = Client.getCurrentTargetId();
+  dl.href = `/download?file=${enc}${dlTarget ? `&target=${encodeURIComponent(dlTarget)}` : ''}`;
+  dl.innerHTML = `<i class="bx bx-download"></i><span>${t.download}</span>`;
+  menu.appendChild(dl);
 
-  const detailEl = makeClickItem(t.details, 'bx-detail', () => {
-    showFileDetailModal(
-      item.dataset.name ?? '',
-      item.dataset.mtime ?? '',
-      item.dataset.atime ?? '',
-      item.dataset.size ?? '0',
-      item.dataset.mime ?? '',
-    );
-  });
-  menu.appendChild(detailEl);
+  menu.appendChild(makeClickItem(t.share, 'bxs-share-alt', () => showShareModal(path)));
 
   if (!isHomeTarget()) {
     const targetId = getActiveTargetId();
     if (targetId) {
-      const addToHomeEl = makeClickItem('Add to Home', 'bxs-home', () => {
+      menu.appendChild(makeClickItem('Add to Home', 'bxs-home', () => {
         Workspace.addHLink(
           targetId, path, path,
           item.dataset.mime  ?? '',
@@ -187,10 +168,28 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
           item.dataset.name  ?? null,
         );
         Home.refresh();
-      });
-      menu.appendChild(document.createElement('hr'));
-      menu.appendChild(addToHomeEl);
+      }));
     }
+  }
+
+  menu.appendChild(makeClickItem(t.details, 'bx-detail', () => {
+    showFileDetailModal(
+      item.dataset.name ?? '',
+      item.dataset.mtime ?? '',
+      item.dataset.atime ?? '',
+      item.dataset.size ?? '0',
+      item.dataset.mime ?? '',
+    );
+  }));
+
+  if (!readOnly) {
+    sep();
+    const del = makeItem(t.delete, 'bxs-trash', {
+      'hx-delete': `/files/delete?file=${enc}`,
+      'hx-swap': 'none', 'hx-confirm': t.confirmDelete1.replace('{}', path),
+    });
+    del.classList.add('urgent');
+    menu.appendChild(del);
   }
 
   const plugins = pluginItems({ filePath: path, fileName: item.dataset.name ?? '', mimeType: item.dataset.mime ?? '' });
@@ -214,12 +213,8 @@ function buildMenuMany(paths: string[], readOnly: boolean): HTMLElement {
   menu.appendChild(countEl);
   menu.appendChild(document.createElement('hr'));
 
+  const fileParams = paths.map(p => `file=${encodeURIComponent(p)}`).join('&');
   if (!readOnly) {
-    const fileParams = paths.map(p => `file=${encodeURIComponent(p)}`).join('&');
-    menu.appendChild(makeItem(t.delete, 'bxs-trash', {
-      'hx-delete': `/files/delete?${fileParams}`,
-      'hx-swap': 'none', 'hx-confirm': t.confirmDeleteLocal.replace('{}', String(paths.length)),
-    }));
     menu.appendChild(makeItem(t.copy, 'bxs-copy-alt', {
       'hx-get': `/files/copy?${fileParams}`, 'hx-target': '#control-panel', 'hx-swap': 'outerHTML',
     }));
@@ -228,17 +223,27 @@ function buildMenuMany(paths: string[], readOnly: boolean): HTMLElement {
     }));
   }
 
-  const fileParams2 = paths.map(p => `file=${encodeURIComponent(p)}`).join('&');
   const dl = document.createElement('a');
   dl.className = 'dropdown-item';
   const dlTarget2 = Client.getCurrentTargetId();
-  dl.href = `/download?${fileParams2}${dlTarget2 ? `&target=${encodeURIComponent(dlTarget2)}` : ''}`;
+  dl.href = `/download?${fileParams}${dlTarget2 ? `&target=${encodeURIComponent(dlTarget2)}` : ''}`;
   dl.innerHTML = `<i class="bx bx-download"></i><span>${t.download}</span>`;
   menu.appendChild(dl);
 
   menu.appendChild(makeItem(t.cancel, 'bx-message-alt-x', {
     'hx-post': '/cancel', 'hx-swap': 'none',
   }));
+
+  // Last and in red, as in the one-file menu
+  if (!readOnly) {
+    menu.appendChild(document.createElement('hr'));
+    const del = makeItem(t.delete, 'bxs-trash', {
+      'hx-delete': `/files/delete?${fileParams}`,
+      'hx-swap': 'none', 'hx-confirm': t.confirmDeleteLocal.replace('{}', String(paths.length)),
+    });
+    del.classList.add('urgent');
+    menu.appendChild(del);
+  }
 
   htmx.process(menu);
   return menu;

@@ -740,6 +740,16 @@ function makeTaskbarPanel() {
     debugBtn.setAttribute('data-action', 'debug-window');
     debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
     panel.appendChild(debugBtn);
+    // Last, and red only on hover: the one way out, from any target (Home too).
+    if (!i18n().noLogin) {
+        const logoutBtn = document.createElement('button');
+        logoutBtn.className = 'filehub-taskbar-panel-btn filehub-taskbar-logout tooltip';
+        logoutBtn.setAttribute('data-tooltip', 'Log out');
+        logoutBtn.setAttribute('hx-post', '/logout');
+        logoutBtn.setAttribute('hx-confirm', i18n().confirm_logout);
+        logoutBtn.innerHTML = '<i class="bx bx-log-out"></i>';
+        panel.appendChild(logoutBtn);
+    }
     htmx.process(panel);
     return panel;
 }

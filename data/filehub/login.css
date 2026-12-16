@@ -1,10 +1,20 @@
+/* The app's font and corners (style.css isn't loaded here) */
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-sm: 7px;
+  --radius-lg: 14px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
 html, body {
   height: 100%;
   margin: 0;
-  font-family: var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-family: var(--font);
   background: var(--background2);
   color: var(--frontground);
 }
+
+input, button { font: inherit; }
 
 #login-form {
   display: flex;
@@ -14,6 +24,21 @@ html, body {
   flex-direction: column;
   animation: fadeIn 600ms var(--ease, ease);
 }
+
+/* The mascot and name above the form */
+.login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+
+.login-brand-logo { width: 56px; height: 56px; }
 
 #login-form .panel {
   user-select: none;
@@ -97,6 +122,16 @@ html, body {
 
 #login-form button:active { transform: translateY(1px); }
 
+/* Signing in is the page's one action: the accent colour */
+#login-form .login-submit {
+  margin-top: 0.3rem;
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+}
+
+#login-form .login-submit:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
+
 #login-error.show {
   color: var(--danger);
   font-size: 0.9rem;
@@ -159,9 +194,11 @@ html, body {
 #top-bar {
   position: fixed;
   top: 0;
-  left: 0;
+  right: 0;
   padding: 8px;
 }
+
+#top-bar .btn-control { color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

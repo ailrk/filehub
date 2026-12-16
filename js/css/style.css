@@ -9,7 +9,9 @@
   --normal: 190ms;
   --slow:   300ms;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  /* Named fallbacks before the generic one: on Linux, bare "monospace" can land on a serif-looking face */
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas,
+               "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
 
 /*
@@ -181,7 +183,7 @@ hr {
 .dropdown-content {
   position: absolute;
   background: var(--background1);
-  border: 1px solid color-mix(in srgb, var(--frontground) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--frontground) 14%, transparent);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   padding: 4px;
@@ -190,6 +192,8 @@ hr {
   min-width: 160px;
   animation: popIn 120ms var(--ease);
 }
+
+.dropdown-content hr { margin: 4px 8px; }
 
 .dropdown-content.closing {
   animation: popOut 100ms var(--ease) forwards;
@@ -200,13 +204,13 @@ hr {
   align-items: center;
   gap: 0.6em;
   cursor: pointer;
-  padding: 0.55em 0.9em;
+  padding: 0.45em 0.8em;
   white-space: nowrap;
   border-radius: var(--radius-sm);
   transition: background var(--fast) var(--ease);
   color: var(--frontground);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
 }
 
 .dropdown-item i { font-size: 1em; color: var(--muted); flex-shrink: 0; }
@@ -218,6 +222,8 @@ hr {
 
 .dropdown-item.urgent { color: var(--danger); }
 .dropdown-item.urgent i { color: var(--danger); }
+.dropdown-item.urgent:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.dropdown-item.urgent:hover i { color: var(--danger); }
 
 .dropdown-item.no-effect { cursor: default; color: var(--muted); font-size: 0.8rem; }
 .dropdown-item.no-effect:hover { background: transparent; }
@@ -2108,7 +2114,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   color: var(--danger);
   flex: 1;
   white-space: pre-wrap;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   padding: 4px 0;
 }
 
@@ -2151,7 +2157,10 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   margin-top: 6px;
 }
 
-.add-target-form select { width: 120px; }
+/* Settings' fields: the size of the text around them, not of a login form */
+.settings-panel .form-control { padding: 0.45rem 0.7rem; font-size: 0.88rem; }
+
+.add-target-form select { width: 140px; }
 .add-target-form input  { flex: 1; min-width: 140px; }
 
 /* Appearance */
@@ -2188,7 +2197,8 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   cursor: pointer;
 }
 
-.appearance-row select { flex: 1; }
+.appearance-row select { flex: 0 1 260px; }
+.settings-appearance form > .btn { align-self: flex-start; min-width: 96px; }
 
 
 /* ---------- View loading ---------- */
@@ -2236,15 +2246,20 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   filter: drop-shadow(0 var(--u) calc(var(--u) * 2) rgba(0, 0, 0, 0.18));
 }
 
-/* Photos and videos: the whole picture, uncropped, fitted into the square */
+/* Photos and videos: the whole picture, uncropped, fitted into the square.
+   Sized by the picture itself (not stretched to the square), so its own
+   corners are the ones rounded, and its shadow follows its edges. Absolute,
+   so the square bounds it: a grid row's 100% wouldn't stop a tall picture. */
 .file-art[data-art="photo"] img,
 .file-art[data-art="photo"] video {
   position: absolute;
   inset: 0;
+  margin: auto;
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: calc(var(--u) * 5);
+  box-shadow: 0 var(--u) calc(var(--u) * 3) rgba(0, 0, 0, 0.18);
 }
 /* Pictures cast no drop shadow of their own box */
 .file-art[data-art="photo"] { filter: none; }

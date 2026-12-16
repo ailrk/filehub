@@ -40,12 +40,12 @@ textarea:focus {
   height: 100vh;
   --sidebar-width: 240px;
   column-gap: 0;
+  /* One header row: where you are and search, then the file actions */
   grid-template-areas:
-    "side-bar control-panel"
-    "side-bar tool-bar"
-    "side-bar view";
-  grid-template-columns: var(--sidebar-width) 1fr;
-  grid-template-rows: auto auto 1fr;
+    "side-bar tool-bar control-panel"
+    "side-bar view     view";
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
   overflow: hidden;
   transition: grid-template-columns 0.3s var(--ease);
 }
@@ -61,9 +61,17 @@ textarea:focus {
   background-color: var(--background1);
   display: flex;
   align-items: center;
-  padding: 5px 8px;
+  padding: 0 12px 0 4px;
   gap: 2px;
   border-bottom: 1px solid var(--border);
+}
+
+/* Groups of actions, set apart by a hairline */
+#control-panel .control-panel-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--border);
 }
 
 #side-bar {
@@ -81,10 +89,11 @@ textarea:focus {
   top: 0;
   background: var(--background1);
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  min-height: 52px;
   overflow: hidden;
-  padding: 3px 0;
+  padding: 0 4px 0 12px;
   border-bottom: 1px solid var(--border);
   transition: box-shadow 0.5s var(--ease);
 }
@@ -92,11 +101,11 @@ textarea:focus {
 #filehub-plugins { display: none; }
 
 #tool-bar #path-breadcrumb {
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   scrollbar-width: none;
-  overflow-y: auto;
-  width: 50%;
-  padding-left: 1rem;
+  overflow-x: auto;
 }
 
 #tool-bar #tool-bar-right { display: flex; }
@@ -108,9 +117,27 @@ textarea:focus {
   height: 30px;
 }
 
+/* A compact search field with a magnifier */
 #tool-bar #search-bar {
-  padding-right: 2rem;
-  flex: 0.8;
+  position: relative;
+  flex: 0 1 280px;
+  min-width: 160px;
+}
+#tool-bar #search-bar::before {
+  content: "\ebf7";   /* boxicons bx-search */
+  font-family: 'boxicons';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+#tool-bar #search-bar .form-control {
+  height: 34px;
+  padding: 0 10px 0 32px;
+  font-size: 0.88rem;
+  border-radius: var(--radius);
 }
 
 #view {
@@ -141,17 +168,13 @@ textarea:focus {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 10px;
+  padding: 10px 8px 8px;
   transition: background var(--fast) var(--ease),
               border-color var(--fast) var(--ease),
               box-shadow var(--fast) var(--ease);
 }
 
-.thumbnail:hover {
-  background: var(--background2);
-  border-color: var(--border);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
+.thumbnail:hover { background: var(--hover); }
 
 .thumbnail-preview {
   width: 108px;
@@ -163,25 +186,26 @@ textarea:focus {
   pointer-events: none;
 }
 
-/* The grid's icons (see "File art" in style.css) */
-.thumbnail-preview { align-items: center; }
+/* The grid's icons (see "File art" in style.css), on the label: a wide
+   picture sits just above its name, not floating mid-square */
+.thumbnail-preview { align-items: flex-end; }
+.thumbnail-preview .file-art[data-art="photo"] :is(img, video) { margin-bottom: 0; }
 .thumbnail-preview .file-art { --art: 108px; }   /* the preview's full size */
 .thumbnail:hover .file-art-play { opacity: 0; }   /* the video plays on hover */
 
+/* Two lines at most (the full name is the tile's title), centred */
 .thumbnail-name {
   display: -webkit-box;
-  line-height: 1.2;
-  min-height: calc(1.2em * 4);
-  margin-top: 6px;
-  font-size: 0.9rem;
-  -webkit-line-clamp: 4;
+  line-height: 1.3;
+  min-height: calc(1.3em * 2);
+  margin-top: 8px;
+  font-size: 0.8rem;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   text-overflow: ellipsis;
-  word-break: break-all;
-  hyphens: manual;
+  word-break: break-word;
   overflow: hidden;
-  text-align: justify;
-  text-align-last: center;
+  text-align: center;
   pointer-events: none;
 }
 
@@ -201,8 +225,9 @@ textarea:focus {
 
 .breadcrumb li {
   display: inline-block;
-  margin: 1rem 0;
   padding: 5px 6px;
+  font-size: 0.95rem;
+  color: var(--muted);
   border-radius: var(--radius-sm);
   transition: background var(--fast) var(--ease);
 }
@@ -216,14 +241,12 @@ textarea:focus {
 }
 
 .breadcrumb li.active {
-  color: var(--primary);
+  color: var(--frontground);
   font-weight: 600;
 }
 
-.dir {
-  cursor: pointer;
-  color: var(--primary);
-}
+/* Folders are told apart by their icon; their names read like any other */
+.dir { cursor: pointer; }
 
 
 /* ---------- Symlink badges ---------- */
@@ -306,12 +329,10 @@ textarea:focus {
 
 #table tr { cursor: pointer; }
 
-#table tr:hover { background: var(--background3); }
-
-#table td span { min-width: 10%; }
+#table.list-view tbody tr:hover { background: var(--hover); }
 
 #table.list-view {
-  padding: 1rem;
+  padding: 4px 16px 16px;
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
@@ -320,38 +341,58 @@ textarea:focus {
 
 #table.list-view td,
 #table.list-view th {
-  overflow-y: auto;
-  scrollbar-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 9px 14px;
-  line-height: 1;
+  padding: 0 12px;
+  vertical-align: middle;
 }
 
-#table.list-view td:nth-child(1),
-#table.list-view th:nth-child(1) {
-  width: 40%;
+#table.list-view td { height: 38px; font-size: 0.92rem; }
+
+/* Column heads: small and quiet; the sort arrow shows on the sorted column,
+   and on the others only when pointed at */
+#table.list-view th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  height: 34px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
   text-align: left;
-  border-radius: var(--radius) 0 0 var(--radius);
+  background: var(--background1);
+  border-bottom: 1px solid var(--border);
 }
+#table.list-view th .field { cursor: pointer; gap: 4px; }
+#table.list-view th .field:hover { color: var(--frontground); }
+#table.list-view th i { font-size: 0.85em; }
+#table.list-view th .bx-sort { opacity: 0; transition: opacity var(--fast) var(--ease); }
+#table.list-view th .field:hover .bx-sort { opacity: 0.6; }
+
+/* Name takes the room; date and size are narrow, size right-aligned like numbers */
+#table.list-view td:nth-child(1),
+#table.list-view th:nth-child(1) { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 
 #table.list-view td:nth-child(2),
-#table.list-view th:nth-child(2) {
-  width: 10%;
-  text-align: left;
-}
+#table.list-view th:nth-child(2) { width: 150px; }
 
 #table.list-view td:nth-child(3),
 #table.list-view th:nth-child(3) {
-  width: 10%;
-  text-align: left;
-  border-radius: 0 var(--radius) var(--radius) 0;
+  width: 110px;
+  text-align: right;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
+#table.list-view th:nth-child(3) .field { flex-direction: row-reverse; }
+
+#table.list-view .entry-preview .field { gap: 10px; }
 
 #table.thumbnail-view {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 10px;
-  padding: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 16px 20px;
   box-sizing: border-box;
 }
 
@@ -492,14 +533,15 @@ body.has-taskbar #index {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  height: 38px;
-  padding: 0 12px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--frontground);
-  background: var(--background3);
-  border: 1px solid var(--border);
+  background: none;
+  border: none;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -509,6 +551,19 @@ body.has-taskbar #index {
 .filehub-workspace-btn:hover {
   background: var(--hover);
   color: var(--frontground);
+}
+
+.filehub-workspace-btn::after {
+  content: "\ea57";   /* boxicons bx-chevron-up: it opens a list above */
+  font-family: 'boxicons';
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* Between the workspace and its windows */
+.filehub-workspace-btn + .filehub-taskbar-chips {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
 }
 
 .filehub-taskbar-chips {
@@ -524,7 +579,7 @@ body.has-taskbar #index {
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 38px;
+  height: 32px;
   flex: 1 1 0;
   min-width: 80px;
   max-width: 200px;
@@ -532,8 +587,8 @@ body.has-taskbar #index {
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
   color: var(--muted);
-  background: var(--background3);
-  border: 1px solid var(--border);
+  background: none;
+  border: 1px solid transparent;
   cursor: pointer;
   user-select: none;
   transition: background var(--fast) var(--ease),
@@ -543,15 +598,15 @@ body.has-taskbar #index {
 
 .filehub-taskbar-chip:hover {
   color: var(--frontground);
-  background: var(--background1);
+  background: var(--hover);
 }
 
 /* Focused / active window */
 .filehub-taskbar-chip.chip-active {
   color: var(--frontground);
   background: var(--background1);
-  border-color: var(--primary);
-  box-shadow: inset 0 -2px 0 var(--primary);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--primary);
 }
 
 /* Minimized window — slightly dimmed */
@@ -627,6 +682,11 @@ body.has-taskbar #index {
 .filehub-taskbar-panel-btn:hover {
   background: var(--hover);
   color: var(--frontground);
+}
+
+.filehub-taskbar-logout:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .filehub-taskbar-panel-btn.tooltip::after {

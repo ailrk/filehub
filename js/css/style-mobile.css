@@ -521,3 +521,6 @@ tfoot td {
   min-width: 0;
   max-width: 100%;
 }
+
+/* Space between groups of control panel buttons */
+.control-panel-sep { display: inline-block; width: 20px; }

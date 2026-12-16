@@ -43,6 +43,9 @@ login' = do
         themeBtn'
 
       div_ [ id_ "login-form" ] do
+        div_ [ class_ "login-brand" ] do
+          img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "login-brand-logo" ]
+          span_ "Filehub"
         form_ [ hxPost @Text "/login"
               , hxTarget "#login-error"
               , hxSwap OuterHTML
@@ -68,7 +71,7 @@ login' = do
                , hxSwap OuterHTML
                ] mempty
           div_ do
-            button_ (toHtml login_button)
+            button_ [ class_ "login-submit" ] (toHtml login_button)
         when (not (null providers)) do
           div_ [ class_ "or-sep "] (toHtml login_or)
           div_ [ class_ "panel oidc " ] do

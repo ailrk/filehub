@@ -287,7 +287,7 @@ controlPanel
                 cancelBtn
                 fromMaybe mempty mScroll2TopBtn
   where
-    sep = span_ [ style_ "display:inline-block; width: 20px"]  mempty
+    sep = span_ [ class_ "control-panel-sep" ] mempty
     newBtnGroup target = fromMaybe mempty do
       handleTarget target
         [ targetHandler @Home \_ -> mempty
@@ -449,22 +449,22 @@ modifiedDateElement file =
 
 sortIconName :: SortFileBy -> Html ()
 sortIconName = \case
-  ByNameUp   -> i_ [ class_ "bx bxs-up-arrow"] mempty
-  ByNameDown -> i_ [ class_ "bx bxs-down-arrow"] mempty
+  ByNameUp   -> i_ [ class_ "bx bx-up-arrow-alt"] mempty
+  ByNameDown -> i_ [ class_ "bx bx-down-arrow-alt"] mempty
   _          -> i_ [ class_ "bx bx-sort"] mempty
 
 
 sortIconMTime :: SortFileBy -> Html ()
 sortIconMTime = \case
-  ByModifiedUp   -> i_ [ class_ "bx bxs-up-arrow"] mempty
-  ByModifiedDown -> i_ [ class_ "bx bxs-down-arrow"] mempty
+  ByModifiedUp   -> i_ [ class_ "bx bx-up-arrow-alt"] mempty
+  ByModifiedDown -> i_ [ class_ "bx bx-down-arrow-alt"] mempty
   _              -> i_ [ class_ "bx bx-sort"] mempty
 
 
 sortIconSize :: SortFileBy -> Html ()
 sortIconSize = \case
-  BySizeUp   -> i_ [ class_ "bx bxs-up-arrow"] mempty
-  BySizeDown -> i_ [ class_ "bx bxs-down-arrow"] mempty
+  BySizeUp   -> i_ [ class_ "bx bx-up-arrow-alt"] mempty
+  BySizeDown -> i_ [ class_ "bx bx-down-arrow-alt"] mempty
   _          -> i_ [ class_ "bx bx-sort"] mempty
 
 

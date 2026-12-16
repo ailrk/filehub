@@ -101,7 +101,7 @@ toolBar = do
 
 
 -- | The control panel: actions on files, so the Home desktop has none. The
--- sidebar and theme toggles are on the taskbar (js/hdesktop/workspace.ts).
+-- sidebar and theme toggles, and logout, are on the taskbar (js/hdesktop/workspace.ts).
 controlPanel :: Template (Html ())
 controlPanel = do
   TargetView { target } <- asks (.currentTarget)
@@ -126,7 +126,7 @@ fileControlPanel = join do
     <*> deleteBtn
     <*> cancelBtn
     <*> pure mempty   -- theme: on the taskbar
-    <*> logoutBtn
+    <*> pure mempty   -- logout: on the taskbar
     <*> (Just <$> sortBtn)
     <*> pure Nothing  -- sidebar: on the taskbar
     <*> (Just <$> layoutBtn)
@@ -240,19 +240,6 @@ cancelBtn = do
             ]) do
       span_ [ class_ "field " ] do
         i_ [ class_ "bx bxs-message-alt-x" ] mempty
-
-
-logoutBtn :: Template (Html ())
-logoutBtn = do
-  Phrase { confirm_logout } <- phrase <$> asks (.locale)
-  pure do
-    button_ (asHtmx @"logout" hxPost ()
-            [ class_ "btn btn-control urgent "
-            , type_ "submit"
-            , hxConfirm confirm_logout
-            ]) do
-      span_ [ class_ "field " ] do
-        i_ [ class_ "bx bx-power-off" ] mempty
 
 
 layoutBtn :: Template (Html ())

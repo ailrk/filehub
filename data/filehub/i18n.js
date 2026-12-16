@@ -4,6 +4,8 @@ export const defaultI18n = {
     cancel: 'Cancel', selected: 'selected',
     confirmDelete1: 'Delete {}?', confirmDeleteLocal: 'Delete {} items?',
     readOnly: false,
+    noLogin: false,
+    confirm_logout: 'Log out?',
     modal_file: 'New File',
     modal_folder: 'New Folder',
     modal_create: 'Create',
