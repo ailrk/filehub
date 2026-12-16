@@ -490,17 +490,46 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
 // Sync badge
 // ---------------------------------------------------------------------------
 
-function syncBadge(mw: ManagedWindow): WindowBadge {
-  if (!mw.synced) {
-    return { icon: 'bx-desktop', label: 'Local to this tab: not synced' };
+/** How far a window, or a plugin's windows, sync: local to the tab, synced windows, or live shared state (CRDT). */
+export type SyncLevel = 'local' | 'synced' | 'live';
+
+/** The badge for a sync level: windows show it in their titlebar, Settings → Plugins on each plugin. */
+export function syncLevelBadge(level: SyncLevel): WindowBadge {
+  switch (level) {
+    case 'local':  return { icon: 'bx-desktop',   label: 'Local to this tab: not synced' };
+    case 'synced': return { icon: 'bx-cloud',     label: 'Synced: position and size follow you across tabs and devices' };
+    case 'live':   return { icon: 'bx-git-merge', tone: 'live', label: 'Live: shared plugin state (CRDT), follows you across tabs and devices' };
   }
-  if (store?.isOffline()) {
+}
+
+function syncBadge(mw: ManagedWindow): WindowBadge {
+  if (mw.synced && store?.isOffline()) {
     return { icon: 'bx-wifi-off', tone: 'warning',
              label: 'Synced, but offline: changes are kept and sent when the server is back' };
   }
-  return mw.usesState
-    ? { icon: 'bx-git-merge', tone: 'live', label: 'Live: shared plugin state (CRDT), follows you across tabs and devices' }
-    : { icon: 'bx-cloud',     label: 'Synced: position and size follow you across tabs and devices' };
+  return syncLevelBadge(!mw.synced ? 'local' : mw.usesState ? 'live' : 'synced');
+}
+
+/**
+ * How a plugin's windows sync. Only windows that can be reopened from the
+ * workspace sync at all; they're live once the plugin keeps shared state or
+ * text in them, which shows in an open window or in what the workspace doc
+ * holds from earlier (any tab or device). A plugin never opened yet shows as
+ * synced: whether it keeps state is only known once it does.
+ */
+export function pluginSync(pluginName: string): SyncLevel {
+  if (!kinds?.canReopen(pluginName)) return 'local';
+  for (const mw of windows.values()) if (mw.pluginName === pluginName && mw.usesState) return 'live';
+  if (store) {
+    const doc = store.doc();
+    // Its windows, closed ones too: their state stays in the doc.
+    const ids = new Set(Object.entries(doc.windows)
+      .filter(([, e]) => (e.meta?.value as { pluginName?: string } | undefined)?.pluginName === pluginName)
+      .map(([id]) => id));
+    const owned = (o: { windowId: string }) => ids.has(o.windowId);
+    if (Doc.live(doc, 'windowState').some(s => owned(s.owner)) || Doc.live(doc, 'textRuns').some(t => owned(t.owner))) return 'live';
+  }
+  return 'synced';
 }
 
 function updateBadge(id: string): void {

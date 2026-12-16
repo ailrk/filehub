@@ -187,6 +187,7 @@ a config file, or in the Settings window:
 ```toml
 [[plugin]]
 name = "Photopea"
+description = "Edit images in Photopea"   # optional, shown in Settings → Plugins
 
 # In the menu of every image
 [[plugin.context_menu]]
@@ -224,6 +225,7 @@ a cable between them, for example a text box feeding a word counter.
 ```js
 window.filehub.registerPlugin({
   name: 'Shout',
+  description: 'Sends its input back in capitals.',   // shown in Settings → Plugins
   node: {
     inputs: [{ name: 'text', accepts: ['text'] }],
     output: { produces: 'text' },

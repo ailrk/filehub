@@ -21,6 +21,8 @@ interface JsPluginNodeDef {
 
 interface JsPluginDef {
   name: string;
+  /** What it is, shown in Settings → Plugins. */
+  description?: string;
   contextMenu?: JsPluginEntry[];
   viewer?: JsPluginEntry[];
   toolbar?: JsPluginEntry[];

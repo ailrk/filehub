@@ -109,6 +109,10 @@ settingsPanel profile jsFiles allPlugins dynNames allTargets staticTids theme lo
 
       panel "plugins" do
         p_ [class_ "settings-hint"] "Everything that adds to Filehub: what each plugin adds, and where it comes from."
+        div_ [class_ "plugin-legend"] do
+          syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
+          span_ [class_ "filehub-window-badge plugin-sync"] (i_ [class_ "bx bx-cloud"] mempty); span_ "windows sync"
+          syncBadge Local; span_ "this tab only"
         pluginGroup "bx-cube" "Built in" builtinPlugins
         pluginGroup "bx-code-alt" "JavaScript" do
           -- Filled in by js/hdesktop/pluginList.ts: JS plugins only exist once the browser runs them.
@@ -192,7 +196,9 @@ pluginItemStatic p =
       span_ [class_ "plugin-item-toggle", title_ "From the config file: edit it there"] $
         i_ [class_ "bx bx-lock-alt"] mempty
       span_ [class_ "plugin-item-name"] (toHtml p.name)
+      syncBadge Local
       span_ [class_ "plugin-source", data_ "source" "config", title_ "Set in the config file"] "config file"
+    pluginDescription p
     pluginChips p
 
 
@@ -212,6 +218,7 @@ pluginItemRaw open mErr name tomlContent mPlugin =
       span_ [class_ "plugin-item-toggle"] $
         i_ [class_ chevron] mempty
       span_ [class_ "plugin-item-name"] (toHtml name)
+      syncBadge Local
       span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
       button_ [ class_ "btn btn-icon btn-urgent btn-xs"
               , term "hx-delete" (settingsDeletePluginUrl name)
@@ -219,6 +226,7 @@ pluginItemRaw open mErr name tomlContent mPlugin =
               , term "hx-swap" "outerHTML"
               , term "hx-confirm" ("Delete plugin \"" <> name <> "\"?")
               ] (i_ [class_ "bx bx-trash"] mempty)
+    traverse_ pluginDescription mPlugin
     traverse_ pluginChips mPlugin
     div_ [class_ "plugin-item-body"] do
       form_ [ term "hx-put" (settingsUpdatePluginUrl name)
@@ -255,6 +263,25 @@ pluginChips p =
       toHtml label
 
 
+-- | How a plugin's windows sync, with the badge windows show in their titlebar
+-- (syncLevelBadge in js/hdesktop/workspace.ts has the same icons and words).
+data SyncLevel = Local | Live
+
+syncBadge :: SyncLevel -> Html ()
+syncBadge level =
+  span_ [ class_ "filehub-window-badge plugin-sync", data_ "tone" tone, title_ label, term "aria-label" label ] do
+    i_ [class_ ("bx " <> icon)] mempty
+  where
+    (icon, tone, label) = case level of
+      Local -> ("bx-desktop",   "normal", "Local to this tab: not synced" :: Text)
+      Live  -> ("bx-git-merge", "live",   "Live: shared plugin state (CRDT), follows you across tabs and devices")
+
+
+-- | What the plugin is, in its own words (`description`), if it says.
+pluginDescription :: StaticPlugin -> Html ()
+pluginDescription p = traverse_ (p_ [class_ "plugin-desc"] . toHtml) p.description
+
+
 -- | A titled group of plugin cards.
 pluginGroup :: Text -> Text -> Html () -> Html ()
 pluginGroup icon title body =
@@ -280,6 +307,7 @@ builtinPlugins =
         div_ [class_ "plugin-item-header"] do
           span_ [class_ "plugin-item-toggle"] $ i_ [class_ ("bx " <> icon)] mempty
           span_ [class_ "plugin-item-name"] (toHtml name)
+          syncBadge Live
           span_ [class_ "plugin-source", data_ "source" "builtin", title_ "Comes with Filehub"] "built in"
         p_ [class_ "plugin-desc"] (toHtml desc)
         div_ [class_ "plugin-chips"] do

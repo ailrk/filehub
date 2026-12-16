@@ -1955,6 +1955,9 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-group { padding: 6px 0 14px; }
 .plugin-cards { display: flex; flex-direction: column; gap: 6px; }
 .plugin-item-name { font-weight: 600; }
+.plugin-sync { margin: 0 0 0 2px; }
+.plugin-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: -4px 0 10px; font-size: 0.78rem; color: var(--muted); }
+.plugin-legend span:not(.plugin-sync) { margin-right: 10px; }
 .plugin-desc { margin: 0; padding: 6px 10px 0; font-size: 0.82rem; color: var(--muted); }
 .plugin-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 10px; }
 .plugin-chip {

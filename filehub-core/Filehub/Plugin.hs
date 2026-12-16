@@ -62,6 +62,7 @@ data DesktopEntry = DesktopEntry
 
 data StaticPlugin = StaticPlugin
   { name        :: Text
+  , description :: Maybe Text      -- ^ what it is, shown in Settings → Plugins
   , contextMenu :: [ContextMenuEntry]
   , viewer      :: [ViewerEntry]
   , toolbar     :: [ToolbarEntry]
@@ -98,6 +99,7 @@ pluginHint = txt_unlines
   , "#"
   , "# [[plugin]]"
   , "# name = \"My Plugin\""
+  , "# description = \"What it is, shown in Settings → Plugins\""
   , "#"
   , "# [[plugin.context_menu]]"
   , "# mime  = \"image\""
@@ -146,8 +148,9 @@ pluginHint = txt_unlines
 
 pluginToTable :: StaticPlugin -> TomlTable
 pluginToTable p = Map.fromList $
-  [ ("name", TString p.name)
-  , ("context_menu", TArrayOfTables (map contextMenuToTable p.contextMenu))
+  [ ("name", TString p.name) ]
+  ++ [ ("description", TString d) | Just d <- [p.description] ] ++
+  [ ("context_menu", TArrayOfTables (map contextMenuToTable p.contextMenu))
   , ("viewer",       TArrayOfTables (map viewerToTable p.viewer))
   , ("toolbar",      TArrayOfTables (map toolbarToTable p.toolbar))
   , ("desktop",      TArrayOfTables (map desktopToTable p.desktop))
@@ -186,6 +189,7 @@ actionFields (ScriptAction s)            = [("script", TString s)]
 decodePlugin :: TomlTable -> Either Toml.TomlError StaticPlugin
 decodePlugin tbl = do
   name        <- Toml.getText "name" tbl
+  description <- Toml.getOptText "description" tbl
   cmTbls      <- Toml.getArrayOfTables "context_menu" tbl
   viewerTbls  <- Toml.getArrayOfTables "viewer" tbl
   toolbarTbls <- Toml.getArrayOfTables "toolbar" tbl
@@ -194,7 +198,7 @@ decodePlugin tbl = do
   viewer      <- traverse decodeViewer viewerTbls
   toolbar     <- traverse decodeToolbar toolbarTbls
   desktop     <- traverse decodeDesktop desktopTbls
-  pure StaticPlugin { name = name, contextMenu = contextMenu, viewer = viewer, toolbar = toolbar, desktop = desktop }
+  pure StaticPlugin { name = name, description = description, contextMenu = contextMenu, viewer = viewer, toolbar = toolbar, desktop = desktop }
 
 decodeDesktop :: TomlTable -> Either Toml.TomlError DesktopEntry
 decodeDesktop tbl = do

@@ -68,6 +68,7 @@ export function checkDef(def: unknown): string | null {
   const d = def as JsPluginDef | null;
   if (!d || typeof d !== 'object') return 'registerPlugin needs an object';
   if (typeof d.name !== 'string' || !d.name) return 'a plugin needs a name';
+  if (d.description !== undefined && typeof d.description !== 'string') return 'description must be text';
   if (d.node && typeof d.node.run !== 'function') return 'node.run must be a function';
   if (d.desktop && d.desktop.run !== undefined && typeof d.desktop.run !== 'function') return 'desktop.run must be a function';
   if (d.desktop && !d.desktop.run && !d.node) return 'desktop needs run(ui), unless the plugin is a node';

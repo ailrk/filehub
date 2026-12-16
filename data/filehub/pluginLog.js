@@ -54,6 +54,8 @@ export function checkDef(def) {
         return 'registerPlugin needs an object';
     if (typeof d.name !== 'string' || !d.name)
         return 'a plugin needs a name';
+    if (d.description !== undefined && typeof d.description !== 'string')
+        return 'description must be text';
     if (d.node && typeof d.node.run !== 'function')
         return 'node.run must be a function';
     if (d.desktop && d.desktop.run !== undefined && typeof d.desktop.run !== 'function')

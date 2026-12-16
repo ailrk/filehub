@@ -31,7 +31,6 @@ import Filehub.Template.Common
   , sortIconName, sortIconMTime, sortIconSize, sortByText
   )
 import Filehub.Template.Common qualified as Template
-import Filehub.Theme (Theme (..))
 import Lucid
 import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm)
 import Network.Mime.Extended (isMime)

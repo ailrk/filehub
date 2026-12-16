@@ -7,6 +7,12 @@
  */
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
+import * as Workspace from './workspace.js';
+/** The window badge (titlebar) for how this plugin's windows sync. */
+function syncBadge(pluginName) {
+    const b = Workspace.syncLevelBadge(Workspace.pluginSync(pluginName));
+    return `<span class="filehub-window-badge plugin-sync" data-tone="${b.tone ?? 'normal'}" title="${esc(b.label)}" aria-label="${esc(b.label)}"><i class="bx ${b.icon}"></i></span>`;
+}
 const CONTAINER = 'settings-js-plugins';
 /** Draw the list into the Settings window, if it's open. */
 export function render() {
@@ -65,6 +71,7 @@ function card(d, file) {
         chips.push('<span class="plugin-chip plugin-chip-empty">adds nothing yet</span>');
     return `<div class="plugin-item plugin-item-static">
     <div class="plugin-item-header"><span class="plugin-item-toggle"><i class="bx bx-code-alt"></i></span>
-    <span class="plugin-item-name">${esc(d.name)}</span><span class="plugin-source" data-source="js" title="Loaded from ${esc(file)}">${esc(file || 'runtime')}</span></div>
+    <span class="plugin-item-name">${esc(d.name)}</span>${syncBadge(d.name)}<span class="plugin-source" data-source="js" title="Loaded from ${esc(file)}">${esc(file || 'runtime')}</span></div>
+    ${typeof d.description === 'string' && d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : ''}
     <div class="plugin-chips">${chips.join('')}</div></div>`;
 }
