@@ -822,7 +822,32 @@ body.has-taskbar #index {
   bottom: var(--taskbar-h);
   overflow: hidden;
   transition: left 0.3s var(--ease);
+  background: var(--wallpaper, none) center / cover no-repeat;
 }
+
+/* ---------- Wallpaper (js/wallpaper.ts) ----------
+ * --wallpaper is the chosen image, .has-wallpaper says there is one. Labels
+ * get a shadow so they read on any picture. */
+.has-wallpaper .hlink-label { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.has-wallpaper .hlink-icon:hover { background: rgba(0, 0, 0, 0.22); }
+
+.wallpaper-settings { display: flex; align-items: center; gap: 14px; }
+.wallpaper-preview {
+  flex: none;
+  width: 160px;
+  height: 90px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--wallpaper, none) center / cover no-repeat, var(--background3);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.has-wallpaper .wallpaper-preview-empty { display: none; }
+.wallpaper-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.wallpaper-remove { display: none; }
+.has-wallpaper .wallpaper-remove { display: inline-flex; }
 
 .hlink-icon {
   position: absolute;

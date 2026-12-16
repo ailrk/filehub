@@ -118,6 +118,13 @@ settingsPanel allPlugins dynNames allTargets staticTids theme locale =
 
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
+            i_ [class_ "bx bx-image"] mempty; " Wallpaper"
+          wallpaperSection
+
+        hr_ [class_ "settings-divider"]
+
+        section_ [class_ "settings-section"] do
+          h3_ [class_ "settings-section-title"] do
             i_ [class_ "bx bx-export"] mempty; " Export"
           p_ [class_ "settings-hint"]
             "Download the current dynamic settings as a TOML file."
@@ -306,6 +313,26 @@ addTargetForm =
 ------------------------------------
 -- Appearance section
 ------------------------------------
+
+
+-- | The wallpaper behind the Home desktop. It lives in this browser only
+-- (js/wallpaper.ts keeps it in IndexedDB), so nothing here goes to the server.
+wallpaperSection :: Html ()
+wallpaperSection = do
+  p_ [class_ "settings-hint"]
+    "Shown behind the Home desktop. Kept in this browser only: other browsers and devices keep their own."
+  div_ [class_ "wallpaper-settings"] do
+    div_ [class_ "wallpaper-preview"] do
+      span_ [class_ "wallpaper-preview-empty"] "No wallpaper"
+    div_ [class_ "wallpaper-actions"] do
+      label_ [class_ "btn btn-secondary"] do
+        input_ [type_ "file", accept_ "image/*", id_ "wallpaper-input", hidden_ ""]
+        i_ [class_ "bx bx-upload"] mempty
+        " Choose image…"
+      button_ [ type_ "button", class_ "btn btn-danger wallpaper-remove"
+              , term "data-action" "wallpaper-remove" ] do
+        i_ [class_ "bx bx-trash"] mempty
+        " Remove"
 
 
 settingsAppearanceSection :: Theme -> Locale -> Html ()

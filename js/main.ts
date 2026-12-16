@@ -34,6 +34,7 @@ import { i18n } from './i18n.js';
 import * as Client from './client.js';
 import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
+import * as Wallpaper from './wallpaper.js';
 
 const balloonWaitTime = 2000;
 let display: Display = Cookie.getCookie('display')! as Display;
@@ -55,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', onActionClick);
 
   if (display === 'Desktop') {
+    Wallpaper.init();
     DesktopContextmenu.register();
     DesktopSelected.register();
     DesktopDrag.register();

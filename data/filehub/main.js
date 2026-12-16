@@ -24,6 +24,7 @@ import { i18n } from './i18n.js';
 import * as Client from './client.js';
 import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
+import * as Wallpaper from './wallpaper.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
@@ -41,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
     document.addEventListener('click', onActionClick);
     if (display === 'Desktop') {
+        Wallpaper.init();
         DesktopContextmenu.register();
         DesktopSelected.register();
         DesktopDrag.register();
