@@ -1,4 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE LambdaCase #-}
 -- | Files on a WebDAV server (RFC 4918), by plain HTTP: PROPFIND lists and
 -- describes, GET reads (with Range), PUT writes, MOVE moves, DELETE deletes,
@@ -41,7 +42,8 @@ import Network.HTTP.Types (Status(..), hRange)
 import Network.HTTP.Types.URI (urlDecode, urlEncode)
 import Network.Mime (defaultMimeLookup)
 import Cache.Key (CacheKey, SomeCacheKey(..))
-import Cache.Key qualified as Cache
+import Data.Typeable (Typeable)
+import Filehub.Storage.CacheKey (CacheKind, storageKey)
 import Control.Service.Cache (MonadCache(..))
 import Data.ByteString.Builder qualified as Builder
 import Target.Types (targetIdBuilder)
@@ -56,28 +58,19 @@ import Text.XML.Cursor (Cursor, content, fromDocument, laxElement, ($/), ($//), 
 -- Operations
 
 get :: Target WebDAV -> AbsPath -> Filehub FileInfo
-get dav path = propfind dav "0" path >>= \case
-  Just (e : _) -> pure e
-  _            -> throwIO (FilehubError InvalidPath "no such file")
+get dav path = stat dav path >>= maybe (throwIO (FilehubError InvalidPath "no such file")) pure
 
 
--- | A folder's contents, not the folder itself.
 ls :: Target WebDAV -> AbsPath -> Filehub [FileInfo]
-ls dav dir = propfind dav "1" dir >>= \case
-  Just entries -> pure (filter (\e -> e.path /= normalize dir) entries)
-  Nothing      -> throwIO (FilehubError InvalidDir "no such folder")
+ls dav dir = children dav dir >>= maybe (throwIO (FilehubError InvalidDir "no such folder")) pure
 
 
 isDirectory :: Target WebDAV -> AbsPath -> Filehub Bool
-isDirectory dav path = propfind dav "0" path <&> \case
-  Just (e : _) -> e.content == Dir
-  _            -> False
+isDirectory dav path = maybe False ((== Dir) . (.content)) <$> stat dav path
 
 
 doesExist :: Target WebDAV -> AbsPath -> Filehub Bool
-doesExist dav path = propfind dav "0" path <&> \case
-  Just (_ : _) -> True
-  _            -> False
+doesExist dav path = isJust <$> stat dav path
 
 
 -- | The bytes from an offset, up to a length (an HTTP Range).
@@ -180,9 +173,6 @@ usage dav = do
     quotaBody = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"
 
 
-------------------------------------------------------------
--- HTTP
-
 move :: Target WebDAV -> AbsPath -> AbsPath -> Filehub ()
 move dav from to = do
   req    <- request dav "MOVE" from
@@ -194,35 +184,54 @@ move dav from to = do
     _   -> throwIO (FilehubError WriteError [i|WebDAV MOVE answered #{status}|])
 
 
--- | Entries at a path (depth "0": the path itself; "1": and its children).
--- Nothing when the path isn't there. Answers are kept for a few seconds, as
--- S3 listings are, and forgotten when Filehub changes the path (`forget`);
--- changes made on the server by others show up when they expire.
-propfind :: Target WebDAV -> ByteString -> AbsPath -> Filehub (Maybe [FileInfo])
-propfind dav depth path = do
-  let key = propKey dav depth path
-  cacheLookup key >>= \case
-    Just cached -> pure (Just cached)
-    Nothing     -> do
-      answer <- propfindUncached dav depth path
-      for_ answer (cacheInsert key [] (Just (time_fromSeconds 10)))
-      pure answer
+------------------------------------------------------------
+-- Cache
+--
+-- A path's entry ("file") and a folder's entries ("dir") are kept for a few
+-- seconds, as S3's are, and forgotten when Filehub changes the path
+-- (`forget`); changes made on the server by others show up when they expire.
+-- Keys: see Filehub.Storage.CacheKey.
+
+-- | A path's entry; Nothing when it isn't there.
+stat :: Target WebDAV -> AbsPath -> Filehub (Maybe FileInfo)
+stat dav path = cached (davKey @"file" dav path) $
+  (>>= listToMaybe) <$> propfind dav "0" path
+
+
+-- | A folder's entries, not the folder itself; Nothing when it isn't there.
+children :: Target WebDAV -> AbsPath -> Filehub (Maybe [FileInfo])
+children dav dir = cached (davKey @"dir" dav dir) $
+  fmap (filter (\e -> e.path /= normalize dir)) <$> propfind dav "1" dir
+
+
+cached :: Typeable a => CacheKey a -> Filehub (Maybe a) -> Filehub (Maybe a)
+cached key fetch = cacheLookup key >>= \case
+  Just hit -> pure (Just hit)
+  Nothing  -> do
+    answer <- fetch
+    for_ answer (cacheInsert key [] (Just (time_fromSeconds 10)))
+    pure answer
 
 
 -- | Forget what's kept about a path and its folder, after changing it.
 forget :: Target WebDAV -> AbsPath -> Filehub ()
-forget dav path@(AbsPath p) =
-  for_ [path, AbsPath (takeDirectory (coerce (normalize (AbsPath p))))] \q ->
-    for_ ["0", "1"] \depth -> cacheDelete (SomeCacheKey (propKey dav depth q))
+forget dav path =
+  for_ [path, AbsPath (takeDirectory (coerce (normalize path)))] \p -> do
+    cacheDelete (SomeCacheKey (davKey @"file" dav p))
+    cacheDelete (SomeCacheKey (davKey @"dir"  dav p))
 
 
-propKey :: Target WebDAV -> ByteString -> AbsPath -> CacheKey [FileInfo]
-propKey dav depth path =
-  Cache.mkCacheKey ["st:dav", targetIdBuilder dav.targetId, Builder.byteString depth, Builder.string8 (coerce (normalize path))]
+davKey :: forall s a. CacheKind s a => Target WebDAV -> AbsPath -> CacheKey a
+davKey dav path = storageKey @s "dav" [targetIdBuilder dav.targetId] (Builder.string8 (coerce (normalize path)))
 
 
-propfindUncached :: Target WebDAV -> ByteString -> AbsPath -> Filehub (Maybe [FileInfo])
-propfindUncached dav depth path = do
+------------------------------------------------------------
+-- HTTP
+
+-- | Entries at a path (depth "0": the path itself; "1": and its children).
+-- Nothing when the path isn't there.
+propfind :: Target WebDAV -> ByteString -> AbsPath -> Filehub (Maybe [FileInfo])
+propfind dav depth path = do
   req  <- request dav "PROPFIND" path
   resp <- liftIO $ httpLbs req { requestHeaders = [("Depth", depth), ("Content-Type", "application/xml")] <> requestHeaders req
                                , requestBody = RequestBodyLBS propBody } dav.manager

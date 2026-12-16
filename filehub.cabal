@@ -251,6 +251,7 @@ library filehub-core
                           Filehub.Sort
                           Filehub.Storage
                           Filehub.Storage.File
+                          Filehub.Storage.CacheKey
                           Filehub.Storage.S3
                           Filehub.Storage.WebDAV
                           Filehub.Theme

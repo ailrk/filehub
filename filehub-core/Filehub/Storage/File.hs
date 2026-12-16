@@ -23,7 +23,6 @@ import Data.Zip qualified as Zip
 import Conduit (ConduitT, ResourceT, (.|), runResourceT)
 import Conduit qualified
 import Control.Service.Cache (MonadCache(..))
-import Control.Service.Cache qualified as Cache
 import Control.Service.LockManager qualified as LockManager
 import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder)
@@ -35,8 +34,8 @@ import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileConte
 import Data.List (sort)
 import Filehub.Error (FilehubError(..), Error' (..))
 import Filehub.Storage (invalidFileName)
+import Filehub.Storage.CacheKey (CacheKind, storageKey)
 import Filehub.Monad (Filehub)
-import GHC.TypeLits (Symbol)
 import Log (logAttention, logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
@@ -47,12 +46,6 @@ import System.IO (openTempFile)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
-
-
-class CacheKeyComponent (s :: Symbol) a              where toCacheKeyComponent :: Builder
-instance CacheKeyComponent "file"         FileInfo   where toCacheKeyComponent = "f"
-instance CacheKeyComponent "dir"          [FileInfo] where toCacheKeyComponent = "d"
-instance CacheKeyComponent "file-content" ByteString where toCacheKeyComponent = "fc"
 
 
 -- | Whether a path, with every symlink resolved, is inside the root. This is
@@ -76,12 +69,11 @@ validateFileName :: String -> Filehub ()
 validateFileName name = for_ (invalidFileName name) \why -> throwIO (FilehubError InvalidPath why)
 
 
-cacheKeyPrefix :: Builder
-cacheKeyPrefix = "st:fs"
 
 
-createCacheKey :: forall s a . CacheKeyComponent s a => Builder -> CacheKey a
-createCacheKey identifier = Cache.mkCacheKey [cacheKeyPrefix, toCacheKeyComponent @s @a, identifier]
+-- | Keyed by absolute path alone (see Filehub.Storage.CacheKey).
+createCacheKey :: forall s a . CacheKind s a => Builder -> CacheKey a
+createCacheKey = storageKey @s "fs" []
 
 
 getMimetype :: MonadIO m => AbsPath -> m ByteString

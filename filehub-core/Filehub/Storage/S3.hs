@@ -32,7 +32,6 @@ import Data.Functor.Const (Const(..))
 import Conduit (ResourceT, MonadTrans (..), sinkLazy)
 import Conduit qualified
 import Control.Service.Cache (MonadCache(..))
-import Control.Service.Cache qualified as Cache
 import Control.Service.LockManager qualified as LockManager
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as Builder
@@ -43,11 +42,11 @@ import Data.List (sort)
 import Data.List.NonEmpty qualified as NonEmpty
 import Filehub.Error (Error'(InvalidPath, CopyError, S3Error, FileExists), FilehubError(FilehubError))
 import Filehub.Storage (invalidFileName)
+import Filehub.Storage.CacheKey (CacheKind, storageKey)
 import Network.HTTP.Types.Status (statusCode)
 import Network.URI.Encode qualified as URI.Encode
 import Amazonka qualified as AWS
 import Filehub.Monad (Filehub)
-import GHC.TypeLits (Symbol)
 import Log (logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
@@ -73,18 +72,6 @@ infixr 4 ?~
 l ?~ b = l .~ Just b
 
 
-class CacheKeyComponent (s :: Symbol) a              where toCacheKeyComponent :: Builder
-instance CacheKeyComponent "file"         FileInfo   where toCacheKeyComponent = "f"
-instance CacheKeyComponent "dir"          [FileInfo] where toCacheKeyComponent = "d"
-instance CacheKeyComponent "file-content" ByteString where toCacheKeyComponent = "fc"
-instance CacheKeyComponent "is-directory" Bool       where toCacheKeyComponent = "id"
-instance CacheKeyComponent "bucket-size"  Integer    where toCacheKeyComponent = "bs"
-
-
-cacheKeyPrefix :: Builder
-cacheKeyPrefix = "st:s3:"
-
-
 -- | Strip the leading '/' from an AbsPath to get a bare S3 object key.
 toS3Key :: AbsPath -> Text
 toS3Key (AbsPath p) = txt_pack (dropWhile (== '/') p)
@@ -100,9 +87,9 @@ toS3Prefix (AbsPath p) =
            | otherwise     -> s ++ "/"
 
 
-createCacheKey :: forall s a . CacheKeyComponent s a => TargetId -> Builder -> CacheKey a
-createCacheKey targetId identifier = Cache.mkCacheKey
-  [cacheKeyPrefix, Target.targetIdBuilder targetId, toCacheKeyComponent @s @a, identifier]
+-- | Keyed by the target too: the same key is another object in another bucket.
+createCacheKey :: forall s a . CacheKind s a => TargetId -> Builder -> CacheKey a
+createCacheKey targetId = storageKey @s "s3" [Target.targetIdBuilder targetId]
 
 
 get :: Target S3 -> AbsPath -> Filehub FileInfo
