@@ -8,11 +8,14 @@ interface JsPluginEntry {
 interface JsPluginNodePortDef {
   name: string;
   accepts?: string[];
+  /** For JSON: the types this input expects, e.g. ['runner.input'] (none: any JSON). */
+  types?: string[];
 }
 
 interface JsPluginNodeDef {
   inputs?: JsPluginNodePortDef[];
-  output?: { produces?: string };
+  /** For JSON, `type` names which JSON it emits, e.g. 'runner.input'. */
+  output?: { produces?: string; type?: string };
   run(inputs: any, output: any, ui: any): void;
 }
 

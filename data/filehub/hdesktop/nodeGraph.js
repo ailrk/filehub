@@ -105,16 +105,16 @@ function portRegisterWindow(windowId, winEl, inputs, output, onMoved) {
     if (output) {
         const el = makePortEl('output', windowId, '');
         setKind(el, output.produces ?? 'any');
-        el.title = `output: ${output.produces ?? 'any'}`;
+        el.title = `output: ${output.produces ?? 'any'}${output.type ? ` (${output.type})` : ''}`;
         document.body.appendChild(el);
-        records.push({ el, windowId, kind: 'output', portName: '', placed: false, produces: output.produces });
+        records.push({ el, windowId, kind: 'output', portName: '', placed: false, produces: output.produces, jsonType: output.type });
     }
     inputs.forEach(def => {
         const el = makePortEl('input', windowId, def.name);
         setKind(el, inputKind(def.accepts));
-        el.title = `${def.name}: ${def.accepts?.length ? def.accepts.join(' | ') : 'any'}`;
+        el.title = `${def.name}: ${def.accepts?.length ? def.accepts.join(' | ') : 'any'}${def.types?.length ? ` (${def.types.join(' | ')})` : ''}`;
         document.body.appendChild(el);
-        records.push({ el, windowId, kind: 'input', portName: def.name, placed: false, accepts: def.accepts });
+        records.push({ el, windowId, kind: 'input', portName: def.name, placed: false, accepts: def.accepts, jsonTypes: def.types });
     });
     portRegistry.set(windowId, records);
     windowEls.set(windowId, winEl);
@@ -242,6 +242,19 @@ function makePortEl(kind, windowId, name) {
     }
     return el;
 }
+/**
+ * What a JSON cable carries, for its label: the output's declared type. A
+ * mismatch is an input that expects other types; it's shown, never blocked.
+ */
+function jsonLabel(out, inp) {
+    const type = out?.jsonType;
+    const expected = inp?.jsonTypes;
+    if (!expected?.length)
+        return { text: type ?? 'json', mismatch: false };
+    if (type && expected.includes(type))
+        return { text: type, mismatch: false };
+    return { text: `${type ?? 'json'} ≠ ${expected.join(' | ')}`, mismatch: !!type };
+}
 /** For the cable being dragged: above every window. */
 let dragLayer;
 const cablePaths = new Map();
@@ -270,11 +283,23 @@ function cableInit() {
 }
 function addCable(cableId, fromWindowId, toWindowId, toPortName) {
     const path = makeCablePath(false);
-    const accepts = portRegistry.get(toWindowId)?.find(r => r.kind === 'input' && r.portName === toPortName)?.accepts;
-    const kind = cableKind(getOutputProduces(fromWindowId), accepts);
+    const out = portRegistry.get(fromWindowId)?.find(r => r.kind === 'output');
+    const inp = portRegistry.get(toWindowId)?.find(r => r.kind === 'input' && r.portName === toPortName);
+    const kind = cableKind(out?.produces, inp?.accepts);
     setKind(path, kind);
+    let label = null;
+    let what = kind;
+    if (kind === 'json') {
+        const l = jsonLabel(out, inp);
+        what = l.text;
+        label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', `node-cable-label kind-json${l.mismatch ? ' mismatch' : ''}`);
+        label.textContent = l.text;
+        if (l.mismatch)
+            path.classList.add('mismatch');
+    }
     const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-    title.textContent = `${kind} → ${toPortName} (click to disconnect)`;
+    title.textContent = `${what} → ${toPortName} (click to disconnect)`;
     path.appendChild(title);
     path.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -284,7 +309,9 @@ function addCable(cableId, fromWindowId, toWindowId, toPortName) {
     });
     const layer = makeCableLayer('750');
     layer.appendChild(path);
-    cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, layer, path });
+    if (label)
+        layer.appendChild(label);
+    cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, layer, path, label });
     redrawCable(cableId);
 }
 function removeCable(cableId) {
@@ -294,7 +321,7 @@ function removeCable(cableId) {
 function cableSetWindowVisible(windowId, visible) {
     for (const c of cablePaths.values()) {
         if (c.fromWindowId === windowId || c.toWindowId === windowId) {
-            c.path.style.visibility = visible ? '' : 'hidden';
+            c.layer.style.visibility = visible ? '' : 'hidden';
         }
     }
 }
@@ -312,7 +339,12 @@ function redrawCable(cableId) {
     const to = getCenter(c.toWindowId, 'input', c.toPortName);
     if (!from || !to)
         return;
-    c.path.setAttribute('d', bezier(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId)));
+    const curve = cableCurve(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId));
+    c.path.setAttribute('d', curve.d);
+    if (c.label) {
+        c.label.setAttribute('x', String(curve.mid.x));
+        c.label.setAttribute('y', String(curve.mid.y - 8));
+    }
     c.layer.style.zIndex = String(Math.max(depthOf(c.fromWindowId), depthOf(c.toWindowId)));
 }
 function beginDrag(fromWindowId) {
@@ -383,12 +415,18 @@ function makeCablePath(isDrag) {
  * A cable from (x1, y1) to (x2, y2). It leaves an output going right and
  * enters an input from the left; an end docked on a chip goes up instead.
  */
-function bezier(x1, y1, x2, y2, fromDocked = false, toDocked = false) {
+function cableCurve(x1, y1, x2, y2, fromDocked = false, toDocked = false) {
     const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60);
     const dy = Math.max(Math.abs(y2 - y1) * 0.5, 60);
     const [c1x, c1y] = fromDocked ? [x1, y1 - dy] : [x1 + dx, y1];
     const [c2x, c2y] = toDocked ? [x2, y2 - dy] : [x2 - dx, y2];
-    return `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`;
+    return {
+        d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+        mid: { x: (x1 + 3 * c1x + 3 * c2x + x2) / 8, y: (y1 + 3 * c1y + 3 * c2y + y2) / 8 }, // the curve at t = 1/2
+    };
+}
+function bezier(x1, y1, x2, y2, fromDocked = false, toDocked = false) {
+    return cableCurve(x1, y1, x2, y2, fromDocked, toDocked).d;
 }
 // ---------------------------------------------------------------------------
 // Plugin def registry
@@ -455,7 +493,9 @@ export function onWindowCreated(windowId, root, pluginName) {
             beginDrag(windowId);
         });
     }
-    emitter.fn = (data) => runtimeEmit(windowId, data);
+    // JSON leaves with its declared type, unless the plugin set one itself.
+    const jsonType = def.output?.type;
+    emitter.fn = (data) => runtimeEmit(windowId, jsonType && data.kind === 'json' && !data.type ? { ...data, type: jsonType } : data);
 }
 export function onWindowVisible(windowId, visible) {
     portSetWindowVisible(windowId, visible);

@@ -799,6 +799,21 @@ body.has-taskbar #index {
   transition:      stroke 80ms;
 }
 
+/* A JSON cable's type, at its middle; red and dashed when the input expects another */
+.node-cable-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--kind, var(--secondary));
+  paint-order: stroke;
+  stroke: var(--background1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.node-cable.mismatch { stroke: var(--danger); stroke-dasharray: 6 4; }
+.node-cable-label.mismatch { fill: var(--danger); }
+
 .node-cable:hover {
   stroke:       var(--danger, #e53e3e);
   stroke-width: 3;

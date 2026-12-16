@@ -245,6 +245,13 @@ window.filehub.registerPlugin({
 Values flowing between nodes have a `kind`: `file`, `text`, `json`, `buffer`, `stream` or
 `signal`. A cable only connects to an input that accepts its kind.
 
+JSON also has a `type` that says what it is, named `<plugin>.<what>`. An output declares it
+(`output: { produces: 'json', type: 'runner.input' }`) and every JSON value it emits
+carries it as `data.type`. An input can list the types it expects
+(`{ name: 'players', accepts: ['json'], types: ['runner.input'] }`); leaving `types` out
+means any JSON. Each JSON cable shows its type, and a cable into an input that expects
+another type is still allowed, but drawn dashed in red.
+
 The `ui` object gives a plugin:
 
 | | |
