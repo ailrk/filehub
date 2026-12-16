@@ -1,19 +1,22 @@
-/* Warm charcoal, terracotta and folder amber (the mascot's colors). */
+/* Neutral charcoal with a terracotta accent; amber is for folders only. */
 :root {
   color-scheme: dark;
-  --frontground: #ECE4DC;
-  --background1: #1B1816;
-  --background2: #221E1B;
-  --background3: #2D2824;
-  --primary: #E27B50;
-  --secondary: #F1B04B;
-  --tertiary: #F6C77A;
-  --dark: #121010;
-  --light: #F7F0E8;
-  --muted: #A3968B;
+  --frontground: #E8E6E3;
+  --background1: #1A1A19;
+  --background2: #222221;
+  --background3: #2D2C2B;
+  --primary: #E27B50;     /* selection, links, the active tab */
+  --secondary: #C4C0BB;   /* neutral controls: buttons, focus rings */
+  --tertiary: #D9A66A;
+  --folder: #F1B04B;      /* folders (see "File art" in style.css) */
+  --warning: #F1B04B;
+  --danger: #E5645A;      /* errors, logout, destructive actions */
+  --dark: #121212;
+  --light: #F5F4F2;
+  --muted: #9F9B97;
   --on-primary: #1B1210;
-  --on-secondary: #241809;
-  --border: rgba(255, 235, 215, 0.09);
+  --on-secondary: #1A1A19;
+  --border: rgba(255, 255, 255, 0.08);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);

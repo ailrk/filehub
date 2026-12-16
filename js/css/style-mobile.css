@@ -379,7 +379,8 @@ tfoot td {
   text-align: center;
 }
 
-.action-btn.urgent i { color: var(--tertiary); }
+.action-btn.urgent,
+.action-btn.urgent i { color: var(--danger); }
 
 #control-panel-btn {
   position: fixed;

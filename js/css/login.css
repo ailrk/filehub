@@ -98,7 +98,7 @@ html, body {
 #login-form button:active { transform: translateY(1px); }
 
 #login-error.show {
-  color: var(--secondary);
+  color: var(--danger);
   font-size: 0.9rem;
   padding-bottom: 16px;
 }
