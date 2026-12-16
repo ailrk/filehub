@@ -781,23 +781,24 @@ function openDebugWindow(): void {
       + stateBlock('localStorage', lsRows);
   }
 
+  // What's stored first; the buttons that clear it below, in red.
   stateEl.innerHTML = `
+    <div id="debug-state-display">${renderStateBlocks()}</div>
+    <div class="debug-window-sep"></div>
     <div class="debug-window-section">
       <div class="debug-window-section-label">Clear individual stores</div>
       <div class="debug-window-actions">
-        <button class="btn btn-accent debug-btn" id="debug-clear-ls">localStorage</button>
-        <button class="btn btn-accent debug-btn" id="debug-clear-ss">sessionStorage</button>
-        <button class="btn btn-accent debug-btn" id="debug-clear-cookies">cookies</button>
-        <button class="btn btn-accent debug-btn" id="debug-logout">logout</button>
+        <button class="btn btn-danger debug-btn" id="debug-clear-ls">localStorage</button>
+        <button class="btn btn-danger debug-btn" id="debug-clear-ss">sessionStorage</button>
+        <button class="btn btn-danger debug-btn" id="debug-clear-cookies">cookies</button>
+        <button class="btn btn-danger debug-btn" id="debug-logout">logout</button>
       </div>
     </div>
     <div class="debug-window-sep"></div>
     <div class="debug-window-section">
       <div class="debug-window-section-label">Tabula rasa — clears everything and reloads</div>
-      <button class="btn btn-accent debug-btn" id="debug-tabula-rasa">Tabula rasa</button>
-    </div>
-    <div class="debug-window-sep"></div>
-    <div id="debug-state-display">${renderStateBlocks()}</div>`;
+      <button class="btn btn-danger debug-btn" id="debug-tabula-rasa">Tabula rasa</button>
+    </div>`;
 
   // ---- tab: workspace sync log ----
   const logEl = document.createElement('div');

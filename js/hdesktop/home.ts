@@ -5,7 +5,7 @@
 
 import * as Workspace from './workspace.js';
 import type { HLink } from './workspace.js';
-import { makeMenu, makeClickItem, initMenuFixed } from './contextmenu.js';
+import { makeMenu, makeClickItem, showMenu } from './contextmenu.js';
 import { showShareModal } from '../hshared-modal.js';
 import { showFileDetailModal } from './modal.js';
 import Viewer from '../viewer.js';
@@ -77,6 +77,7 @@ function makeToolIcon(tool: Plugins.DesktopTool, pos: { x: number; y: number }):
   const el = document.createElement('div');
   el.className = 'hlink-icon tool-icon';
   el.dataset.tool = tool.key;
+  el.title = tool.label;
   el.style.left = pos.x + 'px';
   el.style.top  = pos.y + 'px';
 
@@ -96,6 +97,8 @@ function makeIcon(lnk: HLink): HTMLElement {
   const el = document.createElement('div');
   el.className = 'hlink-icon';
   el.dataset.hlinkId = lnk.id;
+  // The full name on hover (the label may be cut short, or renamed).
+  el.title = lnk.label && lnk.label !== basename(lnk.path) ? `${lnk.label} (${basename(lnk.path)})` : basename(lnk.path);
   el.style.left = lnk.x + 'px';
   el.style.top  = lnk.y + 'px';
 
@@ -264,7 +267,7 @@ function showHLinkMenu(lnk: HLink, clientX: number, clientY: number): void {
   }));
 
   document.body.appendChild(menu);
-  initMenuFixed(menu, clientX, clientY);
+  showMenu(menu, clientX, clientY);
 }
 
 // ---------------------------------------------------------------------------

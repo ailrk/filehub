@@ -43,7 +43,7 @@ function onContextMenu(e: MouseEvent): void {
     if (!tab) return;
     const menu = buildMenuSidebar(tab);
     document.body.appendChild(menu);
-    initMenuFixed(menu, e.clientX, e.clientY);
+    showMenu(menu, e.clientX, e.clientY);
     return;
   }
 
@@ -57,7 +57,7 @@ function onContextMenu(e: MouseEvent): void {
     const menu = buildMenuBackground(false);
     if (!menu) return;
     document.body.appendChild(menu);
-    initMenuFixed(menu, e.clientX, e.clientY);
+    showMenu(menu, e.clientX, e.clientY);
     return;
   }
 
@@ -65,8 +65,7 @@ function onContextMenu(e: MouseEvent): void {
   if (!item) {
     const menu = buildMenuBackground(!table.hasAttribute('data-readonly'));
     if (!menu) return;
-    table.insertAdjacentElement('afterend', menu);
-    initMenu(menu, e.pageX, e.pageY);
+    showMenu(menu, e.clientX, e.clientY);
     table.style.pointerEvents = 'none';
     return;
   }
@@ -83,8 +82,7 @@ function onContextMenu(e: MouseEvent): void {
     menu = buildMenu1(item, readOnly);
   }
 
-  table.insertAdjacentElement('afterend', menu);
-  initMenu(menu, e.pageX, e.pageY);
+  showMenu(menu, e.clientX, e.clientY);
   table.style.pointerEvents = 'none';
 }
 
@@ -363,36 +361,29 @@ export function makeClickItem(label: string, icon: string, onClick: () => void):
 }
 
 
-function initMenu(menu: HTMLElement, pageX: number, pageY: number): void {
-  menu.style.position = 'absolute';
-  menu.style.display  = 'block';
-  menu.style.left = pageX + 'px';
-  menu.style.top  = pageY + 'px';
-
-  requestAnimationFrame(() => {
-    const rect = menu.getBoundingClientRect();
-    if (rect.right  > window.innerWidth)  menu.style.left = (pageX - rect.width)  + 'px';
-    if (rect.bottom > window.innerHeight) menu.style.top  = (pageY - rect.height) + 'px';
-  });
-
-  menu.addEventListener('Close', () => {
-    menu.classList.add('closing');
-    menu.addEventListener('animationend', () => menu.remove(), { once: true });
-  });
-}
-
-
-export function initMenuFixed(menu: HTMLElement, clientX: number, clientY: number): void {
+/**
+ * Show a context menu at a point on screen. Every context menu goes through
+ * here: attached to the page itself, so nothing (a window, a scrolling view)
+ * can cover it; its layer is --z-contextmenu (the top one, see style.css).
+ */
+export function showMenu(menu: HTMLElement, clientX: number, clientY: number): void {
+  if (!menu.isConnected) document.body.appendChild(menu);
   menu.style.position = 'fixed';
   menu.style.display  = 'block';
   menu.style.left = clientX + 'px';
   menu.style.top  = clientY + 'px';
-  menu.style.zIndex = '500';
 
+  // Keep it on screen: open toward the side with room, never past an edge;
+  // a menu taller than the screen scrolls.
+  const margin = 4;
+  menu.style.maxHeight = (window.innerHeight - 2 * margin) + 'px';
+  menu.style.overflowY = 'auto';
   requestAnimationFrame(() => {
-    const rect = menu.getBoundingClientRect();
-    if (rect.right  > window.innerWidth)  menu.style.left = (clientX - rect.width)  + 'px';
-    if (rect.bottom > window.innerHeight) menu.style.top  = (clientY - rect.height) + 'px';
+    const { width, height } = menu.getBoundingClientRect();
+    const fit = (at: number, size: number, room: number) =>
+      Math.max(margin, Math.min(at + size > room - margin ? at - size : at, room - margin - size));
+    menu.style.left = fit(clientX, width,  window.innerWidth)  + 'px';
+    menu.style.top  = fit(clientY, height, window.innerHeight) + 'px';
   });
 
   menu.addEventListener('Close', () => {

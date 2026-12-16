@@ -3,7 +3,7 @@
  * active workspace, each a movable icon whose position is in the workspace doc.
  */
 import * as Workspace from './workspace.js';
-import { makeMenu, makeClickItem, initMenuFixed } from './contextmenu.js';
+import { makeMenu, makeClickItem, showMenu } from './contextmenu.js';
 import { showShareModal } from '../hshared-modal.js';
 import { showFileDetailModal } from './modal.js';
 import Viewer from '../viewer.js';
@@ -65,6 +65,7 @@ function makeToolIcon(tool, pos) {
     const el = document.createElement('div');
     el.className = 'hlink-icon tool-icon';
     el.dataset.tool = tool.key;
+    el.title = tool.label;
     el.style.left = pos.x + 'px';
     el.style.top = pos.y + 'px';
     el.appendChild(toolArt(tool.icon));
@@ -80,6 +81,8 @@ function makeIcon(lnk) {
     const el = document.createElement('div');
     el.className = 'hlink-icon';
     el.dataset.hlinkId = lnk.id;
+    // The full name on hover (the label may be cut short, or renamed).
+    el.title = lnk.label && lnk.label !== basename(lnk.path) ? `${lnk.label} (${basename(lnk.path)})` : basename(lnk.path);
     el.style.left = lnk.x + 'px';
     el.style.top = lnk.y + 'px';
     el.appendChild(fileArt({
@@ -219,7 +222,7 @@ function showHLinkMenu(lnk, clientX, clientY) {
         render();
     }));
     document.body.appendChild(menu);
-    initMenuFixed(menu, clientX, clientY);
+    showMenu(menu, clientX, clientY);
 }
 // ---------------------------------------------------------------------------
 // Helpers

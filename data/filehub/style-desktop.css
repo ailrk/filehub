@@ -57,7 +57,7 @@ textarea:focus {
 #control-panel {
   grid-area: control-panel;
   position: relative;
-  z-index: 1; /* above the fixed-position home canvas */
+  z-index: var(--z-raised); /* above the fixed-position home canvas */
   background-color: var(--background1);
   display: flex;
   align-items: center;
@@ -128,7 +128,7 @@ textarea:focus {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--primary) 8%, transparent);
   pointer-events: none;
-  z-index: 50;
+  z-index: var(--z-drop);
 }
 
 
@@ -484,7 +484,7 @@ body.has-taskbar #index {
   padding: 0 10px;
   background: var(--background2);
   border-top: 1px solid var(--border);
-  z-index: 600;
+  z-index: var(--z-taskbar);
   overflow: hidden;
 }
 
@@ -641,7 +641,7 @@ body.has-taskbar #index {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg);
-  z-index: 700;
+  z-index: var(--z-popup);
   padding: 4px 0;
   animation: popIn 120ms var(--ease);
 }
@@ -846,7 +846,7 @@ body.has-taskbar #index {
   left: 0;
   right: 0;
   bottom: var(--taskbar-h);
-  z-index: 550; /* above workspace content, below taskbar (600) and windows (810+) */
+  z-index: var(--z-lock);
   background: color-mix(in srgb, var(--background1) 40%, transparent);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);

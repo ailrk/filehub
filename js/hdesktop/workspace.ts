@@ -770,14 +770,12 @@ function makeTaskbarPanel(): HTMLElement {
   settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
   panel.appendChild(settingsBtn);
 
-  if ((document.body as HTMLElement & { dataset: DOMStringMap }).dataset.debug) {
-    const debugBtn = document.createElement('button');
-    debugBtn.className = 'filehub-taskbar-panel-btn tooltip';
-    debugBtn.setAttribute('data-tooltip', 'Debug window');
-    debugBtn.setAttribute('data-action', 'debug-window');
-    debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
-    panel.appendChild(debugBtn);
-  }
+  const debugBtn = document.createElement('button');
+  debugBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  debugBtn.setAttribute('data-tooltip', 'Debug window');
+  debugBtn.setAttribute('data-action', 'debug-window');
+  debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
+  panel.appendChild(debugBtn);
 
   htmx.process(panel);
   return panel;

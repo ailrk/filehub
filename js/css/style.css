@@ -17,6 +17,44 @@
  * colors): derived from the base ones. :where() has no specificity, so a
  * theme that does set them always wins.
  */
+/* ---------- Layers (z-index) ----------
+ * The one list of what sits above what, bottom to top. Page layers use these
+ * variables, not numbers; small local orders inside a component may use 1, 2, …
+ *
+ *   --z-raised        1     a bar above its neighbours (control panel over Home)
+ *   --z-drop          50    the drop-files overlay
+ *   --z-selection     100   the drag-select rectangle
+ *   --z-dropdown      200   control panel dropdowns
+ *   --z-tooltip       400
+ *   --z-lock          550   the workspace lock overlay (over content, under the taskbar)
+ *   --z-taskbar       600
+ *   --z-popup         700   taskbar popups (workspace switcher)
+ *   750 .. 4950             windows and the node graph, set from JS:
+ *                           windows 800 .. 4900 (widget.ts, Z_WIN_MAX), each
+ *                           window's ports and cables just under it, ports docked
+ *                           on the taskbar 760, a cable being dragged 4950
+ *   --z-balloon       1500  notices (between windows: a focused window covers them)
+ *   --z-modal         5000
+ *   --z-modal-top     6000  session expired: blocks everything else
+ *   --z-spinner       9999
+ *   --z-contextmenu   10000 the context menu, over everything
+ */
+:root {
+  --z-raised: 1;
+  --z-drop: 50;
+  --z-selection: 100;
+  --z-dropdown: 200;
+  --z-tooltip: 400;
+  --z-lock: 550;
+  --z-taskbar: 600;
+  --z-popup: 700;
+  --z-balloon: 1500;
+  --z-modal: 5000;
+  --z-modal-top: 6000;
+  --z-spinner: 9999;
+  --z-contextmenu: 10000;
+}
+
 :where(:root) {
   --muted: color-mix(in srgb, var(--frontground) 55%, var(--background1));
   --border: color-mix(in srgb, var(--frontground) 12%, transparent);
@@ -138,6 +176,8 @@ hr {
   display: inline-block;
 }
 
+#contextmenu { z-index: var(--z-contextmenu); }
+
 .dropdown-content {
   position: absolute;
   background: var(--background1);
@@ -146,7 +186,7 @@ hr {
   box-shadow: var(--shadow-lg);
   padding: 4px;
   text-align: left;
-  z-index: 200;
+  z-index: var(--z-dropdown);
   min-width: 160px;
   animation: popIn 120ms var(--ease);
 }
@@ -222,7 +262,7 @@ hr {
   align-items: flex-end;
   gap: 8px;
   overflow: hidden;
-  z-index: 1500;
+  z-index: var(--z-balloon);
   pointer-events: none;
 }
 
@@ -274,7 +314,7 @@ hr {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 9999;
+  z-index: var(--z-spinner);
   font-size: 2rem;
   color: var(--frontground);
   pointer-events: none;
@@ -345,7 +385,7 @@ hr {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--normal) var(--ease);
-  z-index: 400;
+  z-index: var(--z-tooltip);
 }
 
 .tooltip:hover::after { opacity: 1; }
@@ -399,6 +439,20 @@ hr {
 .btn-xs { width: 22px; height: 22px; font-size: 0.75rem; }
 .btn-sm { padding: 0.45rem 0.75rem; font-size: 0.8rem; gap: 4px; }
 
+/* A filled button for destructive actions: like .btn-accent, tinted red */
+.btn-danger {
+  padding: 0.5rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 12%, var(--button));
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+  gap: 5px;
+  white-space: nowrap;
+}
+.btn-danger:hover { background: color-mix(in srgb, var(--danger) 22%, var(--button)); }
+
 .btn-urgent { color: var(--danger); }
 .btn-urgent:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
@@ -432,7 +486,7 @@ hr {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 5000;
+  z-index: var(--z-modal);
   animation: fadeIn 100ms var(--ease);
 }
 
@@ -446,7 +500,7 @@ hr {
   animation: zoomIn 60ms var(--ease);
 }
 
-#session-expired-modal { z-index: 6000; }
+#session-expired-modal { z-index: var(--z-modal-top); }
 #session-expired-modal .session-expired-content { width: min(92vw, 380px); }
 #session-expired-modal .session-expired-body { margin: 0; padding: 14px 16px 4px; line-height: 1.5; }
 #session-expired-modal .session-expired-actions { display: flex; justify-content: flex-end; padding: 12px 16px 14px; }
@@ -964,7 +1018,7 @@ hr {
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent);
   border-radius: 3px;
-  z-index: 100;
+  z-index: var(--z-selection);
   pointer-events: none;
 }
 
@@ -1055,10 +1109,9 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .target-tab:hover { background: var(--hover); }
 .target-tab.current-target { background: color-mix(in srgb, var(--primary) 13%, transparent); }
 
-/* A tinted square; folders are amber, like the mascot's. */
+/* A quiet glyph; only the current tab's takes its colour (folders amber) on a soft tint. */
 .target-tab-icon {
   --tint: var(--primary);
-  --on-tint: var(--on-primary);
   flex: none;
   display: grid;
   place-items: center;
@@ -1066,14 +1119,14 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   height: 32px;
   border-radius: 8px;
   font-size: 1.15rem;
-  color: var(--tint);
-  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--muted);
+  background: transparent;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
 .target-tab-icon i { color: inherit; }  /* not .bxs-folder's own color */
-.target-tab[data-target-type="fs"] .target-tab-icon { --tint: var(--folder); --on-tint: var(--dark); }
-.target-tab.current-target .target-tab-icon { background: var(--tint); color: var(--on-tint); }
+.target-tab[data-target-type="fs"] .target-tab-icon { --tint: var(--folder); }
+.target-tab.current-target .target-tab-icon { color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
 
 .target-tab-text {
   flex: 1;

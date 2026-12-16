@@ -491,6 +491,7 @@ thumbnail file = do
         , term "data-mime" mimeStr
         , id_ [i|tr-#{hashPath}|]
         , class_ "thumbnail table-item "
+        , title_ (txt_pack (Template.fileDisplayName file))   -- the full name on hover; the label may be cut short
         , draggable_ "true"
         ]
       <> [ class_ "selected confirmed " | clientPath `selectedElem` selected ]

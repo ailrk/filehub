@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE NamedFieldPuns #-}
@@ -120,9 +119,6 @@ withDefault display background html = do
     Mobile    -> link_ [ rel_ "stylesheet", href_ "/static/style-mobile.css" ]
     NoDisplay -> link_ [ rel_ "stylesheet", href_ "/static/style-mobile.css" ]
   html
-#ifdef DEBUG
-  script_ [type_ "text/javascript"] ("document.body.dataset.debug = '1';" :: Text)
-#endif
   div_ [ id_ "balloon-container"] mempty
   div_ [ id_ "paste-hl" ] mempty
   div_ [ id_ "global-spinner", class_ "htmx-indicator" ] do
@@ -509,19 +505,6 @@ toolBarId :: Text
 toolBarId = "tool-bar"
 
 
-#ifdef DEBUG
-debugBtn :: Html ()
-debugBtn =
-  button_ [ class_ "btn btn-control tooltip"
-           , term "data-action" "debug-modal"
-           , term "data-tooltip" "Debug"
-           ] do
-    span_ [ class_ "field" ] do
-      i_ [ class_ "bx bx-bug-alt" ] mempty
-#else
-debugBtn :: Html ()
-debugBtn = mempty
-#endif
 
 
 emptyDir :: Template (Html ())
