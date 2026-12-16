@@ -340,7 +340,10 @@ encodeKV (k, v) = k <> " = " <> encodeVal v
 
 encodeVal :: TomlValue -> Text
 encodeVal (TString t)
-  | T.any (== '\n') t = "\"\"\"\n" <> t <> "\"\"\""
+  -- A multiline string is written raw (the parser reads it raw, by lines), so
+  -- only when that keeps the text: no \"\"\" inside, no " at the end, no \r.
+  | T.any (== '\n') t, not ("\"\"\"" `T.isInfixOf` t), not ("\"" `T.isSuffixOf` t), not (T.any (== '\r') t)
+                      = "\"\"\"\n" <> t <> "\"\"\""
   | otherwise         = "\"" <> escapeStr t <> "\""
 encodeVal (TInt i)    = T.pack (show i)
 encodeVal (TBool b)   = if b then "true" else "false"
