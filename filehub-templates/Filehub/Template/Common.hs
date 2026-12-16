@@ -190,7 +190,7 @@ searchBar = do
 
 
 controlPanel
-  :: Html () -> Html () -> Html () -> Html () ->
+  :: Html () -> Html () -> Html () ->
      Html () -> Html () -> Html () -> Html () -> Html () ->
      Html () -> Html () ->
      Maybe (Html()) -> Maybe (Html ()) -> Maybe (Html ()) ->
@@ -201,7 +201,6 @@ controlPanel
      Maybe (Html ())
   -> Template (Html ())
 controlPanel
-  localeBtn
   newFolderBtn
   newFileBtn
   uploadBtn
@@ -233,7 +232,6 @@ controlPanel
             fromMaybe mempty mLayoutBtn
             fromMaybe mempty mSortBtn
             themeBtn
-            localeBtn
             when (not noLogin) logoutBtn
             fromMaybe mempty mSettingsBtn
             fromMaybe mempty mShareLinksBtn
@@ -248,7 +246,6 @@ controlPanel
                 fromMaybe mempty mLayoutBtn
                 fromMaybe mempty mSortBtn
                 themeBtn
-                localeBtn
                 when (not noLogin) logoutBtn
                 fromMaybe mempty mSettingsBtn
                 sep
@@ -263,7 +260,6 @@ controlPanel
                 fromMaybe mempty mLayoutBtn
                 fromMaybe mempty mSortBtn
                 themeBtn
-                localeBtn
                 when (not noLogin) logoutBtn
                 fromMaybe mempty mSettingsBtn
                 sep
@@ -284,7 +280,6 @@ controlPanel
                 fromMaybe mempty mLayoutBtn
                 fromMaybe mempty mSortBtn
                 themeBtn
-                localeBtn
                 when (not noLogin) logoutBtn
                 fromMaybe mempty mSettingsBtn
                 sep

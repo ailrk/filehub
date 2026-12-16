@@ -25,6 +25,8 @@
   --hover: var(--background3);
   --danger: #D64545;
   --folder: var(--secondary);
+  --button: var(--background3);
+  --on-button: var(--frontground);
   --warning: var(--secondary);
 }
 
@@ -372,10 +374,10 @@ hr {
 
 .btn-accent {
   padding: 0.5rem 1rem;
-  border: none;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--secondary);
-  color: var(--on-secondary);
+  background: var(--button);
+  color: var(--on-button);
   font-size: 0.85rem;
   font-weight: 600;
   gap: 5px;
@@ -383,8 +385,8 @@ hr {
   transition: filter var(--fast) var(--ease),
               transform var(--fast) var(--ease);
 }
-.btn-accent:hover  { background: color-mix(in srgb, var(--secondary) 88%, black); }
-.btn-accent:active { background: color-mix(in srgb, var(--secondary) 80%, black); transform: translateY(1px); }
+.btn-accent:hover  { background: color-mix(in srgb, var(--button) 94%, var(--frontground)); }
+.btn-accent:active { background: color-mix(in srgb, var(--button) 90%, var(--frontground)); transform: translateY(1px); }
 
 .btn-icon {
   width: 32px;

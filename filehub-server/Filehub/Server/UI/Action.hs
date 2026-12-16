@@ -10,7 +10,6 @@ module Filehub.Server.UI.Action
   , selectLayout
   , sortTable
   , toggleTheme
-  , changeLocale
   , toggleSidebar
   , selectRows
   , cancel
@@ -72,14 +71,6 @@ toggleTheme sessionId _ = do
       Theme.Light -> ( s { theme = Dark }, ())
       Theme.Dark  -> ( s { theme = Light }, ())
   pure NoContent
-
-
-changeLocale :: SessionId -> Maybe TargetId -> Maybe Locale -> Filehub (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
-changeLocale _ _ Nothing = throwIO (FilehubError LocaleError "Invalid locale")
-changeLocale sessionId mTargetId (Just locale) = do
-  targetId <- withQueryParam mTargetId
-  withSession_ sessionId \s -> pure (s { locale = locale } , ())
-  addHeader LocaleChanged <$> index sessionId targetId
 
 
 toggleSidebar :: SessionId -> ConfirmLogin -> Filehub NoContent

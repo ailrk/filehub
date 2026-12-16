@@ -149,7 +149,6 @@ data FilehubEvent
   | DirChanged
   | LayoutChanged
   | ThemeChanged
-  | LocaleChanged
   | SidebarToggled
   | FileMoved
   | FileRenamed

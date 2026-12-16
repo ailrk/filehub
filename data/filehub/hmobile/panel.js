@@ -29,10 +29,6 @@ function onDocumentClick(e) {
         setTimeout(() => toggle('side-bar'), 50);
         return;
     }
-    if (t.closest('#locale-langauge-btn')) {
-        toggle('locale');
-        return;
-    }
     if (t.closest('#scroll2top-btn')) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;

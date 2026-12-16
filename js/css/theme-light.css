@@ -6,8 +6,10 @@
   --background2: #F5F5F4;
   --background3: #E8E7E5;
   --primary: #B9532D;     /* selection, links, the active tab */
-  --secondary: #484542;   /* neutral controls: buttons, focus rings */
+  --secondary: #E39B2D;   /* buttons, focus rings */
   --tertiary: #A8641E;
+  --button: var(--background3);   /* filled buttons: barely off the background */
+  --on-button: var(--frontground);
   --folder: #E39B2D;      /* folders (see "File art" in style.css) */
   --warning: #C98418;
   --danger: #C93C37;      /* errors, logout, destructive actions */
@@ -15,7 +17,7 @@
   --light: #FAFAF9;
   --muted: #73706D;
   --on-primary: #FFFFFF;
-  --on-secondary: #FFFFFF;
+  --on-secondary: #2B1A08;
   --border: rgba(0, 0, 0, 0.10);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.12);

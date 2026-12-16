@@ -66,16 +66,6 @@ loginToggleTheme sessionId = do
   pure $ addHeader ThemeChanged html
 
 
-loginChangeLocale :: SessionId -> Maybe Locale -> Filehub (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
-loginChangeLocale _ Nothing = throwIO (FilehubError LocaleError "Invalid locale")
-loginChangeLocale sessionId (Just locale) = do
-  modifySession sessionId \s -> pure $ s { locale = locale }
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
-  ctx <- makeTemplateContext sessionId targetId
-  let html = runTemplate ctx Template.Login.login'
-  pure $ addHeader LocaleChanged html
-
-
 -- | Handle the simple authetication login.
 loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> LoginForm
                 -> Filehub (Headers '[ Header "Set-Cookie" SetCookie

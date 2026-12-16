@@ -99,7 +99,6 @@ import Conduit (ConduitT, ResourceT)
 import Amazonka.Data (Value)
 import Data.Aeson qualified as Aeson
 import Web.Cookie (SetCookie)
-import Filehub.Locale (Locale)
 import Target.Types (TargetId)
 import Filehub.Notification.Types (Notification)
 import Filehub.SharedLink (SharedLinkHash, SharedLinkPermit)
@@ -160,13 +159,6 @@ data Api mode = Api
   , loginToggleTheme      :: mode
                           :- "login" :> "theme" :> "toggle"
                           :> AuthProtect "session"
-                          :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
-
-
-  , loginChangeLocale     :: mode
-                          :- "login" :> "locale" :> "change"
-                          :> AuthProtect "session"
-                          :> QueryParam "locale" Locale
                           :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
 
 
@@ -576,14 +568,6 @@ data Api mode = Api
                           :> Get '[HTML] NoContent
 
 
-  , changeLocale          :: mode
-                          :- "locale" :> "change"
-                          :> AuthProtect "session"
-                          :> Header "X-Filehub-TargetId" TargetId
-                          :> QueryParam "locale" Locale
-                          :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
-
-
   , manifest              :: mode :- "manifest.json" :> Get '[Manifest] Value
 
 
@@ -733,8 +717,6 @@ type family HFromApi api where
   HFromApi ("target" :> r)            = LinkConf
   HFromApi ("sidebar" :> r)           = LinkConf
   HFromApi ("login" :> "theme" :> r)  = LinkConf
-  HFromApi ("login" :> "locale" :> r) = LinkConf
-  HFromApi ("locale" :> r)            = LinkConf
   HFromApi ("settings" :> r)          = LinkConf
   HFromApi x                          = ()
 
@@ -759,11 +741,9 @@ apiLinksConf = emptyApiConf
   , sidebarUsage      = LinkConf (Just "this") OuterHTML Nothing
   , toggleTheme       = LinkConf (Just "#index") OuterHTML Nothing
   , selectLayout      = LinkConf (Just "#index") OuterHTML Nothing
-  , changeLocale      = LinkConf (Just "#index") OuterHTML Nothing
   , rename            = LinkConf (Just "#view") OuterHTML Nothing
   , sortTable         = LinkConf (Just "#index") OuterHTML Nothing
   , copy1             = LinkConf (Just "#control-panel") OuterHTML Nothing
-  , loginChangeLocale = LinkConf (Just "#login") OuterHTML Nothing
   , loginToggleTheme  = LinkConf (Just "#login") OuterHTML Nothing
   , move              = LinkConf Nothing None Nothing
   }

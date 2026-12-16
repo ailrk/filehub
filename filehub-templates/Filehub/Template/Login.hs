@@ -41,7 +41,6 @@ login' = do
     div_ [ id_ "login"  ] do
       div_ [ id_ "top-bar" ] do
         themeBtn'
-        localeBtn
 
       div_ [ id_ "login-form" ] do
         form_ [ hxPost @Text "/login"
@@ -78,29 +77,7 @@ login' = do
                 (toHtml provider.name)
 
 
-localeBtn :: Html ()
-localeBtn =
-  div_ [ id_ "locale" ] do
-    button_ [ class_ "btn btn-control " ] do
-      span_ [ class_ "field " ] do
-        i_ [ class_ "bx bx-world" ] mempty
-    div_ [ class_ "dropdown-content " ] do
-      let item :: Locale -> Html () -> Html ()
-          item loc label = div_ (asHtmx @"loginChangeLocale" hxGet (Just loc)
-                                [ class_ "dropdown-item"
-                                ]) do span_ label
-      item EN "English"
-      item ZH_CN "简体中文"
-      item ZH_TW "繁體中文"
-      item ZH_HK "繁體中文"
-      item JA "日本語"
-      item ES "Español"
-      item FR "Français"
-      item DE "Deutsch"
-      item KO "한국어"
-      item RU "Русский"
-      item PT "Português"
-      item IT "Italiano"
+
 
 
 themeBtn :: Template (Html ())

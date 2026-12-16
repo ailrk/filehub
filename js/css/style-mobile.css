@@ -189,7 +189,6 @@ tfoot td {
 
 #control-panel.show { transform: translateY(0); }
 
-#locale.panel { z-index: 1001; }
 #locale.show  { transform: translateY(0); }
 
 
@@ -389,14 +388,14 @@ tfoot td {
   width: 56px;
   height: 56px;
   border-radius: 100% !important;
-  background-color: var(--secondary);
-  color: var(--on-secondary);
+  background-color: var(--button);
+  color: var(--on-button);
   font-weight: 600;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--secondary) 45%, transparent);
+  box-shadow: var(--shadow-md);
   cursor: pointer;
   z-index: 1100;
   pointer-events: auto;
@@ -406,7 +405,7 @@ tfoot td {
 
 #control-panel-btn:active {
   transform: scale(0.92);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--secondary) 35%, transparent);
+  box-shadow: var(--shadow-sm);
 }
 
 #control-panel-btn * { font-size: 1.5rem; }

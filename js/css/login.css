@@ -80,9 +80,9 @@ html, body {
 #login-form button {
   user-select: none;
   padding: 0.7rem;
-  background: var(--secondary);
-  color: var(--on-secondary);
-  border: none;
+  background: var(--button);
+  color: var(--on-button);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm, 6px);
   font-size: 1rem;
   font-weight: 600;
@@ -92,7 +92,7 @@ html, body {
 }
 
 #login-form button:hover {
-  background: color-mix(in srgb, var(--secondary) 88%, black);
+  background: color-mix(in srgb, var(--button) 94%, var(--frontground));
 }
 
 #login-form button:active { transform: translateY(1px); }
@@ -155,8 +155,6 @@ html, body {
   padding: 12px 14px;
 }
 
-#locale { display: inline-block; }
-#locale .dropdown-content { display: none; }
 
 #top-bar {
   position: fixed;

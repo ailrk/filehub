@@ -290,6 +290,10 @@ textarea:focus {
   min-width: 30px;
 }
 
+/* The control panel's buttons look like the taskbar's (.filehub-taskbar-panel-btn) */
+#control-panel .btn-control { color: var(--muted); }
+#control-panel .btn-control:hover { color: var(--frontground); background: var(--hover); }
+
 .btn-search::after { padding-right: 10px; }
 
 .btn-layout {
@@ -614,7 +618,7 @@ body.has-taskbar #index {
   border-radius: var(--radius-sm);
   border: none;
   background: none;
-  color: var(--frontground-muted, #888);
+  color: var(--muted);
   cursor: pointer;
   font-size: 1rem;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);

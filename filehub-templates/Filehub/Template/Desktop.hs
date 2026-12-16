@@ -102,7 +102,7 @@ toolBar = do
 
 
 -- | The control panel. On the Home desktop there are no files to act on, so
--- it only has the sidebar toggle.
+-- it only has the sidebar toggle and the theme toggle.
 controlPanel :: Template (Html ())
 controlPanel = do
   TargetView { target } <- asks (.currentTarget)
@@ -114,14 +114,14 @@ controlPanel = do
 homeControlPanel :: Template (Html ())
 homeControlPanel = do
   toggle <- toggleSidebarBtn
-  pure (div_ [ id_ Template.controlPanelId ] toggle)
+  theme  <- themeBtn
+  pure (div_ [ id_ Template.controlPanelId ] (toggle <> theme))
 
 
 fileControlPanel :: Template (Html ())
 fileControlPanel = join do
   Template.controlPanel
-    <$> pure localeBtn
-    <*> pure mempty
+    <$> pure mempty
     <*> pure mempty
     <*> uploadBtn
     <*> copyBtn
@@ -348,28 +348,7 @@ settingsBtn =
     i_ [ class_ "bx bx-cog" ] mempty
 
 
-localeBtn :: Html ()
-localeBtn =
-  div_ [ class_ "control-panel-dropdown-btn" ] do
-    button_ [ class_ "btn btn-control " ] do
-      span_ [ class_ "field " ] do
-        i_ [ class_ "bx bx-world" ] mempty
-    div_ [ class_ "dropdown-content " ] do
-      let item :: Locale -> Html () -> Html ()
-          item loc label = div_ (asHtmx @"changeLocale" hxGet (Just loc)
-                                [ class_ "dropdown-item" ]) do span_ label
-      item EN    "English"
-      item ZH_CN "简体中文"
-      item ZH_TW "繁體中文"
-      item ZH_HK "繁體中文"
-      item JA    "日本語"
-      item ES    "Español"
-      item FR    "Français"
-      item DE    "Deutsch"
-      item KO    "한국어"
-      item RU    "Русский"
-      item PT    "Português"
-      item IT    "Italiano"
+
 
 
 ------------------------------------

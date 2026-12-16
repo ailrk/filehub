@@ -54,7 +54,6 @@ index sideBar' toolBar' view' selectedCount = do
       toolBar'
       view'
       controlPanel'
-      languagePanel
 
 
 safeAreaShim :: Html ()
@@ -199,31 +198,10 @@ modifiedDateElement file =
     displayTime = maybe mempty (time_format "%Y/%m/%d") file.mtime
 
 
-languagePanel :: Html ()
-languagePanel =
-  div_ [ id_ "locale", class_ "panel " ] do
-    let item :: Locale -> Html () -> Html ()
-        item loc label = div_ (asHtmx @"changeLocale" hxGet (Just loc)
-                              [ class_ "dropdown-item" ]) do span_ label
-    item EN "English"
-    item ZH_CN "简体中文"
-    item ZH_TW "繁體中文"
-    item ZH_HK "繁體中文"
-    item JA "日本語"
-    item ES "Español"
-    item FR "Français"
-    item DE "Deutsch"
-    item KO "한국어"
-    item RU "Русский"
-    item PT "Português"
-    item IT "Italiano"
-
-
 controlPanel :: Template (Html ())
 controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
   Template.controlPanel
-    <$> localeBtn
-    <*> newFolderBtn
+    <$> newFolderBtn
     <*> newFileBtn
     <*> uploadBtn
     <*> copyBtn
@@ -242,18 +220,6 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
     <*> pure Nothing
     <*> (Just <$> shareSelectedBtn)
   where
-    localeBtn :: Template (Html ())
-    localeBtn = do
-      Phrase { control_panel_language } <- phrase <$> asks (.locale)
-      pure do
-        button_ [ class_ "action-btn"
-                , id_ "locale-langauge-btn"
-                ] do
-          span_ [ class_ "field " ] do
-            i_ [ class_ "bx bx-world" ] mempty
-            span_ (toHtml control_panel_language)
-
-
     newFolderBtn :: Template (Html ())
     newFolderBtn = do
       Phrase { control_panel_new_folder } <- phrase <$> asks (.locale)

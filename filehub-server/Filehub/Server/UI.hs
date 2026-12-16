@@ -16,7 +16,6 @@ module Filehub.Server.UI
   , selectLayout
   , sortTable
   , toggleTheme
-  , changeLocale
   , toggleSidebar
   , selectRows
   , entry
