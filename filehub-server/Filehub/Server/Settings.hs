@@ -21,18 +21,19 @@ import Filehub.Prelude
 import Control.Monad.Reader (ask)
 import Data.ClientPath (Root(..))
 import Filehub.Error (FilehubError(..))
+import UnliftIO (tryAny, fromException, displayException)
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Locale (Locale(..))
 import Filehub.Monad (Filehub)
 import Filehub.Plugin qualified as Plugin
 import Filehub.Plugin (StaticPlugin(..), JsPluginSource(..))
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
-import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId)
+import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..))
 import Filehub.Types
 import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
 import System.Directory (doesFileExist)
-import Filehub.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, targetRoot)
+import Filehub.Backend (lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
 import Filehub.Template.Settings qualified as Template
@@ -257,15 +258,22 @@ pluginReplace n newP = map \p ->
 settingsAddTarget :: SessionId -> ConfirmLogin -> AddTargetForm -> Filehub (Html ())
 settingsAddTarget sessionId _ form = do
   env <- ask
-  -- The form has the backend and the one setting it asks for (Backend.field).
-  let typ = form.targetType
-      settings b = map_singleton b (TString form.targetPath)
+  -- The form has the backend and the settings it asks for (Backend.fields).
+  let typ      = form.targetType
+      settings = map_fromList [ (k, TString (txt_strip v)) | (k, v) <- form.targetSettings ]
   tgt <- case lookupBackend typ of
     Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
-    Just (SomeBackend b) ->
-      openTarget typ (settings b.field) >>= either
+    Just _  ->
+      openTarget typ settings >>= either
         (\e -> throwIO (HTTPError (err400 { errBody = [i|#{e}|] })))
         pure
+
+  -- Look before adding: a wrong login, URL or bucket is said now, not on first use.
+  reachable <- tryAny do
+    storage <- targetStorageOf tgt
+    storage.ls (coerce (targetRoot tgt))
+  for_ (either Just (const Nothing) reachable) \e ->
+    throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
 
   let tid = getTargetId tgt
   atomically do
@@ -338,6 +346,13 @@ settingsUpdateAppearance sessionId _ form = do
 ------------------------------------
 -- Target session helpers
 ------------------------------------
+
+
+-- | What went wrong, in words: a FilehubError's message, else the exception.
+problem :: SomeException -> String
+problem e = case fromException e of
+  Just (FilehubError _ msg) -> msg
+  _                         -> displayException e
 
 
 mkTargetSessionData :: AnyTarget -> IO TargetSessionData

@@ -18,7 +18,7 @@
 module Filehub.Storage.S3 where
 
 import Filehub.Prelude
-import Amazonka (send, runResourceT, toBody, ResponseBody (..), RequestBody)
+import Amazonka (runResourceT, toBody, ResponseBody (..), RequestBody)
 import Amazonka.Data qualified as Amazonka
 import Amazonka.S3 (Object(..), CommonPrefix, CompletedMultipartUpload (CompletedMultipartUpload'), BucketName (..), ObjectKey (..))
 import Amazonka.S3 qualified as Amazonka
@@ -114,10 +114,17 @@ get (s3@S3Backend { targetId }) path = do
       let bucket  = BucketName s3.bucket
           key     = ObjectKey (toS3Key path)
           request = Amazonka.newHeadObject bucket key
-      resp <- send s3.env request `catch` \(e :: AWS.Error) ->
-        if isNotFound e
-          then throwIO (FilehubError InvalidPath "no such file")
-          else throwIO e
+      mResp <- (Just <$> send s3.env request) `catch` \(e :: AWS.Error) ->
+        if isNotFound e then pure Nothing else throwIO e
+      case mResp of
+        -- No object: a folder, if keys start with it (folders are prefixes).
+        Nothing -> isDirectory s3 path >>= \case
+          True  -> pure File { path = path, atime = Nothing, mtime = Nothing, size = Nothing
+                             , mimetype = "", isLink = NotLink, content = Dir }
+          False -> throwIO (FilehubError InvalidPath "no such file")
+        Just resp -> object resp
+  where
+    object resp =
       if (resp ^. Amazonka.headObjectResponse_httpStatus) == 200
          then do
           let mtime       = resp ^. Amazonka.headObjectResponse_lastModified
@@ -136,7 +143,6 @@ get (s3@S3Backend { targetId }) path = do
           pure file
         else do
           throwIO (FilehubError InvalidPath "invalid path")
-  where
     cacheKey  =  createCacheKey @"file" @FileInfo targetId (coerce Builder.string8 path)
     cacheDeps = [ SomeCacheKey (createCacheKey @"file" @FileInfo targetId "") ]
     cacheTTL  = Just (time_fromSeconds 10)
@@ -501,6 +507,25 @@ download s3 path = do
 
 
 -- | A 404 from S3 (e.g. HeadObject on a key that doesn't exist).
+-- | Amazonka's send, with S3 refusing (no such bucket, wrong keys, no
+-- access) said in words instead of a dump of the response. Other errors,
+-- a missing key among them (see isNotFound), go on as they are.
+send :: (Conduit.MonadResource m, AWS.AWSRequest a) => AWS.Env -> a -> m (AWS.AWSResponse a)
+send env req = AWS.sendEither env req >>= \case
+  Right resp -> pure resp
+  Left (AWS.ServiceError se)
+    | AWS.ErrorCode code <- se ^. AWS.serviceError_code, Just why <- refusal code ->
+      liftIO (throwIO (FilehubError S3Error why))
+  Left e -> liftIO (throwIO e)
+  where
+    refusal = \case
+      "NoSuchBucket"          -> Just "There's no bucket by that name"
+      "AccessDenied"          -> Just "S3 refused access: check the credentials and the bucket's permissions"
+      "InvalidAccessKeyId"    -> Just "S3 doesn't know that access key"
+      "SignatureDoesNotMatch" -> Just "S3 refused the secret key"
+      _                       -> Nothing
+
+
 isNotFound :: AWS.Error -> Bool
 isNotFound = \case
   AWS.ServiceError se -> statusCode (se ^. AWS.serviceError_status) == 404

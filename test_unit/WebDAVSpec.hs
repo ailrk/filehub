@@ -1,0 +1,63 @@
+module WebDAVSpec (spec) where
+
+import Filehub.Prelude
+import Data.ClientPath (AbsPath(..))
+import Data.File (File(..), FileType(..))
+import Filehub.Storage.WebDAV (urlOf, pathOf, parseMultistatus)
+import Test.Hspec
+import Test.QuickCheck
+
+
+base :: Text
+base = "https://cloud.example.com/remote.php/dav/files/me"
+
+
+spec :: Spec
+spec = describe "Filehub.Storage.WebDAV" do
+  it "puts a path under the target's URL, one encoded segment at a time" do
+    urlOf base (AbsPath "/")               `shouldBe` base <> "/"
+    urlOf base (AbsPath "/Photos/a b.jpg") `shouldBe` base <> "/Photos/a%20b.jpg"
+    urlOf base (AbsPath "/100%/#1?")       `shouldBe` base <> "/100%25/%231%3F"
+
+  it "reads an href back, as a full URL or as a server path, with or without a trailing slash" do
+    pathOf base (base <> "/Photos/a%20b.jpg")                       `shouldBe` AbsPath "/Photos/a b.jpg"
+    pathOf base "/remote.php/dav/files/me/Photos/"                  `shouldBe` AbsPath "/Photos"
+    pathOf base "/remote.php/dav/files/me/"                         `shouldBe` AbsPath "/"
+    pathOf "http://127.0.0.1:8099" "/Notes/todo.md"                 `shouldBe` AbsPath "/Notes/todo.md"
+
+  it "any path survives the trip to a URL and back" do
+    property $ \(Segments segs) ->
+      let path = AbsPath (concatMap ("/" <>) segs)
+       in pathOf base (urlOf base path) === (if null segs then AbsPath "/" else path)
+
+  it "reads a multistatus: folders, files, sizes and times" do
+    files <- either (fail . ("unreadable: " <>)) pure (parseMultistatus base multistatus)
+    let byPath = [ (f.path, (f.content, f.size)) | f <- files ]
+    byPath `shouldBe`
+      [ (AbsPath "/Photos",       (Dir, Nothing))
+      , (AbsPath "/Photos/a b.jpg", (Regular, Just 1234))
+      ]
+    fmap (.mtime) (listToMaybe (drop 1 files)) `shouldSatisfy` maybe False isJust
+  where
+    multistatus = lBS_fromStrict . txt_encode $ txt_unlines
+      [ "<?xml version=\"1.0\"?>"
+      , "<d:multistatus xmlns:d=\"DAV:\">"
+      , " <d:response><d:href>/remote.php/dav/files/me/Photos/</d:href>"
+      , "  <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>"
+      , "   <d:getlastmodified>Tue, 15 Dec 2026 10:00:00 GMT</d:getlastmodified></d:prop>"
+      , "   <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+      , " <d:response><d:href>/remote.php/dav/files/me/Photos/a%20b.jpg</d:href>"
+      , "  <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1234</d:getcontentlength>"
+      , "   <d:getlastmodified>Wed, 16 Dec 2026 08:30:00 GMT</d:getlastmodified></d:prop>"
+      , "   <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+      , "</d:multistatus>"
+      ]
+
+
+-- | Folder and file names: anything but "/" and NUL, never "." or "..".
+newtype Segments = Segments [String] deriving Show
+
+instance Arbitrary Segments where
+  arbitrary = Segments <$> listOf segment
+    where
+      segment = listOf1 (arbitraryPrintableChar `suchThat` (`notElem` ['/', '\0'])) `suchThat` (`notElem` [".", ".."])

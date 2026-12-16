@@ -2152,7 +2152,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .add-target-form {
   display: flex;
   gap: 8px;
-  align-items: stretch;
+  align-items: flex-start;   /* the type and button keep their height when fields wrap */
   flex-wrap: wrap;
   margin-top: 6px;
 }
@@ -2162,6 +2162,10 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 .add-target-form select { width: 140px; }
 .add-target-form input  { flex: 1; min-width: 140px; }
+
+/* The chosen backend's fields (Settings → Targets), in the row */
+.add-target-fields { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.add-target-fields[hidden] { display: none; }
 
 /* Appearance */
 

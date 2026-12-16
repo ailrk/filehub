@@ -1,4 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE LambdaCase #-}
 -- | S3 buckets (and S3-compatible stores) as targets: `type = "s3"`, `bucket = "name"`.
 -- Credentials and endpoint come from the environment (see Target.S3).
 module Filehub.Backend.S3 (backend) where
@@ -7,10 +8,10 @@ import Filehub.Prelude
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage(..))
 import Data.Map.Strict qualified as Map
-import Filehub.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..))
+import Filehub.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
 import Filehub.Error (Error'(..), FilehubError(..))
 import Filehub.Monad (Filehub)
-import Filehub.Storage (Storage(..))
+import Filehub.Storage (Storage(..), zipFolder)
 import Filehub.Storage.S3 qualified as S3
 import Target.S3 (S3, Target(..), Config(..))
 import Target.S3 qualified as Target
@@ -23,8 +24,7 @@ backend :: Backend S3
 backend = Backend
   { name         = "s3"
   , label        = "S3 Bucket"
-  , field        = "bucket"
-  , placeholder  = "bucket-name"
+  , fields       = [ Field { key = "bucket", label = "Bucket", placeholder = "bucket-name", required = True } ]
   , decode       = \tbl -> Config <$> Toml.getString "bucket" tbl
   , encode       = \S3Backend { bucket } -> Map.fromList [("bucket", TString bucket)]
   , initialize   = Target.initialize
@@ -53,7 +53,10 @@ storage s3 =
     , new         = S3.new s3
     , newFolder   = \_ -> throwIO (FilehubError InvalidDir "S3 has no folders")
     , ls          = S3.ls s3
-    , download    = S3.download s3
+    -- A folder (a key prefix) is fetched and zipped here: S3 doesn't zip.
+    , download    = \path -> S3.isDirectory s3 path >>= \case
+        True  -> zipFolder (storage s3) path
+        False -> S3.download s3 path
     , isDirectory = S3.isDirectory s3
     , doesExist   = \path -> do
         isDir <- S3.isDirectory s3 path

@@ -167,6 +167,9 @@ library filehub-core
   import:                 shared
   hs-source-dirs:         filehub-core
   build-depends:          filehub:filehub-prelude,
+                          http-client-tls,
+                          http-conduit,
+                          xml-conduit,
                           uuid,
                           hashable,
                           unliftio,
@@ -225,6 +228,7 @@ library filehub-core
                           Filehub.Backend.Types
                           Filehub.Backend.File
                           Filehub.Backend.S3
+                          Filehub.Backend.WebDAV
                           Filehub.Cookie
                           Filehub.Display
                           Filehub.Env
@@ -248,12 +252,14 @@ library filehub-core
                           Filehub.Storage
                           Filehub.Storage.File
                           Filehub.Storage.S3
+                          Filehub.Storage.WebDAV
                           Filehub.Theme
                           Filehub.Types
                           Filehub.WorkspaceDoc
                           Paths_filehub
                           Target.File
                           Target.S3
+                          Target.WebDAV
                           Target.Types
 
 library filehub-server
@@ -405,6 +411,7 @@ test-suite filehub_test_unit
                           WorkspaceDocSpec
                           TomlSpec
                           BackendSpec
+                          WebDAVSpec
   build-depends:          QuickCheck
                         , filehub
                         , filehub-utils

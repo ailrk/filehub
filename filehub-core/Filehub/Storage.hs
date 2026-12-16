@@ -6,18 +6,24 @@ module Filehub.Storage
   ( Storage(..)
   , readAll
   , upload
+  , zipFolder
   , invalidFileName
   ) where
 
 import Filehub.Prelude
-import Conduit (ResourceT, runConduitRes, sinkLazy, (.|), yieldMany)
+import Conduit (ResourceT, bracketP, runConduitRes, sinkFile, sinkLazy, sourceFile, (.|), yieldMany)
 import Data.ClientPath (AbsPath(..))
 import Data.Conduit (ConduitT)
-import Data.File (File(..), FileContent(..), FileInfo, FileWithContent, defaultFileWithContent)
+import Data.File (File(..), FileContent(..), FileInfo, FileType(..), FileWithContent, defaultFileWithContent)
+import Data.UUID qualified as UUID
+import Data.UUID.V4 qualified as UUID
+import Data.Zip qualified as Zip
 import Filehub.Error (Error'(..), FilehubError(..))
 import Prelude hiding (readFile, writeFile)
 import Servant.Multipart (Mem, FileData(..))
-import System.FilePath ((</>))
+import System.FilePath ((</>), takeFileName)
+import UnliftIO.Async (pooledForConcurrentlyN_)
+import UnliftIO.Directory (createDirectoryIfMissing, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 
 
 data Storage m = Storage
@@ -72,6 +78,30 @@ upload storage (AbsPath dir) file = do
     , size     = Just (fromIntegral (lBS_length payload))
     , content  = FileContentConduit (yieldMany (lBS_toChunks payload))
     }
+
+
+-- | A folder as a zip, for backends that can't make one themselves: its files
+-- are fetched into a temporary copy (a few at a time), zipped, and the copy
+-- removed. The zip itself is removed once it's been sent.
+zipFolder :: MonadUnliftIO m => Storage m -> AbsPath -> m (ConduitT () ByteString (ResourceT IO) ())
+zipFolder storage folder = do
+  tmp  <- getTemporaryDirectory
+  name <- UUID.toString <$> liftIO UUID.nextRandom
+  let copy    = tmp </> ("filehub-zip-" <> name)
+      zipPath = tmp </> ("filehub-zip-" <> name <> ".zip")
+      fetch (AbsPath dir) local = do
+        createDirectoryIfMissing True local
+        entries <- storage.ls (AbsPath dir)
+        pooledForConcurrentlyN_ 4 entries \entry -> do
+          let local' = local </> takeFileName (coerce entry.path)
+          case entry.content of
+            Dir     -> fetch entry.path local'
+            Regular -> do
+              source <- storage.readStream entry Nothing Nothing
+              liftIO (runConduitRes (source .| sinkFile local'))
+  (fetch folder copy >> liftIO (Zip.packDir zipPath copy))
+    `finally` removeDirectoryRecursive copy
+  pure (bracketP (pure ()) (\_ -> removeFile zipPath) (\_ -> sourceFile zipPath))
 
 
 -- | Why a name can't be used for a new file or folder, if it can't.

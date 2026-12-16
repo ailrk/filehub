@@ -26,6 +26,7 @@ import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage)
 import Filehub.Backend.File qualified as File
 import Filehub.Backend.S3 qualified as S3
+import Filehub.Backend.WebDAV qualified as WebDAV
 import Filehub.Backend.Types
 import Filehub.Monad (Filehub)
 import Filehub.Storage (Storage)
@@ -38,6 +39,7 @@ backends :: [SomeBackend]
 backends =
   [ SomeBackend File.backend
   , SomeBackend S3.backend
+  , SomeBackend WebDAV.backend
   ]
 
 

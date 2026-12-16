@@ -5,7 +5,7 @@
 # Filehub
 
 Filehub is a self-hosted file browser that runs in your web browser. Point it at local
-folders and S3 buckets, and it shows them side by side in one interface. You can browse,
+folders, S3 buckets and WebDAV servers, and it shows them side by side in one interface. You can browse,
 preview, upload, move and share files, and copy files from one place to another, for
 example from a local folder into a bucket.
 
@@ -13,8 +13,8 @@ It's a single binary with no database. Configure it with command line flags or a
 
 ## What it does
 
-- **Local folders and S3 buckets in one place.** Each one shows up as a tab in the
-  sidebar. S3 buckets are browsed by folder, like a normal disk.
+- **Local folders, S3 buckets and WebDAV servers in one place.** Each one shows up as a
+  tab in the sidebar. S3 buckets are browsed by folder, like a normal disk.
 - **The usual file operations:** upload (button or drag and drop), new file or folder,
   rename, delete, copy, cut and paste, drag files into folders. Copy and paste works
   between folders and buckets too.
@@ -50,8 +50,8 @@ and pass Filehub's options after the image name.
 filehub --port 8080 --fs ~/Documents --fs ~/Pictures
 ```
 
-Then open <http://localhost:8080>. Each `--fs` adds a folder; each `--s3 <bucket>` adds
-a bucket. `--port` is the only required option.
+Then open <http://localhost:8080>. Each `--fs` adds a folder, each `--s3 <bucket>` a
+bucket and each `--webdav <url>` a WebDAV folder. `--port` is the only required option.
 
 Other useful flags:
 
@@ -88,6 +88,12 @@ root = "$HOME/Documents"   # environment variables are expanded
 type   = "s3"
 bucket = "photos"
 
+[[target]]
+type         = "webdav"
+url          = "https://cloud.example.com/remote.php/dav/files/alice"
+username     = "alice"
+password_env = "FILEHUB_DAV_PASS"   # the environment variable holding the password
+
 [[login]]
 username = "alice"
 password = "correct horse battery staple"
@@ -112,8 +118,32 @@ AWS_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com filehub --port 8080 
 ```
 
 S3 has no real folders. Filehub treats `/` in object keys as folder separators, so a
-bucket looks and behaves like a disk: open folders, move files between them, and so on.
-Listing a folder only asks S3 for that folder's contents, so large buckets stay fast.
+bucket looks and behaves like a disk: open folders, move files between them, download a
+folder as a zip, and so on. The one thing you can't make is an empty folder. Listing a
+folder only asks S3 for that folder's contents, so large buckets stay fast.
+
+### WebDAV
+
+A WebDAV target is a folder on a WebDAV server: Nextcloud and ownCloud, most NAS boxes,
+Fastmail, and anything [rclone](https://rclone.org) can reach, through
+`rclone serve webdav` (Google Drive, Dropbox, OneDrive, B2, …):
+
+```sh
+rclone serve webdav gdrive: --addr 127.0.0.1:8090 --user me --pass "$PASS"
+FILEHUB_DAV_PASS="$PASS" filehub --config filehub.toml   # with a [[target]] like the one above
+```
+
+The password never goes in the config file: `password_env` names the environment
+variable that holds it (`FILEHUB_WEBDAV_PASSWORD` if you don't name one). On the command
+line, put the username in the URL:
+
+```sh
+FILEHUB_WEBDAV_PASSWORD=... filehub --port 8080 --webdav https://alice@cloud.example.com/remote.php/dav/files/alice
+```
+
+Settings → Targets asks for the URL, the username and the name of the password
+variable. A target is checked when you add it, so a wrong login, URL or bucket name is
+reported right away. Usage shows in the sidebar if the server reports a quota.
 
 ### Login
 

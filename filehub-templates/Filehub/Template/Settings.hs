@@ -20,7 +20,7 @@ import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
 import Filehub.Template.Profile (ProfileView, profileTab)
 import Lucid
-import Filehub.Backend (Backend(..), SomeBackend(..), TargetDisplay(..), backends, targetConfig, targetDisplay)
+import Filehub.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), backends, targetConfig, targetDisplay)
 import Target.Types (AnyTarget, TargetId)
 import Web.HttpApiData (toUrlPiece)
 import Filehub.Routes (Api(..), apiLinks)
@@ -504,11 +504,17 @@ addTargetForm =
         , term "hx-target" ("#" <> targetsListId)
         , term "hx-swap" "outerHTML"
         ] do
-    -- One choice per backend; the field is the one setting each asks for.
-    select_ [name_ "type", class_ "form-control form-select"] do
+    -- One choice per backend, and its fields (Backend.fields). Only the chosen
+    -- backend's are shown and sent: the others' fieldsets are disabled.
+    select_ [ name_ "type", class_ "form-control form-select"
+            , onchange_ "this.form.querySelectorAll('[data-backend]').forEach(f => { f.disabled = f.hidden = f.dataset.backend !== this.value; })"
+            ] do
       traverse_ (\(SomeBackend b) -> option_ [value_ b.name] (toHtml b.label)) backends
-    input_ [ class_ "form-control", name_ "path"
-           , placeholder_ (txt_intercalate "  or  " [ b.placeholder | SomeBackend b <- backends ]), required_ ""]
+    forM_ (zip [0 :: Int ..] backends) \(n, SomeBackend b) ->
+      fieldset_ ([ class_ "add-target-fields", data_ "backend" b.name ] <> [ a | n > 0, a <- [disabled_ "", hidden_ ""] ]) do
+        forM_ b.fields \f ->
+          input_ ([ class_ "form-control", name_ f.key, placeholder_ f.placeholder, title_ f.label ]
+                  <> [ required_ "" | f.required ])
     button_ [type_ "submit", class_ "btn btn-accent"] do
       i_ [class_ "bx bx-plus"] mempty; " Add Target"
 

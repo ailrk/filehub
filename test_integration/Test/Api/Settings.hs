@@ -13,6 +13,7 @@ import Network.HTTP.Types.Header (hContentType, hCookie, hSetCookie)
 import Network.Wai.Test (SResponse (..))
 import Test.Hspec
 import Test.Hspec.Wai hiding (pending)
+import System.Directory (createDirectoryIfMissing)
 import Util.Env (defaultEnv)
 
 
@@ -46,11 +47,18 @@ spec = with (Filehub.application <$> patchedEnv) $ do
   describe "Targets in Settings" do
     it "are made by the backend the form names, and refused for an unknown one" do
       cookie <- login
-      added <- send cookie methodPost "/settings/targets" "type=fs&path=%2Ftmp%2Ffilehub-added-target"
+      liftIO $ createDirectoryIfMissing True "/tmp/filehub-added-target"
+      added <- send cookie methodPost "/settings/targets" "type=fs&root=%2Ftmp%2Ffilehub-added-target"
       liftIO $ simpleStatus added `shouldBe` toEnum 200
       liftIO $ ("fs: /tmp/filehub-added-target" `B.isInfixOf` LB.toStrict (simpleBody added)) `shouldBe` True
-      unknown <- send cookie methodPost "/settings/targets" "type=ftp&path=example.com"
+      unknown <- send cookie methodPost "/settings/targets" "type=ftp&host=example.com"
       liftIO $ simpleStatus unknown `shouldBe` toEnum 400
+
+    it "are refused when they can't be reached, saying why" do
+      cookie <- login
+      missing <- send cookie methodPost "/settings/targets" "type=fs&root=%2Ftmp%2Ffilehub-no-such-folder"
+      liftIO $ simpleStatus missing `shouldBe` toEnum 400
+      liftIO $ ("Can't reach that target" `B.isInfixOf` LB.toStrict (simpleBody missing)) `shouldBe` True
   where
     patchedEnv = do
       env <- defaultEnv

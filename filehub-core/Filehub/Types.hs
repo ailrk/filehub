@@ -57,7 +57,7 @@ import Network.URI (URI)
 import Network.URI qualified as URI
 import Servant ( ToHttpApiData(..), FromHttpApiData(..), Accept (..), MimeRender )
 import Servant.API (MimeRender(..))
-import Web.FormUrlEncoded (FromForm (..), parseUnique, ToForm (..), parseAll)
+import Web.FormUrlEncoded (FromForm (..), parseUnique, ToForm (..), parseAll, toListStable)
 import Lucid.Htmx (IsHtmxCustomEvent (..), asCamelCase)
 import Data.Aeson.Key qualified as Aeson.Key
 
@@ -280,15 +280,17 @@ instance FromForm JsPluginForm where
   fromForm f = JsPluginForm <$> parseUnique "name" f <*> parseUnique "source" f
 
 
+-- | A target added in Settings: its backend (Filehub.Backend) and the
+-- settings filled in (its Backend.fields; blank ones left out).
 data AddTargetForm = AddTargetForm
-  { targetType :: Text    -- a backend's name (Filehub.Backend)
-  , targetPath :: Text    -- filesystem path or S3 bucket name
+  { targetType     :: Text
+  , targetSettings :: [(Text, Text)]
   }
 
 instance FromForm AddTargetForm where
   fromForm f = AddTargetForm
     <$> parseUnique "type" f
-    <*> parseUnique "path" f
+    <*> pure [ (k, v) | (k, v) <- toListStable f, k /= "type", not (txt_null (txt_strip v)) ]
 
 
 data AppearanceForm = AppearanceForm

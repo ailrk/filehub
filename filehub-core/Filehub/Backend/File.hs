@@ -7,7 +7,7 @@ import Data.ClientPath (AbsPath(..), Root(..))
 import Data.File (File(..))
 import Data.DiskUsage (getDiskUsage)
 import Data.Map.Strict qualified as Map
-import Filehub.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..))
+import Filehub.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
 import Filehub.Error (Error'(..), FilehubError(..))
 import Filehub.Monad (Filehub)
 import Filehub.Storage (Storage(..))
@@ -23,8 +23,7 @@ backend :: Backend FileSys
 backend = Backend
   { name         = "fs"
   , label        = "Filesystem"
-  , field        = "root"
-  , placeholder  = "/path/to/folder"
+  , fields       = [ Field { key = "root", label = "Folder", placeholder = "/path/to/folder", required = True } ]
   , decode       = \tbl -> Config <$> Toml.getString "root" tbl
   , encode       = \FileBackend { root = Root (AbsPath p) } -> Map.fromList [("root", TString (txt_pack p))]
   , initialize   = Target.initialize

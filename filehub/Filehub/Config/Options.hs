@@ -35,7 +35,7 @@ import Options.Applicative
 import Filehub.Theme (Theme (..))
 import Data.List.Split (splitOn)
 import Filehub.Locale (Locale (..))
-import Filehub.Backend (Backend(..), SomeBackend(..), backends)
+import Filehub.Backend (Backend(..), Field(..), SomeBackend(..), backends)
 import Text.Toml (TomlValue(..))
 import Log (LogLevel (..))
 
@@ -52,13 +52,13 @@ data Options = Options
 -- | A target from a flag, one per backend (--fs ROOT, --s3 BUCKET): the same
 -- as a [[target]] table with the one setting Settings also asks for.
 targetConfig :: Parser TargetConfig
-targetConfig = asum [ flagTarget b | SomeBackend b <- backends ]
+targetConfig = asum [ flagTarget b f | SomeBackend b <- backends, f : _ <- [b.fields] ]
   where
-    flagTarget b =
-      (\v -> TargetConfig { backend = b.name, settings = map_singleton b.field (TString v) })
+    flagTarget b f =
+      (\v -> TargetConfig { backend = b.name, settings = map_singleton f.key (TString v) })
         <$> option str (mconcat
               [ long (txt_unpack b.name)
-              , metavar (txt_unpack (txt_toUpper b.field))
+              , metavar (txt_unpack (txt_toUpper f.key))
               , help (txt_unpack (b.label <> " target"))
               ])
 

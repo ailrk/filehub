@@ -9,6 +9,7 @@ module Filehub.Backend.Types
   , SomeBackend(..)
   , TargetDisplay(..)
   , Capabilities(..)
+  , Field(..)
   ) where
 
 import Filehub.Prelude
@@ -26,8 +27,7 @@ import Text.Toml (TomlTable, TomlError)
 data Backend a = Backend
   { name         :: Text   -- ^ its `type` in a [[target]] table: "fs", "s3"
   , label        :: Text   -- ^ for people: "Filesystem"
-  , field        :: Text   -- ^ the one setting Settings → Targets asks for: "root", "bucket"
-  , placeholder  :: Text   -- ^ a hint for that field
+  , fields       :: [Field]   -- ^ what Settings → Targets asks for; the first is also the CLI flag's value
   , decode       :: TomlTable -> Either TomlError (Config a)   -- ^ a [[target]] table, `type` aside
   , encode       :: Target a -> TomlTable                      -- ^ back to that table (targets added in Settings are saved so)
   , initialize   :: forall m. (MonadLog m, MonadIO m) => Config a -> m (Target a)
@@ -41,6 +41,15 @@ data Backend a = Backend
 
 -- | A backend of any target type, as the registry lists them.
 data SomeBackend = forall a. (Typeable a, IsTarget a, Debug (Target a)) => SomeBackend (Backend a)
+
+
+-- | A setting of a [[target]] table, as Settings asks for it.
+data Field = Field
+  { key         :: Text   -- ^ its key in the table: "root", "username"
+  , label       :: Text
+  , placeholder :: Text
+  , required    :: Bool
+  }
 
 
 -- | How a target is shown: the sidebar, Settings, History.
