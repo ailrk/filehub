@@ -59,7 +59,7 @@ html, body {
 
 #login-form input {
   user-select: none;
-  background: var(--background2);
+  background: var(--field);
   color: var(--frontground);
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--border);

@@ -27,6 +27,8 @@
   --folder: var(--secondary);
   --button: var(--background3);
   --on-button: var(--frontground);
+  /* Text fields: closer to the background than buttons, with a hairline edge */
+  --field: color-mix(in srgb, var(--frontground) 4%, var(--background1));
   --warning: var(--secondary);
 }
 
@@ -50,11 +52,12 @@ body {
   background: color-mix(in srgb, var(--secondary) 30%, transparent);
 }
 
-input {
+input,
+textarea.form-control {
   font-size: 1em;
-  background-color: var(--background3);
+  background-color: var(--field);
   color: var(--frontground);
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   outline: none;
   transition: border-color var(--fast) var(--ease),
@@ -72,9 +75,9 @@ input:focus {
 select {
   font-size: 1em;
   font-family: inherit;
-  background-color: var(--background3);
+  background-color: var(--field);
   color: var(--frontground);
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   outline: none;
   cursor: pointer;

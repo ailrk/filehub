@@ -349,16 +349,42 @@ function makePortEl(kind: 'input' | 'output', windowId: string, name: string): H
 // Cables
 // ---------------------------------------------------------------------------
 
+/**
+ * Each cable is drawn in its own full-screen SVG layer, so it can sit at its
+ * own depth: just under the higher of its two windows, like their ports. A
+ * window brought to the front brings its cables along; they never hide
+ * behind it, and other windows still cover cables that belong lower down.
+ */
 interface CableRecord {
   id:           string
   fromWindowId: string
   toWindowId:   string
   toPortName: string
+  layer:        SVGSVGElement
   path:         SVGPathElement
 }
 
-let cableSvg: SVGSVGElement
+/** For the cable being dragged: above every window. */
+let dragLayer: SVGSVGElement
 const cablePaths = new Map<string, CableRecord>()
+
+function makeCableLayer(zIndex: string): SVGSVGElement {
+  const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  layer.classList.add('node-cable-layer')
+  Object.assign(layer.style, {
+    position: 'fixed', inset: '0', width: '100%', height: '100%',
+    overflow: 'visible', zIndex,
+  })
+  layer.setAttribute('pointer-events', 'none')
+  document.body.appendChild(layer)
+  return layer
+}
+
+/** A window's depth for its cables: under the window itself, or the chip layer when docked. */
+function depthOf(windowId: string): number {
+  if (dockOf(windowId)) return Number(DOCKED_Z) - 1
+  return (parseInt(windowEls.get(windowId)?.style.zIndex ?? '') || 800) - 1
+}
 
 let drag: {
   fromWindowId: string
@@ -367,14 +393,7 @@ let drag: {
 } | null = null
 
 function cableInit(): void {
-  cableSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  cableSvg.id = 'node-cables-svg'
-  Object.assign(cableSvg.style, {
-    position: 'fixed', inset: '0', width: '100%', height: '100%',
-    overflow: 'visible', zIndex: '750',
-  })
-  cableSvg.setAttribute('pointer-events', 'none')
-  document.body.appendChild(cableSvg)
+  dragLayer = makeCableLayer('4950')   // above windows (widget.ts Z_WIN_MAX), below modals
 
   document.addEventListener('mousemove', onCableMove)
   document.addEventListener('mouseup',   onCableUp)
@@ -394,13 +413,14 @@ function addCable(cableId: string, fromWindowId: string, toWindowId: string, toP
     removeCable(cableId)
     _cableChangedCb?.()
   })
-  cableSvg.appendChild(path)
-  cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, path })
+  const layer = makeCableLayer('750')
+  layer.appendChild(path)
+  cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, layer, path })
   redrawCable(cableId)
 }
 
 function removeCable(cableId: string): void {
-  cablePaths.get(cableId)?.path.remove()
+  cablePaths.get(cableId)?.layer.remove()
   cablePaths.delete(cableId)
 }
 
@@ -425,13 +445,14 @@ function redrawCable(cableId: string): void {
   const to   = getCenter(c.toWindowId,   'input',  c.toPortName)
   if (!from || !to) return
   c.path.setAttribute('d', bezier(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId)))
+  c.layer.style.zIndex = String(Math.max(depthOf(c.fromWindowId), depthOf(c.toWindowId)))
 }
 
 function beginDrag(fromWindowId: string): void {
   const ghost = makeCablePath(true)
   const produces = getOutputProduces(fromWindowId)
   setKind(ghost, produces ?? 'any')
-  cableSvg.appendChild(ghost)
+  dragLayer.appendChild(ghost)
   drag = { fromWindowId, ghost, snap: null }
   // Dim the ports this output can't connect to for the duration of the drag.
   for (const inp of getAllInputPorts()) {

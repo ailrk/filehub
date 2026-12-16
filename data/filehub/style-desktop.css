@@ -766,7 +766,7 @@ body.has-taskbar #index {
  * Node graph — cables (SVG)
  * ---------------------------------------------------------------------- */
 
-#node-cables-svg { pointer-events: none; }
+
 
 .node-cable {
   fill:            none;
