@@ -307,6 +307,7 @@ library filehub-server
                           Filehub.Server.UI.Platform.Mobile
                           Filehub.Server.Util
                           Filehub.Server.Settings
+                          Filehub.Server.Profile
                           Filehub.Server.Workspace
 
 
@@ -332,6 +333,7 @@ library filehub-templates
                           Filehub.Template.Login
                           Filehub.Template.Mobile
                           Filehub.Template.Settings
+                          Filehub.Template.Profile
                           Filehub.Template.Common
                           Filehub.Template.SharedView
 

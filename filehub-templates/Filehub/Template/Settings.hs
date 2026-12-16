@@ -15,6 +15,7 @@ import Filehub.Locale (Locale(..))
 import Filehub.Plugin
 import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
+import Filehub.Template.Profile (ProfileView, profileTab)
 import Lucid
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3, Target(..))
@@ -84,34 +85,38 @@ appearanceSectionId = "settings-appearance"
 
 
 settingsPanel
-  :: [StaticPlugin]
+  :: ProfileView
+  -> [StaticPlugin]
   -> Set Text
   -> [(TargetId, AnyTarget)]
   -> Set TargetId
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel allPlugins dynNames allTargets staticTids theme locale =
-  div_ [class_ "settings-panel"] do
-      div_ [class_ "settings-body"] do
+settingsPanel profile allPlugins dynNames allTargets staticTids theme locale =
+  -- Tabs without script: a radio per tab, CSS shows the checked one's panel
+  -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
+  div_ [class_ "settings-panel settings-tabs"] do
+    div_ [class_ "settings-tab-bar", role_ "tablist"] do
+      tab "profile"    "bx-user"    "Profile"    True
+      tab "plugins"    "bx-plug"    "Plugins"    False
+      tab "targets"    "bx-data"    "Targets"    False
+      tab "appearance" "bx-palette" "Appearance" False
+    div_ [class_ "settings-body"] do
+      panel "profile" do
+        profileTab profile
+
+      panel "plugins" do
+        pluginsPanel allPlugins dynNames
+
+      panel "targets" do
+        settingsTargetsSection allTargets staticTids
+        addTargetForm
+
+      panel "appearance" do
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-plug"] mempty; " Plugins"
-          pluginsPanel allPlugins dynNames
-
-        hr_ [class_ "settings-divider"]
-
-        section_ [class_ "settings-section"] do
-          h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-data"] mempty; " Targets"
-          settingsTargetsSection allTargets staticTids
-          addTargetForm
-
-        hr_ [class_ "settings-divider"]
-
-        section_ [class_ "settings-section"] do
-          h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-palette"] mempty; " Appearance"
+            i_ [class_ "bx bx-server"] mempty; " Defaults for everyone"
           settingsAppearanceSection theme locale
 
         hr_ [class_ "settings-divider"]
@@ -133,6 +138,16 @@ settingsPanel allPlugins dynNames allTargets staticTids theme locale =
              , term "download" "dynamic.toml"
              ] do
             i_ [class_ "bx bx-download"] mempty; " dynamic.toml"
+  where
+    tab :: Text -> Text -> Text -> Bool -> Html ()
+    tab name icon label checked = do
+      input_ ([ type_ "radio", name_ "settings-tab", id_ ("settings-tab-" <> name)
+              , class_ "settings-tab-radio", value_ name ] <> [ checked_ | checked ])
+      label_ [ term "for" ("settings-tab-" <> name), class_ "settings-tab", role_ "tab" ] do
+        i_ [class_ ("bx " <> icon)] mempty
+        toHtml label
+    panel :: Text -> Html () -> Html ()
+    panel name = div_ [ class_ "settings-tab-panel", data_ "tab" name, role_ "tabpanel" ]
 
 
 ------------------------------------

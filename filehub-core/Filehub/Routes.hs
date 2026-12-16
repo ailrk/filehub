@@ -615,6 +615,13 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Get '[HTML] (Html ())
 
+  , endSession            :: mode
+                          :- "profile" :> "sessions" :> "end"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> QueryParam "session" Text
+                          :> Post '[HTML] (Html ())
+
   , settingsExport        :: mode
                           :- "settings" :> "export"
                           :> AuthProtect "session"

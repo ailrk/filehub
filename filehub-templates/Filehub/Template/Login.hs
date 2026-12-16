@@ -4,7 +4,7 @@ module Filehub.Template.Login (login, login', loginFailed) where
 import Filehub.Prelude
 import Control.Monad.Reader (asks)
 import Filehub.Auth.Types (OIDCAuthProviders(..), Provider(..))
-import Filehub.Locale (Phrase(..), phrase, Locale (..))
+import Filehub.Locale (Phrase(..), phrase)
 import Filehub.Routes (Api(..), apiLinks)
 import Filehub.Template (Template, TemplateContext(..))
 import Filehub.Theme (Theme(..))

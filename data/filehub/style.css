@@ -1768,6 +1768,91 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   padding: 10px 0 14px;
 }
 
+/* ---------- Settings tabs ----------
+ * A radio per tab (no script): the checked one's panel shows. */
+.settings-tab-bar {
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.settings-tab-radio { position: absolute; opacity: 0; pointer-events: none; }
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.settings-tab:hover { color: var(--frontground); }
+.settings-tab-radio:checked + .settings-tab { color: var(--frontground); border-bottom-color: var(--primary); font-weight: 600; }
+.settings-tab-radio:focus-visible + .settings-tab { outline: 2px solid var(--secondary); outline-offset: -2px; }
+.settings-tab-panel { display: none; }
+.settings-tabs:has(#settings-tab-profile:checked)    [data-tab="profile"],
+.settings-tabs:has(#settings-tab-plugins:checked)    [data-tab="plugins"],
+.settings-tabs:has(#settings-tab-targets:checked)    [data-tab="targets"],
+.settings-tabs:has(#settings-tab-appearance:checked) [data-tab="appearance"] { display: block; }
+
+/* ---------- Profile (Settings) ---------- */
+.profile-card { display: flex; align-items: center; gap: 16px; padding: 6px 0 18px; }
+.profile-avatar {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--background3);
+}
+.profile-avatar-initials {
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #fff;
+  background: hsl(var(--avatar-hue, 20) 45% 48%);
+}
+.profile-name { font-size: 1.15rem; font-weight: 600; }
+.profile-detail { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.profile-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.profile-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--background3);
+}
+.profile-subtitle { margin: 6px 0 4px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.profile-sessions { display: flex; flex-direction: column; gap: 6px; }
+.profile-session {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.profile-session > i { font-size: 1.4rem; color: var(--muted); }
+.profile-session.current > i { color: var(--primary); }
+.profile-session-info { flex: 1; min-width: 0; }
+.profile-session-title { font-size: 0.9rem; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.profile-session-here {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.profile-session-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
 .settings-section-title {
   font-size: 0.8rem;
   font-weight: 600;

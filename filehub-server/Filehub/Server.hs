@@ -42,6 +42,7 @@ import Filehub.Server.Notification qualified
 import Filehub.Server.Search qualified
 import Filehub.Server.History qualified
 import Filehub.Server.Settings qualified
+import Filehub.Server.Profile qualified
 import Filehub.Server.Workspace qualified
 import Filehub.Server.SharedLink qualified
 import Filehub.Server.Static qualified
@@ -140,6 +141,7 @@ server env = Api
   , workspaceStatePut         = Filehub.Server.Workspace.putWorkspaceState
   , healthz                   = healthz
   , settingsPanel             = Filehub.Server.Settings.settingsPanel
+  , endSession                = Filehub.Server.Profile.endSession
   , settingsExport            = Filehub.Server.Settings.settingsExport
   , settingsGetNewPlugin      = Filehub.Server.Settings.settingsGetNewPlugin
   , settingsCancelNewPlugin   = Filehub.Server.Settings.settingsCancelNewPlugin
@@ -237,11 +239,12 @@ displayMiddleware  env app req respond = toIO onErr env do
           case mUserAgent of
             Just userAgent -> Display.detectDeviceType userAgent
             Nothing        -> Display.DeviceUnknown
+        userAgent = txt_decode <$> mUserAgent
+        address   = Just (clientIP req)
 
     withSession_ sessionId \s -> pure
-      if s.deviceType /= deviceType
-         then ( s { deviceType = deviceType
-                  }
+      if s.deviceType /= deviceType || s.userAgent /= userAgent || s.clientAddress /= address
+         then ( s { deviceType = deviceType, userAgent = userAgent, clientAddress = address }
               , ()
               )
          else (s, ())

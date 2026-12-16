@@ -147,6 +147,9 @@ createSession = do
     , oidcFlow          = Nothing
     , notifications     = notifications
     , pendingTasks      = pendingTasks
+    , userAgent         = Nothing
+    , clientAddress     = Nothing
+    , lastSeen          = current
     }
 
 
@@ -196,7 +199,7 @@ extendSession sessionId = do
   duration <- asks (.sessionDuration)
   p        <- asks (.sessionPool)
   now      <- liftIO time_now
-  let up = maybe Nothing \session -> Just session { expireDate = duration `time_add` now }
+  let up = maybe Nothing \session -> Just session { expireDate = duration `time_add` now, lastSeen = now }
   atomically do
     modifyTVar p.pool (map_alter up sessionId)
 

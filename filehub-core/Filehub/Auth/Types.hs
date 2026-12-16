@@ -40,6 +40,7 @@ module Filehub.Auth.Types
 import Filehub.Prelude
 import Crypto.Hash.SHA256 qualified as SHA256
 import Data.Aeson (FromJSON)
+import Data.Aeson qualified as Aeson
 import Data.Hashable (Hashable)
 import Data.UUID (UUID)
 import Data.UUID qualified as UUID
@@ -197,6 +198,26 @@ instance HasField "exp" User (Maybe UTCTime) where
 
 instance HasField "iat" User (Maybe UTCTime) where
   getField (User (Token { idToken })) = time_posixToUTC . JWT.secondsSinceEpoch <$> (JWT.claims idToken).iat
+
+-- Standard OIDC profile claims (scope "openid profile email"); absent if the
+-- provider doesn't send them.
+instance HasField "name" User (Maybe Text) where
+  getField = textClaim "name"
+
+instance HasField "preferredUsername" User (Maybe Text) where
+  getField = textClaim "preferred_username"
+
+instance HasField "email" User (Maybe Text) where
+  getField = textClaim "email"
+
+instance HasField "picture" User (Maybe Text) where
+  getField = textClaim "picture"
+
+textClaim :: Text -> User -> Maybe Text
+textClaim key (User (Token { idToken })) =
+  case map_lookup key (JWT.unClaimsMap (JWT.unregisteredClaims (JWT.claims idToken))) of
+    Just (Aeson.String t) | not (txt_null t) -> Just t
+    _                                        -> Nothing
 
 instance HasField "accessToken"  User (Maybe Text) where
   getField (User (Token { accessToken })) = accessToken

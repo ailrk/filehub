@@ -33,6 +33,7 @@ import Target.File qualified as FS
 import Target.S3 qualified as S3
 import Target.Types (AnyTarget(..), TargetId, getTargetId, handleTarget, targetHandler)
 import Filehub.Template.Settings qualified as Template
+import Filehub.Server.Profile qualified as Profile
 
 
 ------------------------------------
@@ -41,14 +42,15 @@ import Filehub.Template.Settings qualified as Template
 
 
 settingsPanel :: SessionId -> ConfirmLogin -> Filehub (Html ())
-settingsPanel _ _ = do
+settingsPanel sessionId _ = do
   env        <- ask
+  profile    <- Profile.profileView sessionId
   allPlugins <- readTVarIO env.plugins
   dynPlugins <- readTVarIO env.dynamicPlugins
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
-  pure $ Template.settingsPanel
+  pure $ Template.settingsPanel profile
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 

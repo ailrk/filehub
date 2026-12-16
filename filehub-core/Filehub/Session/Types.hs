@@ -56,6 +56,10 @@ data Session = Session
   , oidcFlow          :: Maybe SomeOIDCFlow
   , notifications     :: Notifier
   , pendingTasks      :: TVar (Set TaskId)
+    -- For the profile's list of a user's sessions; in memory only, like the rest.
+  , userAgent         :: Maybe Text     -- ^ the browser's User-Agent
+  , clientAddress     :: Maybe Text     -- ^ where its requests come from
+  , lastSeen          :: UTCTime        -- ^ its latest request
   }
   deriving (Generic)
 

@@ -15,7 +15,7 @@ import Filehub.Prelude
 import Data.ClientPath (ClientPath(..), AbsPath (..))
 import Data.File (File(..), FileInfo, IsLink (..))
 import Data.String.Interpolate (iii)
-import Filehub.Locale (Phrase(..), phrase, Locale (..))
+import Filehub.Locale (Phrase(..), phrase)
 import Filehub.Routes (Api(..))
 import Filehub.Session (selectedElem, selectedToList)
 import Filehub.Display (toReadableSize)
