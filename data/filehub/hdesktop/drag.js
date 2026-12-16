@@ -73,7 +73,7 @@ function onDragStart(e) {
     if (item.classList.contains('selected')) {
         const allSelected = Array.from(document.querySelectorAll('.selected'));
         const heads = allSelected.slice(0, 6)
-            .map(el => el.querySelector('.image-wrapper'))
+            .map(el => el.querySelector('.file-art'))
             .filter((el) => el !== null);
         drawIconAsync(heads).then(img => e.dataTransfer.setDragImage(img, 180, 180));
         const paths = allSelected.map(el => el.dataset.path).filter(Boolean);
@@ -173,6 +173,7 @@ function readEntry(entry) {
     }
     return Promise.resolve([]);
 }
+/** The drag image for the dragged files' icons (.file-art, see fileArt.ts): pictures first, fanned out. */
 async function drawIconAsync(wrappers) {
     const canvas = document.createElement('canvas');
     const theme = getComputedStyle(document.documentElement);
@@ -192,16 +193,9 @@ async function drawIconAsync(wrappers) {
         : new Promise(res => img.addEventListener('load', () => res(), { once: true }))));
     await document.fonts.ready;
     fillRoundedRect(ctx, 0, 0, 500, 500, 16, theme.getPropertyValue('--background3'));
+    const isPicture = (w) => w.children[0]?.tagName === 'IMG' ? 0 : 1;
     wrappers
-        .sort((a, b) => {
-        const ta = a.children[0]?.tagName ?? '';
-        const tb = b.children[0]?.tagName ?? '';
-        if (ta === 'IMG' && tb === 'I')
-            return -1;
-        if (ta === 'I' && tb === 'IMG')
-            return 1;
-        return 0;
-    })
+        .sort((a, b) => isPicture(a) - isPicture(b))
         .forEach((wrapper, i) => {
         ctx.save();
         ctx.translate(250 + 8 * i, 250);
@@ -222,12 +216,42 @@ async function drawIconAsync(wrappers) {
             ctx.textAlign = 'center';
             ctx.fillText(style.content.replace(/^"(.*)"$/, '$1') || '□', 0, 0);
         }
+        else {
+            drawPage(ctx, wrapper, theme);
+        }
         ctx.restore();
     });
     const img = new Image();
     img.src = canvas.toDataURL();
     img.style.borderRadius = '6px';
     return img;
+}
+/** A file's page icon (or a video), drawn the way the CSS draws it, at 3x. */
+function drawPage(ctx, art, theme) {
+    const kind = getComputedStyle(art).getPropertyValue('--kind').trim() || '#8C8C94';
+    const w = 144, h = 180, fold = 39, x = -w / 2, y = -h / 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w - fold, y);
+    ctx.lineTo(x + w, y + fold);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fillStyle = theme.getPropertyValue('--background1').trim() || '#fff';
+    ctx.fill();
+    ctx.fillStyle = kind;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(x + w - fold, y, fold, fold);
+    ctx.globalAlpha = 1;
+    const label = art.querySelector('.file-art-ext')?.textContent?.toUpperCase() ?? '';
+    if (label) {
+        ctx.font = '700 28px sans-serif';
+        const tw = ctx.measureText(label).width;
+        fillRoundedRect(ctx, x + 12, y + h - 60, tw + 24, 40, 8, kind);
+        ctx.fillStyle = '#fff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + 24, y + h - 40);
+    }
 }
 function fillRoundedRect(ctx, x, y, w, h, r, fill) {
     ctx.beginPath();

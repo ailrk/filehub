@@ -163,19 +163,10 @@ textarea:focus {
   pointer-events: none;
 }
 
-.image-wrapper i { font-size: 5em; }
-
-.image-wrapper img,
-.image-wrapper video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  border-radius: var(--radius-sm);
-}
-
-/* Not loaded yet (see thumbnails.ts): no broken-image icon. */
-.image-wrapper img:not([src]) { visibility: hidden; }
+/* The grid's icons (see "File art" in style.css) */
+.thumbnail-preview { align-items: center; }
+.thumbnail-preview .file-art { --art: 108px; }   /* the preview's full size */
+.thumbnail:hover .file-art-play { opacity: 0; }   /* the video plays on hover */
 
 .thumbnail-name {
   display: -webkit-box;
@@ -232,33 +223,6 @@ textarea:focus {
 .dir {
   cursor: pointer;
   color: var(--primary);
-}
-
-
-/* ---------- Video play overlay ---------- */
-
-.thumbnail-preview:has(video)::before {
-  font-family: 'boxicons' !important;
-  content: '\ebbe';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 2rem;
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  line-height: 40px;
-  text-align: center;
-  pointer-events: none;
-  z-index: 0;
-  transition: opacity var(--fast) var(--ease);
-}
-
-.thumbnail:hover .thumbnail-preview:has(video)::before {
-  opacity: 0;
 }
 
 
@@ -459,7 +423,7 @@ textarea:focus {
 
 /* ---------- Selection & drag ---------- */
 
-.drag-icon .image-wrapper {
+.drag-icon .file-art {
   position: absolute;
   top: 0;
   left: 0;
@@ -469,11 +433,11 @@ textarea:focus {
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25));
 }
 
-.drag-icon .image-wrapper:nth-child(1) { transform: translateX(0)    rotate(3deg);  z-index: 5; }
-.drag-icon .image-wrapper:nth-child(2) { transform: translateX(8px)  rotate(6deg);  z-index: 4; }
-.drag-icon .image-wrapper:nth-child(3) { transform: translateX(16px) rotate(9deg);  z-index: 3; }
-.drag-icon .image-wrapper:nth-child(4) { transform: translateX(24px) rotate(12deg); z-index: 2; }
-.drag-icon .image-wrapper:nth-child(5) { transform: translateX(32px) rotate(15deg); z-index: 1; }
+.drag-icon .file-art:nth-child(1) { transform: translateX(0)    rotate(3deg);  z-index: 5; }
+.drag-icon .file-art:nth-child(2) { transform: translateX(8px)  rotate(6deg);  z-index: 4; }
+.drag-icon .file-art:nth-child(3) { transform: translateX(16px) rotate(9deg);  z-index: 3; }
+.drag-icon .file-art:nth-child(4) { transform: translateX(24px) rotate(12deg); z-index: 2; }
+.drag-icon .file-art:nth-child(5) { transform: translateX(32px) rotate(15deg); z-index: 1; }
 
 .control-panel-dropdown-btn { display: inline-block; position: relative; }
 .control-panel-dropdown-btn .dropdown-content {
@@ -852,108 +816,6 @@ body.has-taskbar #index {
 .hlink-icon.dragging {
   opacity: 0.75;
   z-index: 10;
-}
-
-/* The picture part of an icon, always 64 x 64 so labels line up. */
-.hlink-art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18));
-}
-
-.hlink-photo img,
-.hlink-photo video {
-  width: 64px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: 10px;
-  outline: 2px solid var(--background1);
-  outline-offset: -2px;
-}
-
-.hlink-play {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  font-size: 15px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.hlink-folder i {
-  font-size: 66px;
-  color: var(--secondary);
-}
-
-/* A page with a folded corner, a few lines of "text" and a type badge. */
-.hlink-doc {
-  --kind: #8C8C94;
-  width: 48px;
-  height: 60px;
-  margin: 2px 8px;  /* 64 x 64 like every icon, so labels line up */
-  border-radius: 5px;
-  background:
-    repeating-linear-gradient(to bottom,
-      color-mix(in srgb, var(--frontground) 14%, transparent) 0 2px,
-      transparent 2px 7px)
-    9px 15px / 22px 21px no-repeat,
-    color-mix(in srgb, var(--frontground) 5%, var(--background1));
-  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
-}
-
-.hlink-doc::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 13px;
-  height: 13px;
-  border-bottom-left-radius: 3px;
-  background: color-mix(in srgb, var(--kind) 45%, var(--background3));
-}
-
-.hlink-ext {
-  position: absolute;
-  left: 4px;
-  bottom: 7px;
-  max-width: 40px;
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  line-height: 1.35;
-  color: #fff;
-  background: var(--kind);
-}
-
-.hlink-doc[data-kind="pdf"]     { --kind: #D9463E; }
-.hlink-doc[data-kind="doc"]     { --kind: #3B7DD8; }
-.hlink-doc[data-kind="sheet"]   { --kind: #2E9E5B; }
-.hlink-doc[data-kind="slides"]  { --kind: #E0782C; }
-.hlink-doc[data-kind="archive"] { --kind: #8A6A4F; }
-.hlink-doc[data-kind="code"]    { --kind: #2C9C9C; }
-.hlink-doc[data-kind="audio"]   { --kind: #9257D6; }
-
-/* A desktop tool: a rounded app tile. */
-.hlink-app i {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 15px;
-  font-size: 30px;
-  color: var(--on-primary);
-  background: linear-gradient(145deg, var(--secondary), var(--primary));
 }
 
 .hlink-label {

@@ -29,7 +29,6 @@ import Filehub.Template.Common
   ( viewId, searchBar, tableId
   , fileNameElement, sizeElement, modifiedDateElement
   , sortIconName, sortIconMTime, sortIconSize, sortByText
-  , iconClass
   )
 import Filehub.Template.Common qualified as Template
 import Filehub.Theme (Theme (..))
@@ -457,7 +456,6 @@ entry file = do
           , term "data-atime" atimeStr
           , term "data-size" sizeStr
           , term "data-mime" mimeStr
-          , term "data-icon" (iconClass file)
           , id_ [i|tr-#{hashPath}|]
           , class_ "table-item "
           , draggable_ "true"
@@ -512,7 +510,6 @@ thumbnail file = do
         , term "data-atime" atimeStr
         , term "data-size" sizeStr
         , term "data-mime" mimeStr
-        , term "data-icon" (iconClass file)
         , id_ [i|tr-#{hashPath}|]
         , class_ "thumbnail table-item "
         , draggable_ "true"
@@ -529,27 +526,12 @@ thumbnail file = do
     `with` Template.open plugins root clientPath file
 
 
+-- | A file's picture in the grid: its icon (Template.fileArt), with images
+-- and videos shown as themselves.
 previewElement :: ClientPath -> FileInfo -> TargetId -> Html ()
-previewElement (ClientPath cp) file targetId = do
+previewElement (ClientPath cp) file targetId =
   div_ [ class_ "thumbnail-preview " ] do
-    div_ [  class_ "image-wrapper " ] do
-      let serveUrl = "/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId
-      if
-         -- data-src, not src: js/hdesktop/thumbnails.ts loads what's in view first.
-         | file.mimetype `isMime` "image" ->
-           img_ [ data_ "src" serveUrl
-                , draggable_ "false"
-                ]
-         | file.mimetype `isMime` "video" ->
-           video_ [ data_ "src" serveUrl
-                  , term "muted" ""
-                  , term "preload" "metadata"
-                  , term "loop" ""
-                  , term "playsinline" ""
-                  , class_ "thumbnail-video"
-                  , draggable_ "false"
-                  ] mempty
-         | otherwise -> Template.icon file
+    Template.fileArt (Just ("/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId)) file
 
 
 sortBtn :: Template (Html ())

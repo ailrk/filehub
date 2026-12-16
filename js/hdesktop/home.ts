@@ -11,6 +11,8 @@ import { showFileDetailModal } from './modal.js';
 import Viewer from '../viewer.js';
 import * as Editor from './editor.js';
 import * as Plugins from './pluginLaunch.js';
+import * as Thumbnails from './thumbnails.js';
+import { fileArt, toolArt } from '../fileArt.js';
 
 declare var htmx: any;
 
@@ -62,6 +64,7 @@ function render(): void {
     canvasEl!.appendChild(makeToolIcon(tool, placed[tool.key] ?? defaultToolPosition(i)));
   });
   renderSidebarSummary();
+  Thumbnails.scan();
 }
 
 /** Tools nobody has moved yet stand in a column at the right edge. */
@@ -77,10 +80,7 @@ function makeToolIcon(tool: Plugins.DesktopTool, pos: { x: number; y: number }):
   el.style.left = pos.x + 'px';
   el.style.top  = pos.y + 'px';
 
-  const art = document.createElement('div');
-  art.className = 'hlink-art hlink-app';
-  art.innerHTML = `<i class="bx ${tool.icon}"></i>`;
-  el.appendChild(art);
+  el.appendChild(toolArt(tool.icon));
 
   const labelEl = document.createElement('span');
   labelEl.className = 'hlink-label';
@@ -99,7 +99,10 @@ function makeIcon(lnk: HLink): HTMLElement {
   el.style.left = lnk.x + 'px';
   el.style.top  = lnk.y + 'px';
 
-  el.appendChild(makePreview(lnk));
+  el.appendChild(fileArt({
+    name: basename(lnk.path), mime: lnk.mime, isDir: isFolder(lnk),
+    thumbnail: '/serve?file=' + encodeURIComponent(lnk.clientPath) + '&target=' + encodeURIComponent(lnk.targetId),
+  }));
 
   const labelEl = document.createElement('span');
   labelEl.className = 'hlink-label';
@@ -114,62 +117,6 @@ function makeIcon(lnk: HLink): HTMLElement {
 
   attachDrag(el, lnk, (x, y) => Workspace.moveHLink(lnk.id, x, y), () => openHLink(lnk));
   return el;
-}
-
-// ---------------------------------------------------------------------------
-// Icon art: a photo tile, an amber folder, or a page with a colored type badge
-// ---------------------------------------------------------------------------
-
-function makePreview(lnk: HLink): HTMLElement {
-  const serveUrl = '/serve?file=' + encodeURIComponent(lnk.clientPath) + '&target=' + encodeURIComponent(lnk.targetId);
-  const art = document.createElement('div');
-  art.className = 'hlink-art';
-
-  if (lnk.mime.startsWith('image/') || lnk.mime.startsWith('video/')) {
-    art.classList.add('hlink-photo');
-    const media = document.createElement(lnk.mime.startsWith('image/') ? 'img' : 'video');
-    media.draggable = false;
-    if (media instanceof HTMLImageElement) {
-      media.loading = 'lazy';
-    } else {
-      media.muted = true;
-      media.preload = 'metadata';
-      media.setAttribute('playsinline', '');
-      art.insertAdjacentHTML('beforeend', '<i class="bx bx-play hlink-play"></i>');
-    }
-    media.src = serveUrl;
-    art.prepend(media);
-  } else if (isFolder(lnk)) {
-    art.classList.add('hlink-folder');
-    art.innerHTML = '<i class="bx bxs-folder"></i>';
-  } else {
-    const { kind, ext } = fileKind(basename(lnk.path), lnk.mime);
-    art.classList.add('hlink-doc');
-    art.dataset.kind = kind;
-    const badge = document.createElement('span');
-    badge.className = 'hlink-ext';
-    badge.textContent = ext;
-    art.appendChild(badge);
-  }
-  return art;
-}
-
-const KINDS: [kind: string, exts: string[]][] = [
-  ['pdf',     ['pdf']],
-  ['sheet',   ['csv', 'tsv', 'xls', 'xlsx', 'ods', 'numbers']],
-  ['slides',  ['ppt', 'pptx', 'odp', 'key']],
-  ['archive', ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'zst']],
-  ['code',    ['js', 'ts', 'hs', 'py', 'rs', 'go', 'c', 'h', 'cpp', 'java', 'rb', 'sh', 'json', 'toml', 'yaml', 'yml', 'html', 'css', 'nix', 'sql', 'xml']],
-  ['doc',     ['txt', 'md', 'rtf', 'doc', 'docx', 'odt', 'tex', 'org', 'log']],
-];
-
-/** What color badge a file gets, and the extension to print on it. */
-function fileKind(name: string, mime: string): { kind: string; ext: string } {
-  const dot = name.lastIndexOf('.');
-  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-  const kind = KINDS.find(([, exts]) => exts.includes(ext))?.[0]
-    ?? (mime.startsWith('audio/') ? 'audio' : mime.startsWith('text/') ? 'doc' : 'file');
-  return { kind, ext: ext.slice(0, 4).toUpperCase() || 'FILE' };
 }
 
 // ---------------------------------------------------------------------------
@@ -349,9 +296,9 @@ function dirPath(clientPath: string): string {
   return '/' + parts.join('/');
 }
 
-/** Folders are stored with the folder icon; their mime is a generic one. */
+/** A link's `icon` is the file type it was pinned with ('dir' for a folder; see HLinkFields). */
 function isFolder(lnk: HLink): boolean {
-  return lnk.mime === 'inode/directory' || lnk.icon.includes('folder');
+  return lnk.icon === 'dir' || lnk.icon.includes('folder') || lnk.mime === 'inode/directory';
 }
 
 function basename(path: string): string {

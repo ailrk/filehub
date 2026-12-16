@@ -9,7 +9,9 @@ const MAX_IN_FLIGHT = 6;
 const visible = new Set();
 const inFlight = new Map();
 let observer = null;
-/** Start watching the not-yet-loaded thumbnails, e.g. after the table was swapped. */
+/** For thumbnails outside #view's scrolling, e.g. on the Home desktop (position: fixed). */
+let viewportObserver = null;
+/** Start watching the not-yet-loaded thumbnails, e.g. after the table was swapped or Home drawn. */
 export function scan() {
     // Root on the scroll container: margins only extend the root, and #view is
     // replaced when the index is swapped.
@@ -18,13 +20,14 @@ export function scan() {
         observer?.disconnect();
         observer = new IntersectionObserver(onIntersect, { root, rootMargin: '300px 0px' });
     }
+    viewportObserver ??= new IntersectionObserver(onIntersect);
     for (const el of [...visible, ...inFlight.keys()]) {
         if (!el.isConnected) {
             cancel(el);
             forget(el);
         }
     }
-    document.querySelectorAll('[data-src]:not([src])').forEach(el => observer.observe(el));
+    document.querySelectorAll('[data-src]:not([src])').forEach(el => (el.closest('#home-canvas') ? viewportObserver : observer).observe(el));
 }
 function onIntersect(entries) {
     for (const { target, isIntersecting } of entries) {
@@ -74,4 +77,5 @@ function forget(el) {
     inFlight.delete(el);
     visible.delete(el);
     observer?.unobserve(el);
+    viewportObserver?.unobserve(el);
 }

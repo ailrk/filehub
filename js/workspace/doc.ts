@@ -139,6 +139,7 @@ export interface HLinkFields {
     path: string;
     clientPath: string;
     mime: string;
+    /** The file type it was pinned with, the file table's data-ftype ('dir', 'image', …). Older docs: a boxicons class. */
     icon: string;
     mtime: string;
     atime: string;

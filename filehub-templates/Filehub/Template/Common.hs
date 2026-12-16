@@ -10,8 +10,8 @@ module Filehub.Template.Common
   , search
   , searchBar
   , controlPanel
-  , icon
-  , iconClass
+  , fileArt
+  , fileArtMini
   , open
   , bold
   , modal
@@ -39,6 +39,7 @@ import Control.Monad.Reader (asks)
 import Data.ClientPath (ClientPath(..), AbsPath (..), newAbsPath, Root(..))
 import Data.ClientPath qualified as ClientPath
 import Data.File (File(..), FileType(..), FileInfo, IsLink (..))
+import Data.Char (toLower)
 import Data.Foldable (Foldable(..))
 import Data.Sequence (Seq(..))
 import Data.Sequence qualified as Seq
@@ -310,35 +311,46 @@ controlPanel
         ]
 
 
-iconClass :: FileInfo -> Text
-iconClass file =
-  case file.isLink of
-    BrokenLink -> "bx bx-link-external"
-    _          ->
-      case file.content of
-        Dir -> "bx bxs-folder"
-        Regular
-         | file.mimetype `isMime` "application/pdf"                       -> "bx bxs-file-pdf"
-         | file.mimetype `isMime` "video" || file.mimetype `isMime` "mp4" -> "bx bxs-videos"
-         | file.mimetype `isMime` "audio" || file.mimetype `isMime` "mp3" -> "bx bxs-music"
-         | file.mimetype `isMime` "image"                                 -> "bx bx-image"
-         | file.mimetype `isMime` "application/x-tar"
-            || file.mimetype `isMime` "application/x-bzip-compressed-tar"
-            || file.mimetype `isMime` "application/x-tgz"
-            || file.mimetype `isMime` "application/x-bzip2"
-            || file.mimetype `isMime` "application/x-zstd"
-            || file.mimetype `isMime` "application/x-7z-compressed"
-            || file.mimetype `isMime` "application/x-lzma"
-            || file.mimetype `isMime` "application/x-lz"
-            || file.mimetype `isMime` "application/zip"
-            || file.mimetype `isMime` "application/gzip"
-            || file.mimetype `isMime` "application/zstd"
-            || file.mimetype `isMime` "application/vnd.rar"                -> "bx bxs-file-archive"
-          | file.mimetype `isMime` "text"                                  -> "bx bxs-file"
-          | otherwise                                                      -> "bx bxs-file-blank"
+-- | A file's icon: the app's one icon system. This builds the markup; the
+-- "File art" block in js/css/style.css draws it (shape, size and colour), and
+-- js/fileArt.ts builds the same markup on the client (Home). Keep the two in step.
+--
+-- With a thumbnail URL, images and videos show the picture itself (loaded by
+-- js/hdesktop/thumbnails.ts); without one, they get a page like other files.
+fileArt :: Maybe Text -> FileInfo -> Html ()
+fileArt thumbnail file =
+  case file.content of
+    Dir -> art "folder" [] (i_ [ class_ "bx bxs-folder" ] mempty)
+    Regular -> case thumbnail of
+      Just url
+        | group == "image" ->
+            art "photo" [] (img_ [ data_ "src" url, draggable_ "false" ])
+        | group == "video" ->
+            art "photo" [] do
+              video_ [ data_ "src" url, term "muted" "", term "preload" "metadata", term "loop" ""
+                     , term "playsinline" "", class_ "thumbnail-video", draggable_ "false" ] mempty
+              i_ [ class_ "bx bx-play file-art-play" ] mempty
+      _ ->
+        art "file" [ data_ "ext" (txt_pack ext), data_ "group" (txt_pack group) ] do
+          span_ [ class_ "file-art-page" ] do
+            span_ [ class_ "file-art-ext" ] (toHtml (if null ext then "file" else take 4 ext))
+  where
+    art :: Text -> [Attribute] -> Html () -> Html ()
+    art kind attrs = div_ ([ class_ "file-art", data_ "art" kind ] <> attrs)
+    group = takeWhile (/= '/') (txt_unpack (txt_decode file.mimetype))
+    ext   = extensionOf (fileDisplayName file)
 
-icon :: FileInfo -> Html ()
-icon file = i_ [ class_ (iconClass file) ] mempty
+
+-- | A file's icon at the size of the text around it (list rows, titles).
+fileArtMini :: FileInfo -> Html ()
+fileArtMini file = span_ [ class_ "file-art-mini" ] (fileArt Nothing file)
+
+
+-- | The extension, lower case, or "" (".bashrc" and "Makefile" have none).
+extensionOf :: String -> String
+extensionOf name = case break (== '.') (reverse name) of
+  (revExt, _ : _ : _) -> map toLower (reverse revExt)
+  _                   -> ""
 
 
 open :: [StaticPlugin] -> Root -> ClientPath -> FileInfo -> [Attribute]
@@ -409,7 +421,7 @@ fileNameElement :: FileInfo -> Bool -> Html ()
 fileNameElement file withIcon = do
   span_ do
     if withIcon
-       then icon file
+       then fileArtMini file
        else mempty
     name
     `with` [ title_ (txt_pack displayName) ]

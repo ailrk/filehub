@@ -182,7 +182,7 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
         Workspace.addHLink(
           targetId, path, path,
           item.dataset.mime  ?? '',
-          item.dataset.icon  ?? 'bx bxs-file-blank',
+          item.dataset.ftype ?? 'file',
           item.dataset.mtime ?? '',
           item.dataset.atime ?? '',
           item.dataset.size  ?? '0',

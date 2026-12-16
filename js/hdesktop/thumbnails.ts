@@ -13,8 +13,10 @@ const MAX_IN_FLIGHT = 6;
 const visible  = new Set<Thumb>();
 const inFlight = new Map<Thumb, AbortController>();
 let observer: IntersectionObserver | null = null;
+/** For thumbnails outside #view's scrolling, e.g. on the Home desktop (position: fixed). */
+let viewportObserver: IntersectionObserver | null = null;
 
-/** Start watching the not-yet-loaded thumbnails, e.g. after the table was swapped. */
+/** Start watching the not-yet-loaded thumbnails, e.g. after the table was swapped or Home drawn. */
 export function scan(): void {
   // Root on the scroll container: margins only extend the root, and #view is
   // replaced when the index is swapped.
@@ -23,10 +25,12 @@ export function scan(): void {
     observer?.disconnect();
     observer = new IntersectionObserver(onIntersect, { root, rootMargin: '300px 0px' });
   }
+  viewportObserver ??= new IntersectionObserver(onIntersect);
   for (const el of [...visible, ...inFlight.keys()]) {
     if (!el.isConnected) { cancel(el); forget(el); }
   }
-  document.querySelectorAll<Thumb>('[data-src]:not([src])').forEach(el => observer!.observe(el));
+  document.querySelectorAll<Thumb>('[data-src]:not([src])').forEach(el =>
+    (el.closest('#home-canvas') ? viewportObserver! : observer!).observe(el));
 }
 
 function onIntersect(entries: IntersectionObserverEntry[]): void {
@@ -77,4 +81,5 @@ function forget(el: Thumb): void {
   inFlight.delete(el);
   visible.delete(el);
   observer?.unobserve(el);
+  viewportObserver?.unobserve(el);
 }

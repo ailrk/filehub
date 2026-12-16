@@ -16,7 +16,7 @@ import Data.File (File(..), FileType(..), FileInfo, IsLink(..))
 import Data.String.Interpolate (iii)
 import Filehub.Session (targetRoot)
 import Filehub.SharedLink (SharedLink(..), SharedLinkHash(..), SharedLinkType(..))
-import Filehub.Template.Common (icon, sizeElement, modifiedDateElement, withDefault, fileDisplayName)
+import Filehub.Template.Common (fileArtMini, sizeElement, modifiedDateElement, withDefault, fileDisplayName)
 import Filehub.Types (Display(..))
 import Lucid
 import Network.Mime.Extended (isMime)
@@ -74,7 +74,7 @@ fileRow link target file = do
   tr_ (rowAttrs file) do
     td_ do
       span_ [ class_ "field" ] do
-        icon file
+        fileArtMini file
         span_ (toHtml displayName)
           `with` [ title_ (txt_pack displayName) ]
       case file.isLink of
@@ -130,7 +130,7 @@ sharedPreviewPage link target file clientPath mTextContent = do
       a_ [ href_ backUrl, class_ "btn btn-control" ] do
         i_ [ class_ "bx bx-arrow-back" ] mempty
       span_ [ class_ "field shared-title" ] do
-        icon file
+        fileArtMini file
         span_ [ class_ "shared-link-name" ] (toHtml displayName)
       a_ [ href_ fileUrl, class_ "btn btn-control", term "download" "" ] do
         i_ [ class_ "bx bx-download" ] mempty
@@ -230,7 +230,7 @@ linkRow link =
   div_ [ id_ rowId, class_ "share-link-item" ] do
     div_ [ class_ "share-link-info" ] do
       div_ [ class_ "share-link-name" ] do
-        icon link.file
+        fileArtMini link.file
         span_ (toHtml displayName)
       div_ [ class_ "share-link-meta" ] do
         span_ [ class_ "share-link-type-label" ] (toHtml typeLabel)
