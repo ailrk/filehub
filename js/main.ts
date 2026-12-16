@@ -35,6 +35,7 @@ import * as Client from './client.js';
 import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
+import * as PluginList from './hdesktop/pluginList.js';
 
 const balloonWaitTime = 2000;
 let display: Display = Cookie.getCookie('display')! as Display;
@@ -49,6 +50,7 @@ const taskLabels: Map<number, string> = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
   PluginLog.install();  // first: report plugins that failed to load
+  PluginLog.onProblem(() => PluginList.render());
   registerModal();
   Client.init();
   document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
@@ -750,7 +752,7 @@ function openSettingsWindow(): void {
   const prevOnClose = handle.onClose;
   handle.onClose = () => { settingsWindowId = null; prevOnClose?.(); };
   handle.show();
-  htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' });
+  htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => PluginList.render());
 }
 
 

@@ -50,7 +50,7 @@ settingsPanel sessionId _ = do
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
-  pure $ Template.settingsPanel profile
+  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles)
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 

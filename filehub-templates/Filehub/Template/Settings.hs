@@ -86,6 +86,7 @@ appearanceSectionId = "settings-appearance"
 
 settingsPanel
   :: ProfileView
+  -> [Text]           -- ^ the JS plugin files (plugin_js), by name
   -> [StaticPlugin]
   -> Set Text
   -> [(TargetId, AnyTarget)]
@@ -93,7 +94,7 @@ settingsPanel
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel profile allPlugins dynNames allTargets staticTids theme locale =
+settingsPanel profile jsFiles allPlugins dynNames allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -107,7 +108,15 @@ settingsPanel profile allPlugins dynNames allTargets staticTids theme locale =
         profileTab profile
 
       panel "plugins" do
-        pluginsPanel allPlugins dynNames
+        p_ [class_ "settings-hint"] "Everything that adds to Filehub: what each plugin adds, and where it comes from."
+        pluginGroup "bx-cube" "Built in" builtinPlugins
+        pluginGroup "bx-code-alt" "JavaScript" do
+          -- Filled in by js/hdesktop/pluginList.ts: JS plugins only exist once the browser runs them.
+          div_ [ id_ "settings-js-plugins", class_ "plugin-cards"
+               , data_ "files" (txt_intercalate "\n" jsFiles) ] do
+            p_ [class_ "settings-hint"] "Loading…"
+        pluginGroup "bx-file" "TOML" do
+          pluginsPanel allPlugins dynNames
 
       panel "targets" do
         settingsTargetsSection allTargets staticTids
@@ -175,36 +184,42 @@ pluginRow dynNames p
   | otherwise                  = pluginItemStatic p
 
 
+-- | A TOML plugin from the config file: read-only here.
 pluginItemStatic :: StaticPlugin -> Html ()
 pluginItemStatic p =
   div_ [class_ "plugin-item plugin-item-static"] do
     div_ [class_ "plugin-item-header"] do
-      span_ [class_ "plugin-item-toggle"] $
+      span_ [class_ "plugin-item-toggle", title_ "From the config file: edit it there"] $
         i_ [class_ "bx bx-lock-alt"] mempty
       span_ [class_ "plugin-item-name"] (toHtml p.name)
+      span_ [class_ "plugin-source", data_ "source" "config", title_ "Set in the config file"] "config file"
+    pluginChips p
 
 
+-- | A TOML plugin added in Settings: click to edit its TOML.
 pluginItem :: StaticPlugin -> Html ()
-pluginItem p = pluginItemRaw False Nothing p.name (Plugin.serializePlugins [p])
+pluginItem p = pluginItemRaw False Nothing p.name (Plugin.serializePlugins [p]) (Just p)
 
 
 pluginItemError :: Text -> Text -> Text -> Html ()
-pluginItemError name rawToml err = pluginItemRaw True (Just err) name rawToml
+pluginItemError name rawToml err = pluginItemRaw True (Just err) name rawToml Nothing
 
 
-pluginItemRaw :: Bool -> Maybe Text -> Text -> Text -> Html ()
-pluginItemRaw open mErr name tomlContent =
+pluginItemRaw :: Bool -> Maybe Text -> Text -> Text -> Maybe StaticPlugin -> Html ()
+pluginItemRaw open mErr name tomlContent mPlugin =
   div_ [id_ (pluginItemId name), class_ cls] do
     div_ [class_ "plugin-item-header"] do
       span_ [class_ "plugin-item-toggle"] $
         i_ [class_ chevron] mempty
       span_ [class_ "plugin-item-name"] (toHtml name)
+      span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
       button_ [ class_ "btn btn-icon btn-urgent btn-xs"
               , term "hx-delete" (settingsDeletePluginUrl name)
               , term "hx-target" ("#" <> pluginsPanelId)
               , term "hx-swap" "outerHTML"
               , term "hx-confirm" ("Delete plugin \"" <> name <> "\"?")
               ] (i_ [class_ "bx bx-trash"] mempty)
+    traverse_ pluginChips mPlugin
     div_ [class_ "plugin-item-body"] do
       form_ [ term "hx-put" (settingsUpdatePluginUrl name)
             , term "hx-target" ("#" <> pluginItemId name)
@@ -221,6 +236,56 @@ pluginItemRaw open mErr name tomlContent =
   where
     cls    = if open then "plugin-item expanded" else "plugin-item"
     chevron = if open then "bx bx-chevron-down"  else "bx bx-chevron-right"
+
+
+-- | What a TOML plugin adds, as chips (js/hdesktop/pluginList.ts draws JS plugins' the same way).
+pluginChips :: StaticPlugin -> Html ()
+pluginChips p =
+  div_ [class_ "plugin-chips"] do
+    forM_ p.contextMenu \e -> chip "bx-menu" ("Menu: " <> e.label) (if txt_null e.mime then "on an empty spot" else "on " <> e.mime <> " files")
+    forM_ p.toolbar     \e -> chip "bx-dock-top" ("Toolbar: " <> e.label) ("for " <> e.mime <> " files")
+    forM_ p.viewer      \e -> chip "bx-show" ("Opens " <> e.mime) "replaces the viewer for these files"
+    forM_ p.desktop     \e -> chip "bx-grid-alt" ("Desktop: " <> e.label) "an icon on the Home desktop"
+    when (null p.contextMenu && null p.toolbar && null p.viewer && null p.desktop) do
+      span_ [class_ "plugin-chip plugin-chip-empty"] "adds nothing yet"
+  where
+    chip :: Text -> Text -> Text -> Html ()
+    chip icon label tip = span_ [class_ "plugin-chip", title_ tip] do
+      i_ [class_ ("bx " <> icon)] mempty
+      toHtml label
+
+
+-- | A titled group of plugin cards.
+pluginGroup :: Text -> Text -> Html () -> Html ()
+pluginGroup icon title body =
+  section_ [class_ "plugin-group"] do
+    h3_ [class_ "settings-section-title"] do
+      i_ [class_ ("bx " <> icon)] mempty
+      " " <> toHtml title
+    body
+
+
+-- | The plugins that come with Filehub.
+builtinPlugins :: Html ()
+builtinPlugins =
+  div_ [class_ "plugin-cards"] do
+    card "bx-image" "Viewer" "Opens images, videos and audio; its place follows you across tabs and devices."
+      ["Images", "Videos", "Audio"]
+    card "bx-edit" "Text editor" "Opens text files; several people can edit the same file at once."
+      ["Text files"]
+  where
+    card :: Text -> Text -> Text -> [Text] -> Html ()
+    card icon name desc opens =
+      div_ [class_ "plugin-item plugin-item-static"] do
+        div_ [class_ "plugin-item-header"] do
+          span_ [class_ "plugin-item-toggle"] $ i_ [class_ ("bx " <> icon)] mempty
+          span_ [class_ "plugin-item-name"] (toHtml name)
+          span_ [class_ "plugin-source", data_ "source" "builtin", title_ "Comes with Filehub"] "built in"
+        p_ [class_ "plugin-desc"] (toHtml desc)
+        div_ [class_ "plugin-chips"] do
+          forM_ opens \o -> span_ [class_ "plugin-chip"] do
+            i_ [class_ "bx bx-show"] mempty
+            toHtml ("Opens " <> txt_toLower o)
 
 
 newPluginButton :: Html ()

@@ -1949,10 +1949,57 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   display: block;
 }
 
-.plugin-item-static .plugin-item-header {
-  cursor: default;
-  opacity: 0.65;
+.plugin-item-static .plugin-item-header { cursor: default; }
+
+/* ---------- Plugins tab: groups of cards ---------- */
+.plugin-group { padding: 6px 0 14px; }
+.plugin-cards { display: flex; flex-direction: column; gap: 6px; }
+.plugin-item-name { font-weight: 600; }
+.plugin-desc { margin: 0; padding: 6px 10px 0; font-size: 0.82rem; color: var(--muted); }
+.plugin-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 10px; }
+.plugin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--frontground);
+  background: var(--background3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.plugin-chip i { color: var(--muted); }
+.plugin-chip-empty { color: var(--muted); font-style: italic; }
+
+/* Where a plugin comes from: a coloured tag per source, so built-in and added ones read apart */
+.plugin-source {
+  margin-left: auto;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  --tag: var(--muted);
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tag) 30%, transparent);
+}
+.plugin-source[data-source="builtin"] { --tag: var(--muted); }
+.plugin-source[data-source="config"]  { --tag: #3B7DD8; }
+.plugin-source[data-source="added"]   { --tag: var(--primary); }
+.plugin-source[data-source="js"]      { --tag: #2C9C9C; }
+
+/* JavaScript plugins, by file */
+.plugin-file-block { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.plugin-file { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); font-family: var(--font-mono, monospace); }
+.plugin-status { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-family: var(--font); }
+.plugin-status-error { color: var(--danger); }
+.plugin-error { padding: 6px 10px; font-size: 0.8rem; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); border-radius: var(--radius-sm); }
+.plugin-item-broken { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 
 .plugin-item-static .plugin-item-toggle {
   font-size: 0.85rem;

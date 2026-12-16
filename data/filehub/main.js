@@ -25,6 +25,7 @@ import * as Client from './client.js';
 import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
+import * as PluginList from './hdesktop/pluginList.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
@@ -37,6 +38,7 @@ let workspaceStore = null;
 const taskLabels = new Map();
 document.addEventListener('DOMContentLoaded', () => {
     PluginLog.install(); // first: report plugins that failed to load
+    PluginLog.onProblem(() => PluginList.render());
     registerModal();
     Client.init();
     document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
@@ -719,7 +721,7 @@ function openSettingsWindow() {
     const prevOnClose = handle.onClose;
     handle.onClose = () => { settingsWindowId = null; prevOnClose?.(); };
     handle.show();
-    htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' });
+    htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => PluginList.render());
 }
 function openDebugWindow() {
     const handle = Workspace.openWindow('__debug__', { title: 'Debug', width: 820, height: 560, transient: true });
