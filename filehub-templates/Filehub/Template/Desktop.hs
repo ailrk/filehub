@@ -10,7 +10,6 @@ module Filehub.Template.Desktop
   , entry
   , entries
   , thumbnail
-  , editorModal
   , table
   )
   where
@@ -27,7 +26,7 @@ import Filehub.Session (TargetView(..), Layout(..), Selected(..), selectedElem)
 import Filehub.Template (Template, TemplateContext(..), runTemplate)
 import Filehub.Template.Htmx (asHtmx)
 import Filehub.Template.Common
-  ( bold, modal, viewId, searchBar, tableId
+  ( viewId, searchBar, tableId
   , fileNameElement, sizeElement, modifiedDateElement
   , sortIconName, sortIconMTime, sortIconSize, sortByText
   , iconClass
@@ -35,7 +34,7 @@ import Filehub.Template.Common
 import Filehub.Template.Common qualified as Template
 import Filehub.Theme (Theme (..))
 import Lucid
-import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm, HtmxEvent (..), hxOn)
+import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm)
 import Network.Mime.Extended (isMime)
 import Servant.Extended (linkToText)
 import System.FilePath (takeFileName)
@@ -379,67 +378,6 @@ localeBtn =
 ------------------------------------
 
 
-editorModal :: (ClientPath, String) -> ByteString -> Template (Html ())
-editorModal (ClientPath path, filename) content = do
-  readOnly <- asks (.readOnly)
-  Phrase
-    { modal_edit
-    , modal_readonly
-    , placeholder_empty_file
-    , confirm_save_edit
-    } <- phrase <$> asks (.locale)
-
-  pure do
-    modal [ id_ editorModalId ] do
-      form_ (asHtmx @"updateFile" hxPost ()
-            [ hxConfirm (txt_replace "{}" (txt_pack filename) confirm_save_edit)
-            , hxOn AfterRequest "this.closest('.modal').dispatchEvent(new Event('Close'))"
-            ]) do
-        span_ [ class_ "modal-title-bar " ] do
-          bold (toHtml filename)
-          div_ [ class_ "modal-title-bar-control " ] do
-            case readOnly of
-              True  -> bold (toHtml modal_readonly)
-              False ->
-                button_ [ class_ "btn modal-title-bar-confirm "
-                        , type_ "submit"
-                        ] (toHtml modal_edit)
-            div_ [ class_ "btn-modal-close "
-                 , term "data-close-modal" "true"
-                 ] do
-              i_ [ class_ "bx bx-x"] mempty
-        input_ [ class_ "form-control ", type_ "hidden", name_ "path", value_ (txt_pack path) ]
-        textarea_
-          (mconcat
-            [ [ class_ "form-control "
-              , type_ "text"
-              , name_ "content"
-              , placeholder_ placeholder_empty_file
-              , spellcheck_ "false"
-              ]
-            , if readOnly then [ readonly_ "readonly" ] else mempty
-            ]
-          )
-          (toHtml (txt_decode content))
-
-
-------------------------------------
--- elements
-------------------------------------
-
-
------------------------------------------------------------------------------------------
--- table
---
--- == Item selection and `.selected` `.confirmed`.
---   Each session maintains a list of selected items. When generating the table, a selected item
---   should have `.selected` `.confirmed` attached to it.
---   `.selected.confirmed` proves that the frontend state is in sync with the backend. Meanwhile a
---   single `.selected` can mean an item is selected in the frontend, but not yet confirmed.
---   Isolated `.confirmed` is not defined and can indicate a bug.
------------------------------------------------------------------------------------------
-
-
 table :: [FileInfo] ->  Template (Html ())
 table files = do
   layout <- asks (.layout)
@@ -495,7 +433,6 @@ entry file = do
   root                <- asks (.root)
   plugins             <- asks (.plugins)
   selected            <- asks (.selected)
-  TargetView target _ <- asks (.currentTarget)
 
   let ClientPathView { clientPath, hashPath } = asClientPathView root file.path
       fileName = txt_pack (coerce takeFileName file.path)
@@ -643,5 +580,3 @@ sortBtn = do
 ------------------------------------
 
 
-editorModalId :: Text
-editorModalId = "editor-modal"

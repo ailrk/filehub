@@ -367,8 +367,9 @@ open plugins root clientPath file =
                [ term "data-action" "open-viewer" ]
           | file.mimetype `isMime` "image" ->
                [ term "data-action" "open-viewer" ]
+          -- The editor window on desktop, the editor modal on mobile (main.ts).
           | file.mimetype `isMime` "text" ->
-               asHtmx @"editorModal" hxGet (Just clientPath, Nothing) [ term "hx-indicator" "#global-spinner" ]
+               [ term "data-action" "open-editor" ]
           | otherwise -> []
   where
     allViewers = concatMap (.viewer) plugins
@@ -530,42 +531,44 @@ sideBar targets (TargetView currentTarget _) = do
   p <- phrase <$> asks (.locale)
   pure do
     div_ [ id_ sideBarId ] do
-      traverse_ (targetTab p) targets
+      div_ [ class_ "sidebar-brand" ] do
+        img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "sidebar-brand-logo" ]
+        span_ "Filehub"
+      div_ [ class_ "sidebar-tabs" ] do
+        traverse_ (targetTab p) targets
   where
     targetTab :: Phrase -> (AnyTarget, Int) -> Html ()
     targetTab Phrase { target_filesystem, target_s3 } (target, selectedCount) = do
       div_ (asHtmx @"changeTarget" hxGet (Just (Target.getTargetId target))
            [ class_ "target-tab", term "hx-indicator" "#global-spinner" ]) do
-        div_ [ class_ "target-tab-row1" ] do
-          span_ [ class_ "field" ] do
-            fromMaybe mempty $ handleTarget target
-              [ targetHandler @Home     \_ -> i_ [ class_ "bx bxs-home"  ] mempty
-              , targetHandler @S3          \_ -> i_ [ class_ "bx bxs-cube"  ] mempty
-              , targetHandler @FileSys     \_ -> i_ [ class_ "bx bx-folder" ] mempty
-              , targetHandler @DummyTarget \_ -> i_ [ class_ "bx bxs-cube"  ] mempty
-              ]
-            fromMaybe mempty $ handleTarget target
-              [ targetHandler @Home \_ -> span_ "Home"
-              , targetHandler @S3      \(S3Backend { bucket }) -> span_ [iii| /#{bucket} |]
-              , targetHandler @FileSys \(FileBackend { root = Root (AbsPath root) }) -> span_ [iii| /#{takeFileName root} |]
-              , targetHandler @DummyTarget \_ -> span_ "dummy"
-              ]
-          when (selectedCount > 0) do
-            div_ [ class_ "target-tab-selected-counter" ] do
-              (toHtml . txt_pack . show) selectedCount
-
-        fromMaybe mempty $ handleTarget target
-          [ targetHandler @Home \_ ->
-              -- Filled in by the client from the workspace.
-              div_ [ class_ "sidebar-usage sidebar-home-summary" ] do
-                span_ [ class_ "sidebar-usage-label" ] nbsp
-          , targetHandler @S3      \_ -> lazyUsage
-          , targetHandler @FileSys \_ -> lazyUsage
-          ]
-
-      `with` targetAttr target
-      `with` targetDataAttrs target
+        span_ [ class_ "target-tab-icon" ] do
+          i_ [ class_ ("bx " <> iconName) ] mempty
+        div_ [ class_ "target-tab-text" ] do
+          span_ [ class_ "target-tab-name", title_ name ] (toHtml name)
+          secondLine
+        when (selectedCount > 0) do
+          span_ [ class_ "target-tab-selected-counter" ] do
+            (toHtml . txt_pack . show) selectedCount
+      `with` [class_ " current-target" | Target.getTargetId currentTarget == Target.getTargetId target]
+      `with` dataAttrs
       where
+        (iconName, name, secondLine, dataAttrs) = fromMaybe ("bxs-cube", "?", mempty, []) $ handleTarget target
+          [ targetHandler @Home \_ ->
+              ( "bxs-home", "Home"
+              -- Filled in by the client from the workspace.
+              , div_ [ class_ "sidebar-usage sidebar-home-summary" ] (span_ [ class_ "sidebar-usage-label" ] nbsp)
+              , [ term "data-target-type" "home" ] )
+          , targetHandler @S3 \(S3Backend { bucket }) ->
+              ( "bxs-cloud", bucket, lazyUsage
+              , [ term "data-target-type" "s3"
+                , term "data-target-name" bucket
+                , term "data-target-info" [iii| [#{target_s3}] #{bucket} |] ] )
+          , targetHandler @FileSys \(FileBackend { root = Root (AbsPath root) }) ->
+              let folder = txt_pack (case takeFileName (dropTrailingPathSeparator root) of "" -> root; n -> n)
+               in ( "bxs-folder", folder, lazyUsage
+                  , [ term "data-target-type" "fs"
+                    , term "data-target-info" [iii| [#{target_filesystem}] #{folder} |] ] )
+          ]
         -- Disk usage can be slow (an S3 bucket is sized by listing it), so it
         -- loads after the tab instead of holding up the whole sidebar.
         lazyUsage = sidebarUsage Nothing
@@ -573,21 +576,6 @@ sideBar targets (TargetView currentTarget _) = do
                    [ term "hx-trigger" "load"
                    , term "hx-indicator" "closest .sidebar-usage" -- not the tab's global spinner
                    ]
-        targetAttr t = [class_ " current-target" | Target.getTargetId currentTarget == Target.getTargetId t]
-        targetDataAttrs t =
-          fromMaybe [] $ handleTarget t
-            [ targetHandler @Home \_ ->
-                [ term "data-target-type" "home" ]
-            , targetHandler @S3 \(S3Backend { bucket }) ->
-                [ term "data-target-type" "s3"
-                , term "data-target-name" bucket
-                , term "data-target-info" [iii| [#{target_s3}] #{bucket} |]
-                ]
-            , targetHandler @FileSys \(FileBackend { root = Root (AbsPath root) }) ->
-                [ term "data-target-type" "fs"
-                , term "data-target-info" [iii| [#{target_filesystem}] #{takeFileName root} |]
-                ]
-            ]
 
 
 -- | The second row of a target tab. Without usage it's an invisible row of

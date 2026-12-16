@@ -39,6 +39,10 @@ spec = before setup . after_ teardown . with (Filehub.application <$> defaultEnv
       res <- tget "/cd?dir=..%2Ffilehub-test-outside"
       liftIO $ statusOf res `shouldSatisfy` (>= 400)
 
+    it "cd: the root itself can be entered (the breadcrumb's first item)" do
+      _ <- tget "/cd?dir=dir1"
+      tget "/cd?dir=." `shouldRespondWith` 200
+
     it "delete: ../ cannot delete outside the root, directly or through selected rows" do
       _ <- tdelete "/files/delete?file=..%2Ffilehub-test-outside%2Fsecret"
       _ <- tform "/table/select" [("selected", "../filehub-test-outside/secret")]

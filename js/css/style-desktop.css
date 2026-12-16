@@ -52,11 +52,7 @@ textarea:focus {
 
 #index.sidebar-collapsed { --sidebar-width: 0px; }
 
-#index.sidebar-collapsed #side-bar {
-  border-color: transparent;
-  box-shadow: none;
-  margin-left: 0;
-}
+#index.sidebar-collapsed #side-bar { border-color: transparent; }
 
 #control-panel {
   grid-area: control-panel;
@@ -72,63 +68,11 @@ textarea:focus {
 
 #side-bar {
   grid-area: side-bar;
-  background-color: var(--background2);
-  overflow: hidden;
-  margin: 8px 0 8px 8px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  padding: 10px 0 10px;
   min-width: 0;
-}
-
-#side-bar .target-tab {
-  width: calc(100% - 16px);
-  margin: 2px 0 0 8px;
-  border-radius: var(--radius-sm);
-  padding: 7px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: hidden;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
-}
-
-#side-bar .sidebar-usage-placeholder { visibility: hidden; }
-
-#side-bar .target-tab-row1 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  overflow: hidden;
-}
-
-#side-bar .target-tab:hover {
-  cursor: pointer;
-  background-color: var(--background3);
-}
-
-#side-bar .target-tab.current-target {
-  background: var(--primary);
-  color: var(--on-secondary);
-}
-
-#side-bar .target-tab-selected-counter {
-  border-radius: 999px;
-  min-width: 24px;
-  height: 24px;
-  line-height: 24px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--on-secondary);
-  background: var(--secondary);
-  text-align: center;
-}
-
-#side-bar .current-target .target-tab-selected-counter {
-  background: rgba(255, 255, 255, 0.22);
-  color: var(--light);
+  padding: 12px 0;
+  overflow: hidden auto;
+  background: var(--background2);
+  border-right: 1px solid var(--border);
 }
 
 #tool-bar {
@@ -462,14 +406,45 @@ textarea:focus {
 #new-file-modal   { width: 420px; }
 #new-folder-modal { width: 420px; }
 #rename-modal     { width: 420px; }
-#editor-modal     { width: 80%; max-width: 900px; }
+/* ---------- Text editor window (hdesktop/editor.ts) ---------- */
 
-#editor-modal textarea {
-  height: 60vh;
+.filehub-window-body.editor {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background2);
+}
+
+.editor-status {
+  margin-right: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.editor-status.unsaved { color: var(--primary); }
+.editor-save { padding: 4px 14px; font-size: 0.82rem; }
+
+.editor-text {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 12px 14px;
   border: none;
-  border-radius: 0;
+  outline: none;
+  resize: none;
+  font: 13px/1.55 var(--font-mono);
+  tab-size: 4;
+  color: var(--frontground);
   background: var(--background1);
-  padding: 1rem;
 }
 
 .file-contextmenu { transform: translateX(10px); }
@@ -564,8 +539,8 @@ body.has-taskbar #index {
 }
 
 .filehub-workspace-btn:hover {
-  background: var(--secondary);
-  color: var(--on-secondary);
+  background: var(--hover);
+  color: var(--frontground);
 }
 
 .filehub-taskbar-chips {
@@ -682,8 +657,8 @@ body.has-taskbar #index {
 }
 
 .filehub-taskbar-panel-btn:hover {
-  background: var(--secondary);
-  color: var(--on-secondary);
+  background: var(--hover);
+  color: var(--frontground);
 }
 
 .filehub-taskbar-panel-btn.tooltip::after {
@@ -864,36 +839,134 @@ body.has-taskbar #index {
   flex-direction: column;
   align-items: center;
   width: 108px;
-  gap: 6px;
+  gap: 8px;
+  padding: 10px 6px 8px;
+  border-radius: var(--radius);
   cursor: default;
   user-select: none;
-  padding: 8px;
-  border-radius: 6px;
-  transition: background 80ms;
+  transition: background var(--fast) var(--ease);
 }
 
-.hlink-icon:hover {
-  background: var(--hover);
-}
+.hlink-icon:hover { background: color-mix(in srgb, var(--frontground) 7%, transparent); }
 
 .hlink-icon.dragging {
   opacity: 0.75;
   z-index: 10;
 }
 
-.hlink-icon i {
-  font-size: 5em;
-  color: var(--frontground);
+/* The picture part of an icon, always 64 x 64 so labels line up. */
+.hlink-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
   pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18));
+}
+
+.hlink-photo img,
+.hlink-photo video {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 10px;
+  outline: 2px solid var(--background1);
+  outline-offset: -2px;
+}
+
+.hlink-play {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.hlink-folder i {
+  font-size: 66px;
+  color: var(--secondary);
+}
+
+/* A page with a folded corner, a few lines of "text" and a type badge. */
+.hlink-doc {
+  --kind: #8C8C94;
+  width: 48px;
+  height: 60px;
+  margin: 2px 8px;  /* 64 x 64 like every icon, so labels line up */
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(to bottom,
+      color-mix(in srgb, var(--frontground) 14%, transparent) 0 2px,
+      transparent 2px 7px)
+    9px 15px / 22px 21px no-repeat,
+    color-mix(in srgb, var(--frontground) 5%, var(--background1));
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
+}
+
+.hlink-doc::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 13px;
+  height: 13px;
+  border-bottom-left-radius: 3px;
+  background: color-mix(in srgb, var(--kind) 45%, var(--background3));
+}
+
+.hlink-ext {
+  position: absolute;
+  left: 4px;
+  bottom: 7px;
+  max-width: 40px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+  color: #fff;
+  background: var(--kind);
+}
+
+.hlink-doc[data-kind="pdf"]     { --kind: #D9463E; }
+.hlink-doc[data-kind="doc"]     { --kind: #3B7DD8; }
+.hlink-doc[data-kind="sheet"]   { --kind: #2E9E5B; }
+.hlink-doc[data-kind="slides"]  { --kind: #E0782C; }
+.hlink-doc[data-kind="archive"] { --kind: #8A6A4F; }
+.hlink-doc[data-kind="code"]    { --kind: #2C9C9C; }
+.hlink-doc[data-kind="audio"]   { --kind: #9257D6; }
+
+/* A desktop tool: a rounded app tile. */
+.hlink-app i {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 15px;
+  font-size: 30px;
+  color: var(--on-primary);
+  background: linear-gradient(145deg, var(--secondary), var(--primary));
 }
 
 .hlink-label {
-  font-size: 0.72rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.3;
   text-align: center;
   word-break: break-word;
   color: var(--frontground);
-  line-height: 1.3;
-  max-width: 108px;
   pointer-events: none;
 }
 

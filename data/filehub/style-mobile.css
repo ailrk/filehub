@@ -129,51 +129,8 @@ tfoot td {
   opacity: 1;
 }
 
-#side-bar .target-tab {
-  width: calc(100% - 16px);
-  margin: 2px 0 0 8px;
-  border-radius: var(--radius-sm);
-  padding: 10px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: hidden;
-  cursor: pointer;
-  color: var(--frontground);
-  transition: background var(--fast) var(--ease);
-}
-
-#side-bar .target-tab-row1 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  overflow: hidden;
-}
-
-#side-bar .target-tab:active { background-color: var(--background3); }
-
-#side-bar .target-tab.current-target {
-  background: var(--primary);
-  color: var(--on-secondary);
-}
-
-#side-bar .target-tab-selected-counter {
-  border-radius: 999px;
-  min-width: 24px;
-  height: 24px;
-  line-height: 24px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--on-secondary);
-  background: var(--secondary);
-  text-align: center;
-}
-
-#side-bar .current-target .target-tab-selected-counter {
-  background: rgba(255, 255, 255, 0.22);
-  color: var(--light);
-}
+#side-bar .target-tab { padding: 10px 8px; }
+#side-bar .target-tab:active { background: var(--hover); }
 
 #sidebar-btn {
   background: transparent;

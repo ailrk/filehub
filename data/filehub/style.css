@@ -12,6 +12,20 @@
   --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
 }
 
+/*
+ * Colors a theme may leave out (a custom theme only sets the nine base
+ * colors): derived from the base ones. :where() has no specificity, so a
+ * theme that does set them always wins.
+ */
+:where(:root) {
+  --muted: color-mix(in srgb, var(--frontground) 55%, var(--background1));
+  --border: color-mix(in srgb, var(--frontground) 12%, transparent);
+  --on-primary: var(--light);
+  --on-secondary: var(--dark);
+  --hover: var(--background3);
+  --danger: #D64545;
+}
+
 
 /* ---------- Elements ---------- */
 
@@ -180,7 +194,7 @@ hr {
 
 /* ---------- Boxicons ---------- */
 
-.bxs-folder { color: var(--primary); }
+.bxs-folder { color: var(--secondary); }
 
 .bx-caret-right, .bx-caret-down {
   transition: color var(--fast) var(--ease);
@@ -484,8 +498,8 @@ hr {
   flex-shrink: 0;
 }
 .modal .btn-modal-close:hover {
-  background: var(--secondary);
-  color: var(--on-secondary);
+  background: var(--hover);
+  color: var(--frontground);
 }
 
 .simple-modal-form {
@@ -832,8 +846,8 @@ hr {
   flex-shrink: 0;
 }
 .filehub-window-btn:hover {
-  background: var(--secondary);
-  color: var(--on-secondary);
+  background: var(--hover);
+  color: var(--frontground);
 }
 .filehub-window-controls button { cursor: pointer; }
 .filehub-window-body {
@@ -994,10 +1008,98 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 
-/* ---------- Sidebar disk usage ---------- */
+/* ---------- Sidebar ---------- */
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 16px 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.sidebar-brand-logo {
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+}
+
+.sidebar-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.target-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+  color: var(--frontground);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+
+.target-tab:hover { background: var(--hover); }
+.target-tab.current-target { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+
+/* A tinted square; folders are amber, like the mascot's. */
+.target-tab-icon {
+  --tint: var(--primary);
+  --on-tint: var(--on-primary);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 1.15rem;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.target-tab-icon i { color: inherit; }  /* not .bxs-folder's own color */
+.target-tab[data-target-type="fs"] .target-tab-icon { --tint: var(--secondary); --on-tint: var(--on-secondary); }
+.target-tab.current-target .target-tab-icon { background: var(--tint); color: var(--on-tint); }
+
+.target-tab-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.target-tab-name {
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.target-tab.current-target .target-tab-name { color: var(--primary); font-weight: 600; }
+
+.target-tab-selected-counter {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  color: var(--on-primary);
+  background: var(--primary);
+}
 
 .sidebar-usage {
-  margin-top: 5px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1006,7 +1108,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .sidebar-usage-track {
   height: 3px;
   border-radius: 999px;
-  background: var(--background3);
+  background: color-mix(in srgb, var(--frontground) 10%, transparent);
   overflow: hidden;
 }
 
@@ -1020,16 +1122,14 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .sidebar-usage-bar.warn   { background: color-mix(in srgb, var(--primary) 50%, orange); }
 .sidebar-usage-bar.urgent { background: var(--secondary); }
 
+.sidebar-usage-placeholder { visibility: hidden; }
+
 .sidebar-usage-label {
   font-size: 0.72rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* The current tab is filled with --primary, the bar's own color: use the text color there. */
-.current-target .sidebar-usage-track { background: color-mix(in srgb, currentColor 25%, transparent); }
-.current-target .sidebar-usage-bar:not(.warn):not(.urgent) { background: currentColor; }
-.current-target .sidebar-usage-label { color: inherit; opacity: 0.85; }
 
 
 /* ---------- Debug ---------- */

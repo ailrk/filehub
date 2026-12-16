@@ -1,8 +1,7 @@
 {-# LANGUAGE PartialTypeSignatures #-}
 {-# LANGUAGE NamedFieldPuns #-}
 module Filehub.Server.UI.Platform.Desktop
-  ( editorModal
-  , index
+  ( index
   , view
   , toolBar
   , pluginsDataEl
@@ -10,55 +9,20 @@ module Filehub.Server.UI.Platform.Desktop
   where
 
 import Filehub.Prelude
-import Data.ClientPath (AbsPath(..))
 import Filehub.Locale (Phrase(..), phrase)
 import Filehub.Monad (Filehub)
-import Filehub.Types (Env(..))
-import Control.Monad.Reader (MonadReader(..))
 import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..), PluginJsFile(..))
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
-import Filehub.Session (makeStorageForTargetId, makeStorageForTarget, targetRoot, Storage(..), fromClientPathChecked, firstTargetId, withSession)
+import Filehub.Session (makeStorageForTargetId, Storage(..))
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
-import Filehub.Server.Util (withQueryParam)
 import Filehub.Session.Types (TargetView(..))
 import Filehub.Template (TemplateContext(..), runTemplate, makeTemplateContext)
 import Filehub.Template.Desktop qualified as Template.Desktop
-import Filehub.Types ( SessionId(..), ClientPath)
+import Filehub.Types (SessionId(..))
 import Lucid
-import Prelude hiding (readFile)
-import System.FilePath (takeFileName)
 import Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..), Home)
-
-
-editorModal :: SessionId -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
-editorModal sessionId mTargetId mClientPath mFileTargetId = do
-  env  <- ask
-  -- mTargetId = nav target (for template context); mFileTargetId = file's storage target
-  navTargetId <- case mTargetId of
-    Just tid -> pure tid
-    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
-  ctx  <- makeTemplateContext sessionId navTargetId
-  (root, storage) <- case mFileTargetId of
-    Just tid -> do
-      targets <- readTVarIO env.targets
-      case lookup tid targets of
-        Just anyTarget -> do
-          s <- makeStorageForTarget sessionId anyTarget
-          pure (targetRoot anyTarget, s)
-        Nothing -> do
-          s <- makeStorageForTargetId sessionId navTargetId
-          pure (ctx.root, s)
-    Nothing -> do
-      s <- makeStorageForTargetId sessionId navTargetId
-      pure (ctx.root, s)
-  clientPath   <- withQueryParam mClientPath
-  p            <- fromClientPathChecked root clientPath
-  file         <- storage.get p
-  content      <- storage.read file
-  let filename =  coerce takeFileName p
-  pure $ runTemplate ctx (Template.Desktop.editorModal (clientPath, filename) content)
 
 
 index :: SessionId -> TargetId -> Filehub (Html ())
@@ -117,6 +81,10 @@ i18nPayload readOnly p = "window.filehubI18n=" <> obj <> ";"
       , kv "share_passcode"        p.share_passcode
       , kv "share_create"          p.share_create
       , kv "modal_readonly"        p.modal_readonly
+      , kv "editor_save"           p.editor_save
+      , kv "editor_saved"          p.editor_saved
+      , kv "editor_unsaved"        p.editor_unsaved
+      , kv "editor_not_text"       p.editor_not_text
       , "\"readOnly\":" <> if readOnly then "true" else "false"
       ] <> "}"
     kv key val = "\"" <> key <> "\":\"" <> escape val <> "\""

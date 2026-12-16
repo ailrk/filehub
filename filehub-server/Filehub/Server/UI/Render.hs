@@ -111,13 +111,10 @@ toolBar sessionId targetId = do
     _       -> Server.Mobile.toolBar sessionId targetId
 
 
+-- | The modal editor of the mobile layout. Desktop opens text files in the
+-- built-in editor window instead (js/hdesktop/editor.ts).
 editorModal :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> Filehub (Html ())
-editorModal sessionId _ mTargetId mClientPath mFileTargetId = do
-  display <- withSession sessionId getDisplay
-  case display of
-    Mobile    -> Server.Mobile.editorModal sessionId mTargetId mClientPath mFileTargetId
-    Desktop   -> Server.Desktop.editorModal sessionId mTargetId mClientPath mFileTargetId
-    NoDisplay -> error "impossible"
+editorModal sessionId _ = Server.Mobile.editorModal sessionId
 
 
 data UIPartialUpdate

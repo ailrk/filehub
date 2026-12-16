@@ -19,7 +19,6 @@ login = do
   html <- login'
   pure do
     script_ [ src_ "/static/htmx2.0.3.js" ] ("" :: Text)
-    script_ [ src_ "/static/login.js", type_ "module" ] ("" :: Text)
     meta_   [ name_ "viewport", content_ "width=device-width, initial-scale=1.0, viewport-fit=cover" ]
     link_   [ rel_ "stylesheet", href_ "/static/login.css" ]
     link_   [ rel_ "stylesheet", href_ "/static/boxicons2.1.4.css" ]

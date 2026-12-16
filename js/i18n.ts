@@ -19,6 +19,10 @@ export interface I18n {
   modal_create: string;
   modal_confirm: string;
   modal_readonly: string;
+  editor_save: string;
+  editor_saved: string;
+  editor_unsaved: string;
+  editor_not_text: string;
   modal_detail: string;
   detail_filename: string;
   detail_modified: string;
@@ -59,6 +63,10 @@ export const defaultI18n: I18n = {
   modal_create: 'Create',
   modal_confirm: 'Rename',
   modal_readonly: 'Read-only',
+  editor_save: 'Save',
+  editor_saved: 'Saved',
+  editor_unsaved: 'Unsaved changes',
+  editor_not_text: "This file isn't text, so it can't be edited here.",
   modal_detail: 'Details',
   detail_filename: 'Filename',
   detail_modified: 'Modified',

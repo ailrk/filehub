@@ -1,18 +1,20 @@
+/* Warm charcoal, terracotta and folder amber (the mascot's colors). */
 :root {
   color-scheme: dark;
-  --frontground: #C8D8D6;
-  --background1: #1A2524;
-  --background2: #1E2E2D;
-  --background3: #273A39;
-  --primary: #26A69A;
-  --secondary: #F06292;
-  --tertiary: #FF94C2;
-  --dark: #0D1818;
-  --light: #C8E6E4;
-  --muted: #466D6D;
-  --on-secondary: #1A2524;
-  --border: rgba(38, 166, 154, 0.18);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.44);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.58);
+  --frontground: #ECE4DC;
+  --background1: #1B1816;
+  --background2: #221E1B;
+  --background3: #2D2824;
+  --primary: #E27B50;
+  --secondary: #F1B04B;
+  --tertiary: #F6C77A;
+  --dark: #121010;
+  --light: #F7F0E8;
+  --muted: #A3968B;
+  --on-primary: #1B1210;
+  --on-secondary: #241809;
+  --border: rgba(255, 235, 215, 0.09);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
 }

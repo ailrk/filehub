@@ -68,6 +68,8 @@ interface ManagedWindow {
   minimized: boolean;
   /** In the doc (see the header). */
   synced: boolean;
+  /** Shown, so written to the doc: until then the doc not having it doesn't mean it was closed. */
+  shown: boolean;
   /** The plugin keeps state with windowState. */
   usesState: boolean;
 }
@@ -216,7 +218,7 @@ function renderWindows(doc: WorkspaceDoc): void {
   const wanted = new Map(Doc.live(doc, 'windows').map(w => [w.id, w]));
 
   for (const [id, w] of windows) {
-    if (w.synced && !wanted.has(id)) closeWindowNow(id);
+    if (w.synced && w.shown && !wanted.has(id)) closeWindowNow(id);
   }
   for (const win of wanted.values()) {
     const open = windows.get(win.id);
@@ -441,6 +443,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     workspaceId,
     minimized: false,
     synced: !opts.transient && (kinds?.canReopen(pluginName) ?? false),
+    shown: false,
     usesState: false,
   };
   windows.set(id, mw);
@@ -451,6 +454,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   handle.onClose    = () => {
     windows.delete(id);
     for (const sub of stateSubscriptions) if (sub.windowId === id) stateSubscriptions.delete(sub);
+    for (const sub of textSubscriptions) if (sub.owner.windowId === id) textSubscriptions.delete(sub);
     for (const key of localState.keys()) if (key.startsWith(id + '/')) localState.delete(key);
     removeChip(id);
     if (focusedWindowId === id) focusedWindowId = null;
@@ -467,7 +471,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   const writeGeometry = () => writeWindowField(id, 'geometry', readGeometry(handle.root));
   handle.root.addEventListener('filehub:windowdragend', writeGeometry);
   handle.root.addEventListener('mouseup',               writeGeometry, true);
-  handle.root.addEventListener('filehub:windowshown',   () => writeOpened(id), { once: true });
+  handle.root.addEventListener('filehub:windowshown',   () => { mw.shown = true; writeOpened(id); }, { once: true });
 
   if (workspaceId === activeWorkspaceId) createChip(mw, id);
   return handle;
@@ -655,12 +659,13 @@ export function addHLink(
  * from the top left, like icons on a desktop.
  */
 function freeLinkPosition(): { x: number; y: number } {
-  const CELL_W = 124, CELL_H = 140, MARGIN = 24;
-  const rows = Math.max(1, Math.floor((window.innerHeight - 120) / CELL_H));
+  // Starts below the control panel, level with the desktop tools (home.ts).
+  const CELL_W = 124, CELL_H = 140, LEFT = 24, TOP = 64;
+  const rows = Math.max(1, Math.floor((window.innerHeight - TOP - 80) / CELL_H));
   const taken = getHLinks();
   for (let i = 0; ; i++) {
-    const x = MARGIN + Math.floor(i / rows) * CELL_W;
-    const y = MARGIN + (i % rows) * CELL_H;
+    const x = LEFT + Math.floor(i / rows) * CELL_W;
+    const y = TOP + (i % rows) * CELL_H;
     if (!taken.some(l => Math.abs(l.x - x) < CELL_W / 2 && Math.abs(l.y - y) < CELL_H / 2)) return { x, y };
   }
 }

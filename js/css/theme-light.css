@@ -1,18 +1,20 @@
+/* Warm paper, terracotta and folder amber (the mascot's colors). */
 :root {
   color-scheme: light;
-  --frontground: #1A2726;
+  --frontground: #2B2420;
   --background1: #FFFFFF;
-  --background2: #F2F8F7;
-  --background3: #E3EEEC;
-  --primary: #34b891;
-  --secondary: #F06292;
-  --tertiary: #E52555;
-  --dark: #00695C;
-  --light: #E8F5F4;
-  --muted: #466D6D;
-  --on-secondary: #FFFFFF;
-  --border: rgba(30, 100, 100, 0.2);
-  --shadow-sm: 0 1px 3px rgba(0, 100, 88, 0.07);
-  --shadow-md: 0 4px 16px rgba(0, 100, 88, 0.11);
-  --shadow-lg: 0 12px 40px rgba(0, 100, 88, 0.16);
+  --background2: #F7F3EE;
+  --background3: #EDE6DE;
+  --primary: #B9532D;
+  --secondary: #E39B2D;
+  --tertiary: #C9711C;
+  --dark: #2B2420;
+  --light: #FFF8F0;
+  --muted: #7D6F64;
+  --on-primary: #FFFFFF;
+  --on-secondary: #2B1A08;
+  --border: rgba(60, 40, 25, 0.12);
+  --shadow-sm: 0 1px 3px rgba(60, 35, 15, 0.08);
+  --shadow-md: 0 4px 16px rgba(60, 35, 15, 0.12);
+  --shadow-lg: 0 12px 40px rgba(60, 35, 15, 0.18);
 }

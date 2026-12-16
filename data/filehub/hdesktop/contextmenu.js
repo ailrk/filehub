@@ -7,6 +7,7 @@ import * as Home from './home.js';
 import * as Workspace from './workspace.js';
 import Viewer from '../viewer.js';
 import * as Plugins from './pluginLaunch.js';
+import * as Editor from './editor.js';
 function openViewer(path, mime) {
     const targetId = Client.getCurrentTargetId();
     if (targetId)
@@ -101,9 +102,10 @@ function buildMenu1(item, readOnly) {
         menu.appendChild(makeClickItem(t.view, 'bx-show', () => window.open(`/serve?file=${enc}&target=${target}`, '_blank')));
     }
     else {
-        menu.appendChild(makeItem(t.edit, 'bxs-edit', {
-            'hx-get': `/modal/editor?file=${enc}`,
-            'hx-target': '#index', 'hx-swap': 'beforeend', 'hx-indicator': '#global-spinner',
+        const targetId = Client.getCurrentTargetId();
+        menu.appendChild(makeClickItem(t.open, 'bx-file', () => {
+            if (targetId)
+                Editor.open({ targetId, path, name: item.dataset.name ?? decodeURIComponent(path).split('/').pop() });
         }));
     }
     menu.appendChild(makeItem(t.copy, 'bxs-copy-alt', {

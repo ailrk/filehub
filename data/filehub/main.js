@@ -13,6 +13,7 @@ import * as MobileSelected from './hmobile/selected.js';
 import { registerModal, esc, makeTabs } from './widget.js';
 import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
 import * as Home from './hdesktop/home.js';
+import * as Editor from './hdesktop/editor.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
 import * as WorkspaceStore from './workspace/browser.js';
@@ -93,6 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     document.addEventListener('filehub:themeChanged', handleThemeChanged);
     document.addEventListener('click', openViewerOnClick);
+    document.addEventListener('click', e => openEditorOnClick(e, display));
     document.addEventListener('click', openBlankOnClick);
     document.body.addEventListener('htmx:responseError', handleError);
     document.body.addEventListener('htmx:beforeRequest', (e) => {
@@ -246,6 +248,20 @@ function openViewerOnClick(e) {
     const targetId = Client.getCurrentTargetId();
     if (targetId)
         new Viewer({ path, mime: row.dataset.mime ?? '', targetId }).show();
+}
+/** A text file: the editor window on desktop, the editor modal on mobile. */
+function openEditorOnClick(e, display) {
+    const row = e.target.closest('[data-action="open-editor"]')?.closest('[data-path]');
+    const path = row?.dataset.path;
+    const targetId = Client.getCurrentTargetId();
+    if (!path || !targetId)
+        return;
+    if (display === 'Desktop') {
+        Editor.open({ targetId, path, name: row.dataset.name ?? decodeURIComponent(path).split('/').pop() });
+    }
+    else {
+        htmx.ajax('GET', `/modal/editor?file=${encodeURIComponent(path)}`, { target: '#index', swap: 'beforeend' });
+    }
 }
 function openPluginScriptOnClick(e) {
     const el = e.target.closest('[data-action="plugin-script"]');
@@ -466,8 +482,10 @@ function updatePluginToolbarActions() {
 // Reopening synced windows (see hdesktop/workspace.ts)
 // ---------------------------------------------------------------------------
 const windowKinds = {
-    canReopen: pluginName => pluginName === Doc.VIEWER_PLUGIN || NodeGraph.getDef(pluginName) !== undefined,
-    reopen: win => win.meta.pluginName === Doc.VIEWER_PLUGIN ? reopenViewerWindow(win) : reopenNodeWindow(win),
+    canReopen: pluginName => pluginName === Doc.VIEWER_PLUGIN || pluginName === Editor.EDITOR_PLUGIN || NodeGraph.getDef(pluginName) !== undefined,
+    reopen: win => win.meta.pluginName === Doc.VIEWER_PLUGIN ? reopenViewerWindow(win)
+        : win.meta.pluginName === Editor.EDITOR_PLUGIN ? Editor.reopen({ id: win.id, title: win.meta.title, ...win.geometry })
+            : reopenNodeWindow(win),
 };
 /** Run the node plugin again, with its window opened at the saved id and geometry. */
 function reopenNodeWindow(win) {

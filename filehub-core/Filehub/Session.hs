@@ -113,7 +113,6 @@ import Prelude hiding (read, readFile, writeFile)
 import Target.File (FileSys, Target(..))
 import Target.S3 (S3)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, IsTarget(..), TargetId, execTarget, handleTarget, targetHandler)
-import UnliftIO (forConcurrently)
 import UnliftIO.Directory (doesDirectoryExist)
 import Filehub.Notification.Notifier (newNotifier)
 
@@ -342,26 +341,26 @@ copyOrCutFiles mkState sessionId targetId clientPaths = do
 -- InvalidPath otherwise):
 --
 --   * after resolving "..", the path must be inside the root;
---   * for filesystem targets, the folder it lives in must be inside the root
---     with symlinks resolved too.
+--   * the folder it lives in must be inside the root with symlinks resolved
+--     too. Not needed for the root itself (it's configured), nor when the root
+--     is "/" or empty (nothing is outside it; S3 targets have such roots).
 --
 -- Following the entry itself (when it's a symlink) is checked by the storage
 -- whenever it reads, writes, lists or enters it; see 'makeStorageFileSys'.
 fromClientPathChecked :: Root -> ClientPath -> Filehub AbsPath
-fromClientPathChecked root cp = do
-  let path = fromClientPath root cp
+fromClientPathChecked root@(Root (AbsPath r)) cp = do
+  let path@(AbsPath p) = fromClientPath root cp
   unless (withinRoot root path) escapesRoot
-  when (isFileSystemRoot root) do
+  when (trimSlash r `notElem` ["", "/"] && trimSlash p /= trimSlash r) do
     ok <- File.parentWithinRoot root path
     unless ok escapesRoot
   pure path
   where
     escapesRoot = throwIO (FilehubError InvalidPath "path escapes configured root")
-
-
--- | S3 targets have an empty root; their keys aren't files on this machine.
-isFileSystemRoot :: Root -> Bool
-isFileSystemRoot (Root (AbsPath r)) = not (null r)
+    -- "/a/b/" is "/a/b"; "/" stays "/".
+    trimSlash x = case reverse (dropWhile (== '/') (reverse x)) of
+      "" | not (null x) -> "/"
+      t                 -> t
 
 
 getTarget :: HasTargetId t => Env -> Session -> t -> STM TargetView

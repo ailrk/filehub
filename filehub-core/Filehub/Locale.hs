@@ -152,6 +152,10 @@ data Phrase = Phrase
   , history_op_share         :: Text
   , history_op_revoke_link   :: Text
   , folder_empty             :: Text
+  , editor_save              :: Text
+  , editor_saved             :: Text
+  , editor_unsaved           :: Text
+  , editor_not_text          :: Text
   }
   deriving (Show)
 
@@ -304,6 +308,10 @@ phraseFromTable tbl = Phrase
   <*> get "HISTORY_OP_SHARE"
   <*> get "HISTORY_OP_REVOKE_LINK"
   <*> get "FOLDER_EMPTY"
+  <*> get "EDITOR_SAVE"
+  <*> get "EDITOR_SAVED"
+  <*> get "EDITOR_UNSAVED"
+  <*> get "EDITOR_NOT_TEXT"
   where
     get k = Toml.getText k tbl
 
