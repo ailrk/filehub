@@ -74,7 +74,9 @@ module Filehub.Session
   , makeStorage
   , makeStorageForTarget
   , makeStorageForTargetId
-  , makeStorageAt
+  , targetStorageOf
+  , lsCurrentDir
+  , changeDir
   , fromClientPathChecked
   , sweepPool
   )
@@ -413,11 +415,6 @@ makeStorageDummy mockFS =
         Just res -> pure (extractFileInfo res)
         Nothing  -> error "storge dummy: get"
 
-    , read = \file ->
-        case lookup file.path mockFS of
-          Just (File { content = FileContentRaw bytes }) -> pure bytes
-          _                                              -> error "storage dummy: read"
-
     , readStream = \file _ _ ->
         case lookup file.path mockFS of
           Just (File { content = FileContentRaw bytes }) -> pure (yield bytes)
@@ -429,7 +426,6 @@ makeStorageDummy mockFS =
                          Just (File { content = FileContentDir dir }) -> pure $ fmap extractFileInfo dir
                          _                                            -> pure []
 
-    , cd = \_ -> pure ()
 
     , isDirectory = \path ->
         case lookup path mockFS of
@@ -447,8 +443,6 @@ makeStorageDummy mockFS =
     , delete      = error "not implemented"
     , new         = error "not implemented"
     , newFolder   = error "not implemented"
-    , lsCwd       = error "not implemented"
-    , upload      = error "not implemented"
     , download    = error "not implemented"
     }
 
@@ -457,10 +451,8 @@ makeStorageHome :: Storage Filehub
 makeStorageHome =
   Storage
     { get         = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
-    , read        = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , readStream  = \_ _ _ -> throwIO (FilehubError TargetError "Home target is read-only")
     , ls          = \_ -> pure []
-    , cd          = \_ -> pure ()
     , isDirectory = \_ -> pure False
     , doesExist   = \_ -> pure False
     , write       = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
@@ -470,15 +462,15 @@ makeStorageHome =
     , delete      = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , new         = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , newFolder   = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
-    , lsCwd       = pure []
-    , upload      = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , download    = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     }
 
 
-makeStorage' :: AnyTarget -> TVar AbsPath -> Filehub (Storage Filehub)
-makeStorage' target currentDir =
-  case targetStorage target currentDir of
+-- | A target's storage. Storage has no state, so any handle on a target is
+-- as good as another; where a session is lives in its TargetSessionData.
+targetStorageOf :: AnyTarget -> Filehub (Storage Filehub)
+targetStorageOf target =
+  case targetStorage target of
     Just storage -> pure storage
     Nothing
       | isJust (handleTarget target [ targetHandler @Home \_ -> () ]) -> pure makeStorageHome
@@ -486,27 +478,32 @@ makeStorage' target currentDir =
 
 
 makeStorage :: TargetView -> Filehub (Storage Filehub)
-makeStorage (TargetView target td) = do
-  currentDir <- atomically do
-    cd <- readTVar td.currentDir
-    newTVar cd
-  makeStorage' target currentDir
+makeStorage (TargetView target _) = targetStorageOf target
 
 
 makeStorageForTarget :: SessionId -> AnyTarget -> Filehub (Storage Filehub)
-makeStorageForTarget sessionId target = do
-  env <- ask
-  makeStorage =<< withSession sessionId \s -> getTarget env s target
+makeStorageForTarget _ = targetStorageOf
 
 
 makeStorageForTargetId :: SessionId -> TargetId -> Filehub (Storage Filehub)
 makeStorageForTargetId sessionId targetId = do
   env <- ask
-  TargetView target td <- withSession sessionId \s -> getTarget env s targetId
-  makeStorage' target td.currentDir
+  TargetView target _ <- withSession sessionId \s -> getTarget env s targetId
+  targetStorageOf target
 
 
-makeStorageAt :: AnyTarget -> AbsPath -> Filehub (Storage Filehub)
-makeStorageAt target dir = do
-  currentDir <- newTVarIO dir
-  makeStorage' target currentDir
+-- | What's in the folder the session is in, on this target.
+lsCurrentDir :: TargetView -> Filehub [FileInfo]
+lsCurrentDir tv@(TargetView _ td) = do
+  storage <- makeStorage tv
+  storage.ls =<< readTVarIO td.currentDir
+
+
+-- | Go into a folder: it becomes the session's current folder on the target.
+changeDir :: TargetView -> AbsPath -> Filehub ()
+changeDir tv@(TargetView _ td) dir = do
+  storage <- makeStorage tv
+  isDir   <- storage.isDirectory dir
+  unless isDir do
+    throwIO (FilehubError InvalidDir "Can't enter, not a directory")
+  atomically do writeTVar td.currentDir dir

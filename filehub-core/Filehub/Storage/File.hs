@@ -29,26 +29,21 @@ import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as BB
 import Data.ClientPath (AbsPath(..), Root(..), withinRoot)
-import Data.ClientPath (ClientPath)
-import Data.ClientPath qualified as ClientPath
 import Data.ClientPath (validateAbsPath)
 import Data.Conduit.Binary qualified as Conduit
-import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), defaultFileWithContent, IsLink (..))
+import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), IsLink (..))
 import Data.List (sort)
 import Filehub.Error (FilehubError(..), Error' (..))
 import Filehub.Storage (invalidFileName)
 import Filehub.Monad (Filehub)
 import GHC.TypeLits (Symbol)
 import Log (logAttention, logAttention_)
-import Log (logTrace_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
-import Servant.Multipart (Mem, FileData (..))
 import System.FilePath ((</>), takeDirectory, takeFileName, dropTrailingPathSeparator)
 import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
-import Target.File (Target(..), FileSys)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
@@ -217,20 +212,6 @@ doesExist :: AbsPath -> Filehub Bool
 doesExist filePath = liftIO $ doesPathExist (coerce filePath)
 
 
-read :: FileInfo -> Filehub ByteString
-read File { path = AbsPath path } = do
-  logTrace_ [i|[8sc2z] file read|]
-  mCached <- cacheLookup cacheKey
-  case mCached of
-    Just cached -> pure cached
-    Nothing -> do
-      bytes <- liftIO $ bs_readFile path
-      cacheInsert cacheKey cacheDeps cacheTTL bytes
-      pure bytes
-  where
-    cacheKey  = createCacheKey @"file-content" @ByteString (BB.string8 path)
-    cacheDeps = [ SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)) ]
-    cacheTTL  = Just (time_fromSeconds 10)
 
 
 readStream :: FileInfo -> Maybe Integer -> Maybe Integer -> Filehub (ConduitT () ByteString (ResourceT IO) ())
@@ -449,33 +430,13 @@ ls path = do
     cacheTTL = Just (time_fromSeconds 10)
 
 
-lsCwd :: AbsPath -> Filehub [FileInfo]
-lsCwd currentDir = do
-  exists <- doesDirectoryExist (coerce currentDir)
-  unless exists do
-    logAttention "[icv8d3] dir doesn't exists:" currentDir
-    throwIO (FilehubError InvalidDir "Not a directory")
-  ls currentDir
 
 
-upload :: AbsPath -> FileData Mem -> Filehub ()
-upload currentDir file = do
-  let mimetype = txt_encode file.fdFileCType
-  let name     = txt_unpack file.fdFileName
-  let bytes    = lBS_toStrict file.fdPayload
-  validateFileName name
-  fullPath <- toFilePath currentDir name
-  write $ defaultFileWithContent
-    { path     = fullPath
-    , mimetype = mimetype
-    , content  = FileContentRaw bytes
-    }
 
 
 -- | Callers check the path against the root (see Filehub.Session).
-download :: Target FileSys -> ClientPath -> Filehub (ConduitT () ByteString (ResourceT IO) ())
-download fileSys clientPath = do
-  let path = ClientPath.fromClientPath fileSys.root clientPath
+download :: AbsPath -> Filehub (ConduitT () ByteString (ResourceT IO) ())
+download path = do
   file <- get path
 
   case file.isLink of

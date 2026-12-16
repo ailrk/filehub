@@ -13,7 +13,8 @@ import Data.ClientPath (AbsPath(..))
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Server.Util (withQueryParam)
 import Filehub.Template (makeTemplateContext, runTemplate, TemplateContext(..))
-import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected)
+import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
+import Filehub.Storage (readAll)
 import Target.Types (TargetId, AnyTarget(..))
 import Filehub.Sort (sortFiles)
 import Filehub.Template.Mobile qualified as Template.Mobile
@@ -71,16 +72,15 @@ editorModal sessionId mTargetId mClientPath mFileTargetId = do
   clientPath   <- withQueryParam mClientPath
   p            <- fromClientPathChecked root clientPath
   file         <- storage.get p
-  content      <- storage.read file
+  content      <- readAll storage file
   let filename = coerce takeFileName p
   pure $ runTemplate ctx (Template.Mobile.editorModal (clientPath, filename) content)
 
 
 view :: SessionId -> TargetId -> Filehub (Html ())
 view sessionId targetId = do
-  storage <- makeStorageForTargetId sessionId targetId
   ctx@TemplateContext{ sortedBy = order } <- makeTemplateContext sessionId targetId
   table <- do
-    files   <- sortFiles order <$> storage.lsCwd
+    files   <- sortFiles order <$> lsCurrentDir ctx.currentTarget
     pure $ runTemplate ctx (Template.Mobile.table files)
   pure $ Template.Mobile.view table

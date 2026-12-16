@@ -12,7 +12,7 @@ module Filehub.Backend.Types
   ) where
 
 import Filehub.Prelude
-import Data.ClientPath (AbsPath, Root)
+import Data.ClientPath (Root)
 import Data.DiskUsage (DiskUsage)
 import Data.Typeable (Typeable)
 import Filehub.Monad (Filehub)
@@ -33,7 +33,7 @@ data Backend a = Backend
   , initialize   :: forall m. (MonadLog m, MonadIO m) => Config a -> m (Target a)
   , root         :: Target a -> Root                           -- ^ every path of the target is under it
   , display      :: Target a -> TargetDisplay
-  , storage      :: Target a -> TVar AbsPath -> Storage Filehub  -- ^ given the session's current folder
+  , storage      :: Target a -> Storage Filehub
   , usage        :: Target a -> Filehub (Maybe DiskUsage)       -- ^ how full it is, if that can be known
   , capabilities :: Capabilities
   }

@@ -67,9 +67,8 @@ targetUsage :: AnyTarget -> Filehub (Maybe DiskUsage)
 targetUsage t = fromMaybe (pure Nothing) (withBackend t \b x -> b.usage x)
 
 
--- | The target's storage, given the session's current folder.
-targetStorage :: AnyTarget -> TVar AbsPath -> Maybe (Storage Filehub)
-targetStorage t currentDir = withBackend t \b x -> b.storage x currentDir
+targetStorage :: AnyTarget -> Maybe (Storage Filehub)
+targetStorage t = withBackend t \b x -> b.storage x
 
 
 -- | What to save to make the target again: its backend's name and its table.

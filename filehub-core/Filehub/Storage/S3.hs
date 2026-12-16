@@ -51,7 +51,6 @@ import GHC.TypeLits (Symbol)
 import Log (logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
-import Servant.Multipart (Mem, FileData (..))
 import System.FilePath (takeDirectory, (</>))
 import Target.S3 (Target(..), S3)
 import Target.Types (TargetId)
@@ -163,21 +162,6 @@ isDirectory s3@S3Backend { targetId } filePath = do
     cacheKey = createCacheKey @"file" @FileInfo targetId (coerce Builder.string8 filePath)
 
 
-read :: Target S3 -> FileInfo -> Filehub ByteString
-read s3@S3Backend { targetId }  file = do
-  mCached <- cacheLookup cacheKey
-  case mCached of
-    Just cached -> pure cached
-    Nothing -> do
-      stream <- readStream s3 file Nothing Nothing
-      chunks <- liftIO $ runResourceT . Conduit.runConduit $ stream Conduit..| Conduit.sinkList
-      let result = lBS_toStrict (lBS_fromChunks chunks)
-      cacheInsert cacheKey cacheDeps cacheTTL result
-      pure result
-  where
-    cacheKey  = createCacheKey @"file-content" @ByteString targetId (coerce Builder.string8 file.path)
-    cacheDeps = [ SomeCacheKey (createCacheKey @"file" @FileInfo targetId (coerce Builder.string8 file.path)) ]
-    cacheTTL  = Just (time_fromSeconds 10)
 
 
 readStream :: Target S3
@@ -470,8 +454,6 @@ ls s3@S3Backend { targetId } filePath = do
          }
 
 
-lsCwd :: Target S3 -> Filehub [FileInfo]
-lsCwd s3 = ls s3 (AbsPath "")
 
 
 getBucketSize :: Target S3 -> Filehub Integer
@@ -497,18 +479,6 @@ getBucketSize s3@S3Backend { targetId } = do
         Nothing -> pure (acc + sizes)
 
 
-upload :: Target S3 -> FileData Mem -> Filehub ()
-upload s3 file = do
-  let mimetype = txt_encode file.fdFileCType
-      name     = coerce txt_unpack file.fdFileName
-      payload  = file.fdPayload
-  for_ (invalidFileName (coerce name)) \why -> throwIO (FilehubError InvalidPath why)
-  write s3 $ defaultFileWithContent
-    { path     = name
-    , mimetype = mimetype
-    , size     = Just (fromIntegral (lBS_length payload))
-    , content  = FileContentConduit (Conduit.yieldMany (lBS_toChunks payload))
-    }
 
 
 download :: Target S3 -> AbsPath -> Filehub (ConduitT () ByteString (ResourceT IO) ())

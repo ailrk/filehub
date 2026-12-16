@@ -62,16 +62,6 @@ data PasteMode = Copying | Moving
   deriving Eq
 
 
--- Set the current dir to dir. If an exception happens, this always go back to
--- the original dir.
-withDir :: TargetView -> AbsPath -> (Storage Filehub -> Filehub a) -> Filehub a
-withDir tv@(TargetView _ td) dir action = do
-  storage  <- makeStorage tv
-  savedDir <- readTVarIO td.currentDir
-  storage.cd dir
-  action storage `finally` storage.cd savedDir
-
-
 -- | What to paste where, built before anything is written (so copying a folder
 -- into itself copies a snapshot).
 --
@@ -99,11 +89,11 @@ createPasteTasks mode sessionId toDir to selections = do
         Regular -> pure (Just (PasteFile from to file dst))
         Dir -> do
           targetView <- withSession sessionId \s -> getTarget env s from
-          withDir targetView file.path \storage -> do
-            children <- storage.lsCwd
-            subTasks <- for children \child ->
-              tasksFor env from child (dst <./> AbsPath (coerce takeFileName child.path))
-            pure (Just (CreateDir to dst (catMaybes subTasks)))
+          storage    <- makeStorage targetView
+          children   <- storage.ls file.path
+          subTasks   <- for children \child ->
+            tasksFor env from child (dst <./> AbsPath (coerce takeFileName child.path))
+          pure (Just (CreateDir to dst (catMaybes subTasks)))
       _ | canHoldLinks to -> pure (Just (PasteLink to file.path dst))
         | otherwise -> do
             let linkPath = file.path

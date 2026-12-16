@@ -3,9 +3,9 @@ module Filehub.Server.Search where
 import Filehub.Prelude
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSearch(..))
 import Filehub.Monad
-import Filehub.Session (SessionId(..), getDisplay, makeStorageForTargetId, withSession, Storage(..))
+import Filehub.Session (SessionId(..), getDisplay, withSession, lsCurrentDir)
 import Filehub.Server.Util (withQueryParam)
-import Filehub.Template (runTemplate, makeTemplateContext)
+import Filehub.Template (runTemplate, makeTemplateContext, TemplateContext(..))
 import Filehub.Template.Desktop qualified as Template.Desktop
 import Filehub.Template.Mobile qualified as Template.Mobile
 import Filehub.Template.Common qualified as Template
@@ -22,8 +22,7 @@ search sessionId _ _ mTargetId searchWord = do
     display <- getDisplay s
     pure do
       ctx     <- makeTemplateContext sessionId targetId
-      storage <- makeStorageForTargetId sessionId targetId
-      files   <- storage.lsCwd
+      files   <- lsCurrentDir ctx.currentTarget
       case display of
         Mobile    -> pure $ runTemplate ctx (Template.search searchWord files Template.Mobile.table)
         Desktop   -> pure $ runTemplate ctx (Template.search searchWord files Template.Desktop.table)

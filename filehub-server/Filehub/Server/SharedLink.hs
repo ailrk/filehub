@@ -31,12 +31,12 @@ import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
-import Filehub.Session (SessionId(..), Session(..), makeStorageAt, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot)
+import Filehub.Session (SessionId(..), Session(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot)
 import Filehub.Server.Util (withQueryParam)
 import Target.Types (TargetId)
 import Filehub.SharedLink
 import Filehub.Sort (sortFiles, SortFileBy(..))
-import Filehub.Storage (Storage(..))
+import Filehub.Storage (Storage(..), readAll)
 import Filehub.Template.SharedView qualified as Template.Shared
 import Filehub.Types (ShareRequest(..), ShareLinkType(..), SharedLinkAuth(..), SharedLinkUpdate(..))
 import Lucid hiding (for_)
@@ -93,7 +93,7 @@ renderShared link mClientPath = do
                    Just cp -> do
                      p <- fromClientPathChecked root cp
                      pure (if isWithin sharedRoot p then p else sharedRoot)
-          storage <- makeStorageAt target dir
+          storage <- targetStorageOf target
           files   <- sortFiles ByNameUp <$> storage.ls dir
           pure (Template.Shared.sharedPage link target files mClientPath)
 
@@ -128,12 +128,12 @@ sharedFile sessionId mClientPermit _ hash inline mClientPath = do
               absPath <- fromClientPathChecked root clientPath
               unless (isWithin sharedRoot absPath) $
                 throwIO (HTTPError err403 { errBody = "Path not within shared root" })
-              storage <- makeStorageAt target sharedRoot
+              storage <- targetStorageOf target
               file    <- storage.get absPath
               case file.content of
                 Dir     -> throwIO (HTTPError err400 { errBody = "Cannot download a directory" })
                 Regular -> do
-                  conduit <- storage.download clientPath
+                  conduit <- storage.download absPath
                   let ClientPath cp = clientPath
                       filename      = takeFileName (coerce cp)
                       disposition   = if inline
@@ -170,14 +170,14 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
               absPath <- fromClientPathChecked root clientPath
               unless (isWithin sharedRoot absPath) $
                 throwIO (HTTPError err403 { errBody = "Path not within shared root" })
-              storage <- makeStorageAt target sharedRoot
+              storage <- targetStorageOf target
               file    <- storage.get absPath
               case file.content of
                 Dir -> throwIO (HTTPError err400 { errBody = "Cannot preview a directory" })
                 Regular -> do
                   mText <- if file.mimetype `isMime` "text"
                     then do
-                      bytes <- storage.read file
+                      bytes <- readAll storage file
                       pure (Just (T.decodeUtf8With lenientDecode bytes))
                     else pure Nothing
                   pure (Template.Shared.sharedPreviewPage link target file clientPath mText)
@@ -288,7 +288,7 @@ share sessionId _ mTargetId req = do
     Just target -> do
       let root = targetRoot target
       absPath <- fromClientPathChecked root req.file
-      storage <- makeStorageAt target absPath
+      storage <- targetStorageOf target
       file    <- storage.get absPath
       linkType <- mkLinkType req
       let mPasscode = SharedLinkPasscode <$> req.passcode
@@ -346,7 +346,7 @@ shareAuto sessionId confirmLogin mTargetId mClientPath = do
         Just target -> do
           let root = targetRoot target
           absPath <- fromClientPathChecked root clientPath
-          storage <- makeStorageAt target absPath
+          storage <- targetStorageOf target
           file    <- storage.get absPath
           link    <- createSharedLink file targetId Indefinite True Nothing
           addSharedLink link env.sharedLinkPool

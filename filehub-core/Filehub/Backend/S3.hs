@@ -4,7 +4,7 @@
 module Filehub.Backend.S3 (backend) where
 
 import Filehub.Prelude
-import Data.ClientPath (AbsPath(..), Root(..), fromClientPath)
+import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage(..))
 import Data.Map.Strict qualified as Map
 import Filehub.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..))
@@ -40,11 +40,10 @@ backend = Backend
   }
 
 
-storage :: Target S3 -> TVar AbsPath -> Storage Filehub
-storage s3 currentDir =
+storage :: Target S3 -> Storage Filehub
+storage s3 =
   Storage
     { get         = S3.get s3
-    , read        = S3.read s3
     , readStream  = S3.readStream s3
     , write       = S3.write s3
     , mv          = S3.mv s3
@@ -54,10 +53,7 @@ storage s3 currentDir =
     , new         = S3.new s3
     , newFolder   = \_ -> throwIO (FilehubError InvalidDir "S3 has no folders")
     , ls          = S3.ls s3
-    , cd          = \dir -> atomically (writeTVar currentDir dir)
-    , lsCwd       = readTVarIO currentDir >>= S3.ls s3
-    , upload      = S3.upload s3
-    , download    = S3.download s3 . fromClientPath (Root (AbsPath "/"))
+    , download    = S3.download s3
     , isDirectory = S3.isDirectory s3
     , doesExist   = \path -> do
         isDir <- S3.isDirectory s3 path

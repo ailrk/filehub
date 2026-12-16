@@ -3,7 +3,7 @@
 module Filehub.Backend.File (backend) where
 
 import Filehub.Prelude
-import Data.ClientPath (AbsPath(..), Root(..), fromClientPath)
+import Data.ClientPath (AbsPath(..), Root(..))
 import Data.File (File(..))
 import Data.DiskUsage (getDiskUsage)
 import Data.Map.Strict qualified as Map
@@ -12,13 +12,11 @@ import Filehub.Error (Error'(..), FilehubError(..))
 import Filehub.Monad (Filehub)
 import Filehub.Storage (Storage(..))
 import Filehub.Storage.File qualified as File
-import Log (logAttention)
 import System.FilePath (takeFileName, dropTrailingPathSeparator)
 import Target.File (FileSys, Target(..), Config(..))
 import Target.File qualified as Target
 import Text.Toml (TomlValue(..))
 import Text.Toml qualified as Toml
-import UnliftIO.Directory (doesDirectoryExist)
 
 
 backend :: Backend FileSys
@@ -42,24 +40,17 @@ backend = Backend
   }
 
 
--- | Every operation that follows a path (reads, writes, lists or enters it)
--- refuses one that resolves outside the root, e.g. through a symlink.
--- Operations on an entry itself (get, delete, rename, move) don't follow it.
-storage :: Target FileSys -> TVar AbsPath -> Storage Filehub
-storage fileSys@FileBackend { root } currentDir =
+-- | Every operation that follows a path (reads, writes, lists, or asks
+-- whether it's a folder, as entering one does) refuses one that resolves
+-- outside the root, e.g. through a symlink. Operations on an entry itself
+-- (get, delete, rename, move) don't follow it.
+storage :: Target FileSys -> Storage Filehub
+storage FileBackend { root } =
   Storage
     { get         = File.get
-    , read        = \file -> followable file.path >> File.read file
     , readStream  = \file mOff mLen -> followable file.path >> File.readStream file mOff mLen
     , ls          = \dir -> followable dir >> File.ls dir
-    , cd          = \dir -> do
-                      followable dir
-                      exists <- doesDirectoryExist (coerce dir)
-                      unless exists do
-                        logAttention "[nmb224] dir doesn't exists:" dir
-                        throwIO (FilehubError InvalidDir "Can't enter, not a directory")
-                      atomically do writeTVar currentDir dir
-    , isDirectory = File.isDirectory
+    , isDirectory = \dir -> followable dir >> File.isDirectory dir
     , doesExist   = File.doesExist
     , write       = \file -> followable file.path >> File.write file
     , mv          = File.mv
@@ -68,14 +59,7 @@ storage fileSys@FileBackend { root } currentDir =
     , delete      = File.delete
     , new         = \path -> followable path >> File.new path
     , newFolder   = \path -> followable path >> File.newFolder path
-    , lsCwd       = atomically (readTVar currentDir) >>= \dir -> followable dir >> File.lsCwd dir
-    , upload      = \filedata -> do
-                      dir <- atomically (readTVar currentDir)
-                      followable dir
-                      File.upload dir filedata
-    , download    = \clientPath -> do
-                      followable (fromClientPath root clientPath)
-                      File.download fileSys clientPath
+    , download    = \path -> followable path >> File.download path
     }
   where
     followable :: AbsPath -> Filehub ()

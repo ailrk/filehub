@@ -40,7 +40,8 @@ import Filehub.Server.UI qualified as UI
 import Filehub.Server.Util (withQueryParam)
 import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
-import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles)
+import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
+import Filehub.Storage qualified as Storage
 import Target.Types (TargetId)
 import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
@@ -67,10 +68,10 @@ cd sessionId _ mTargetId mClientPath = do
   env        <- ask
   targetId   <- withQueryParam mTargetId
   root       <- withSession sessionId \s -> getRoot env s targetId
-  storage    <- makeStorageForTargetId sessionId targetId
   clientPath <- withQueryParam mClientPath
-  path <- fromClientPathChecked root clientPath
-  storage.cd path
+  path       <- fromClientPathChecked root clientPath
+  targetView <- withSession sessionId \s -> getTarget env s targetId
+  changeDir targetView path
   addHeader DirChanged <$> runUIPartialUpdate sessionId targetId
     [ UpdateToolBar
     , UpdateView
@@ -331,7 +332,7 @@ download sessionId _ _ mTargetId clientPaths = do
         BrokenLink -> throwIO (FilehubError InvalidPath "Can't download a broken link")
         _          -> pure ()
 
-      conduit <- storage.download clientPath
+      conduit <- storage.download absPath
 
       let name = takeFileName (dropTrailingPathSeparator (coerce absPath))
           disposition = case file.content of
@@ -402,7 +403,7 @@ upload sessionId _ _ _ mTargetId multipart = do
 
     storage   <- makeStorageForTargetId sessionId targetId
     forConcurrently_ multipart.files \filedata -> do
-      storage.upload filedata
+      Storage.upload storage dir filedata
       let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
       recordHistory sessionId (OpUpload targetId clientPath) True
       atomically do

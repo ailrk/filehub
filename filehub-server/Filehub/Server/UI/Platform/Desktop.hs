@@ -14,7 +14,7 @@ import Filehub.Monad (Filehub)
 import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..), PluginJsFile(..))
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
-import Filehub.Session (makeStorageForTargetId, Storage(..))
+import Filehub.Session (makeStorageForTargetId, lsCurrentDir)
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
 import Filehub.Session.Types (TargetView(..))
@@ -170,9 +170,8 @@ view sessionId targetId = do
   case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> homeCanvas ] of
     Just canvas -> pure $ Template.Desktop.view canvas
     Nothing -> do
-      storage <- makeStorageForTargetId sessionId targetId
       table <- do
-        files <- sortFiles order <$> storage.lsCwd
+        files <- sortFiles order <$> lsCurrentDir ctx.currentTarget
         pure $ runTemplate ctx (Template.Desktop.table files)
       pure $ Template.Desktop.view table
   where
