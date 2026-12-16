@@ -358,6 +358,7 @@ test-suite filehub_test_integration
                           Test.Api.Login
                           Test.Api.File
                           Test.Api.Workspace
+                          Test.Api.Settings
                           Test.Api.Storage
                           Util.Env
   build-depends:          QuickCheck

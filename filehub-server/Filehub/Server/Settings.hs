@@ -221,7 +221,9 @@ checkJsPlugin added oldName name source
   | txt_null name                                   = Just "Give it a name."
   | txt_length source > 1000000                     = Just "That's too long for a plugin (1 MB at most)."
   | txt_null (txt_strip source)                     = Just "It has no code."
-  | any (\p -> p.name == name && Just p.name /= oldName) added = Just [i|A JavaScript plugin named "#{name}" already exists.|]
+  -- Same key, same plugin to pages: "My Plugin" and "my-plugin" both load as added/my-plugin.
+  | any (\p -> Plugin.addedJsKey p.name == Plugin.addedJsKey name && Just p.name /= oldName) added
+                                                    = Just [i|A JavaScript plugin named "#{name}" (or close to it) already exists.|]
   | otherwise                                       = Nothing
 
 

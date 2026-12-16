@@ -27,6 +27,8 @@ import Target.Types (AnyTarget, TargetId, Home, handleTarget, targetHandler)
 import Data.ClientPath (Root(..), AbsPath(..))
 import System.FilePath (takeFileName)
 import Web.HttpApiData (toUrlPiece)
+import Filehub.Routes (Api(..), apiLinks)
+import Servant.Extended (linkToText)
 
 
 ------------------------------------
@@ -46,11 +48,18 @@ settingsGetNewPluginUrl = "/settings/plugins/new"
 settingsCancelNewPluginUrl :: Text
 settingsCancelNewPluginUrl = "/settings/plugins/cancel"
 
+-- Plugin names go in the path: typed links percent-encode them ("/", "?", "#", "%").
 settingsUpdatePluginUrl :: Text -> Text
-settingsUpdatePluginUrl name = "/settings/plugins/" <> name
+settingsUpdatePluginUrl = linkToText . apiLinks.settingsUpdatePlugin
 
 settingsDeletePluginUrl :: Text -> Text
-settingsDeletePluginUrl name = "/settings/plugins/" <> name
+settingsDeletePluginUrl = linkToText . apiLinks.settingsDeletePlugin
+
+settingsUpdateJsPluginUrl :: Text -> Text
+settingsUpdateJsPluginUrl = linkToText . apiLinks.settingsUpdateJsPlugin
+
+settingsDeleteJsPluginUrl :: Text -> Text
+settingsDeleteJsPluginUrl = linkToText . apiLinks.settingsDeleteJsPlugin
 
 settingsAddTargetUrl :: Text
 settingsAddTargetUrl = "/settings/targets"
@@ -398,7 +407,7 @@ addedJsList added failed =
           span_ [class_ "plugin-sync-slot"] mempty
           span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
           button_ [ class_ "btn btn-icon btn-urgent btn-xs"
-                  , term "hx-delete" ("/settings/js-plugins/" <> p.name)
+                  , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
                   , term "hx-target" ("#" <> addedJsListId)
                   , term "hx-swap" "outerHTML"
                   , term "hx-confirm" ("Delete plugin \"" <> p.name <> "\"?")
@@ -407,7 +416,7 @@ addedJsList added failed =
         div_ [class_ "plugin-chips"] mempty
         div_ [class_ "plugin-item-body"] do
           jsPluginEditor
-            [ term "hx-put" ("/settings/js-plugins/" <> p.name)
+            [ term "hx-put" (settingsUpdateJsPluginUrl p.name)
             , term "hx-target" ("#" <> addedJsListId)
             , term "hx-swap" "outerHTML" ]
             (fst <$> mFail) p.name (maybe p.source snd mFail) "Save" Nothing
