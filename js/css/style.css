@@ -1604,7 +1604,9 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .col-op     { width: 100px; }
 .col-target { width: 90px;  }
 .col-desc   { width: auto;  overflow: hidden; }
-.col-status { width: 54px;  }
+.col-status { width: 88px;  }   /* room for the header and badge inside the 16px padding */
+.history-table th.col-status,
+.history-row td.history-status { text-align: center; }
 
 .history-row td {
   text-align: left;
@@ -1730,9 +1732,9 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 .badge-fail {
-  background: color-mix(in srgb, var(--secondary) 15%, transparent);
-  color: var(--secondary);
-  border: 1px solid color-mix(in srgb, var(--secondary) 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 
