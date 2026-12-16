@@ -79,7 +79,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         (\err -> throwIO (userError err))
         pure
         -- Precedence for scalars: CLI options > dynamic config > config files.
-        (Config.merge (fileConfig <> dynFileConfig) optionConfig)
+        -- The dynamic config's targets and plugins aren't merged in: they're
+        -- loaded on their own below (removable in Settings), not as static ones.
+        (Config.merge (fileConfig <> withoutTargetsAndPlugins dynFileConfig) optionConfig)
 
   jsFileContents <- for pluginJsFilePaths \path -> do
     r <- tryIO (txt_readFile path)
@@ -237,6 +239,11 @@ buildPersistCallback (Just path) themeVar localeVar dynPluginsVar addedJsVar dyn
         , targets = Targets (extractTargetConfig <$> dynTargets)
         }
   txt_writeFile path (Config.Toml.serializeConfig dynCfg)
+
+
+-- | A config with its targets and plugins left out.
+withoutTargetsAndPlugins :: Config Maybe -> Config Maybe
+withoutTargetsAndPlugins c = (c :: Config Maybe) { Config.targets = mempty, Config.plugins = mempty }
 
 
 -- | Reconstruct a TargetConfig from an initialised AnyTarget for persistence.
