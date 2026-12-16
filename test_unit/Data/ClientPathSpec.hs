@@ -77,13 +77,15 @@ instance Arbitrary RelPath where
   arbitrary = RelPath <$> genSafePath
 
 
--- Generate relative, printable paths with slashes
+-- Generate relative, printable paths with slashes. No "." or ".." segments:
+-- those aren't names, client paths resolve them (see resolveDotsSpec), so a
+-- path with them doesn't round-trip to itself.
 genSafePath :: Gen FilePath
 genSafePath = do
   segments <- listOf1 genSegment
   return $ foldr1 (\a b -> a ++ "/" ++ b) segments
   where
-    genSegment = listOf1 (suchThat arbitrary (\c -> isPrint c && c /= '/'))
+    genSegment = listOf1 (suchThat arbitrary (\c -> isPrint c && c /= '/')) `suchThat` (`notElem` [".", ".."])
 
 
 resolveDotsSpec :: Spec
