@@ -49,6 +49,7 @@ defaultEnv = do
   localeVar      <- newTVarIO EN
   pluginsVar     <- newTVarIO []
   dynPluginsVar  <- newTVarIO []
+  addedJsVar     <- newTVarIO []
   dynTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
   let env =
@@ -77,6 +78,7 @@ defaultEnv = do
           , basePlugins       = []
           , plugins           = pluginsVar
           , dynamicPlugins    = dynPluginsVar
+          , addedJsPlugins    = addedJsVar
           , dynamicTargets    = dynTargetsVar
           , staticTargetIds   = set_singleton tid
           , persistDynConfig  = pure ()

@@ -11,9 +11,8 @@ import Filehub.Auth.OIDC qualified as Auth.OIDC
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
 import Filehub.Cookie qualified as Cookies
-import Filehub.Error ( FilehubError(..), Error' (..) )
+import Filehub.Error ( FilehubError(..) )
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
-import Filehub.Locale (Locale (..))
 import Filehub.Monad
 import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId, getSession)
 import Filehub.Template (runTemplate, TemplateContext(..), makeTemplateContext)

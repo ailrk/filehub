@@ -87,6 +87,7 @@ import Filehub.Types
     , MoveFile
     , RenameFile
     , PluginsTextForm
+    , JsPluginForm
     , AddTargetForm
     , AppearanceForm
     )
@@ -634,6 +635,32 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Get '[HTML] (Html ())
+
+  , settingsNewJsPlugin    :: mode
+                          :- "settings" :> "js-plugins" :> "new"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[HTML] (Html ())
+
+  , settingsAddJsPlugin    :: mode
+                          :- "settings" :> "js-plugins"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[FormUrlEncoded] JsPluginForm
+                          :> Post '[HTML] (Html ())
+
+  , settingsUpdateJsPlugin :: mode
+                          :- "settings" :> "js-plugins" :> Capture "name" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[FormUrlEncoded] JsPluginForm
+                          :> Put '[HTML] (Html ())
+
+  , settingsDeleteJsPlugin :: mode
+                          :- "settings" :> "js-plugins" :> Capture "name" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[HTML] (Html ())
 
   , settingsCancelNewPlugin :: mode
                             :- "settings" :> "plugins" :> "cancel"

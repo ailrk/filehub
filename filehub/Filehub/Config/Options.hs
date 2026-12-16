@@ -182,6 +182,7 @@ config =
   <*> pure mempty
   <*> pure mempty
   <*> many pluginJsFile
+  <*> pure []   -- JavaScript added in Settings: dynamic config only
 
 
 options :: Parser Options

@@ -8,6 +8,10 @@ module Filehub.Server.Settings
   , settingsAddPlugin
   , settingsUpdatePlugin
   , settingsDeletePlugin
+  , settingsNewJsPlugin
+  , settingsAddJsPlugin
+  , settingsUpdateJsPlugin
+  , settingsDeleteJsPlugin
   , settingsAddTarget
   , settingsDeleteTarget
   , settingsUpdateAppearance
@@ -21,11 +25,11 @@ import Filehub.Handler (ConfirmLogin)
 import Filehub.Locale (Locale(..))
 import Filehub.Monad (Filehub)
 import Filehub.Plugin qualified as Plugin
-import Filehub.Plugin (StaticPlugin(..))
+import Filehub.Plugin (StaticPlugin(..), JsPluginSource(..))
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
 import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId)
 import Filehub.Types
-import Lucid (Html)
+import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
 import System.Directory (doesFileExist)
 import Target.File (FileSys, Target(..))
@@ -50,7 +54,8 @@ settingsPanel sessionId _ = do
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
-  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles)
+  addedJs    <- readTVarIO env.addedJsPlugins
+  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles) addedJs
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 
@@ -147,6 +152,77 @@ settingsDeletePlugin name sessionId _ = do
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
   pure $ Template.pluginsPanel allPlugins (dynNames dynPlugins) <> oob
+
+
+------------------------------------
+-- JavaScript plugins added here
+------------------------------------
+
+
+settingsNewJsPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
+settingsNewJsPlugin _ _ = pure $ Template.newJsPluginForm Nothing "" Plugin.jsPluginHint
+
+
+settingsAddJsPlugin :: SessionId -> ConfirmLogin -> JsPluginForm -> Filehub (Html ())
+settingsAddJsPlugin sessionId _ form = do
+  env   <- ask
+  added <- readTVarIO env.addedJsPlugins
+  let name = txt_strip form.jsName
+  case checkJsPlugin added Nothing name form.jsSource of
+    Just err -> do
+      allPlugins <- readTVarIO env.plugins
+      dynPlugins <- readTVarIO env.dynamicPlugins
+      pure $ Template.pluginsPanelWithNewJsForm allPlugins (dynNames dynPlugins) (Just err) name form.jsSource
+    Nothing -> do
+      atomically $ modifyTVar env.addedJsPlugins (++ [JsPluginSource { name = name, source = form.jsSource }])
+      -- The form sat in the TOML panel's add area: answer with that panel, the list besides.
+      panel <- Template.pluginsPanel <$> readTVarIO env.plugins <*> (dynNames <$> readTVarIO env.dynamicPlugins)
+      jsChanged sessionId (Just panel)
+
+
+settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> JsPluginForm -> Filehub (Html ())
+settingsUpdateJsPlugin oldName sessionId _ form = do
+  env   <- ask
+  added <- readTVarIO env.addedJsPlugins
+  let name = txt_strip form.jsName
+  case checkJsPlugin added (Just oldName) name form.jsSource of
+    Just err -> pure $ Template.addedJsList added (Just (oldName, err, form.jsSource))
+    Nothing  -> do
+      atomically $ modifyTVar env.addedJsPlugins $ map \p ->
+        if p.name == oldName then JsPluginSource { name = name, source = form.jsSource } else p
+      jsChanged sessionId Nothing
+
+
+settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> Filehub (Html ())
+settingsDeleteJsPlugin name sessionId _ = do
+  env <- ask
+  atomically $ modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
+  jsChanged sessionId Nothing
+
+
+-- | After a change: save, answer with the new list of added plugins (or with
+-- `main`, the list then swapped in out of band), and have pages load the new scripts.
+jsChanged :: SessionId -> Maybe (Html ()) -> Filehub (Html ())
+jsChanged sessionId main = do
+  env <- ask
+  liftIO env.persistDynConfig
+  added    <- readTVarIO env.addedJsPlugins
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
+  let list = Template.addedJsList added Nothing
+  pure $ case main of
+    Nothing   -> list <> oob
+    Just body -> body <> (list `with` [term "hx-swap-oob" "true"]) <> oob
+
+
+-- | Why a JavaScript plugin can't be saved under this name, if it can't.
+checkJsPlugin :: [JsPluginSource] -> Maybe Text -> Text -> Text -> Maybe Text
+checkJsPlugin added oldName name source
+  | txt_null name                                   = Just "Give it a name."
+  | txt_length source > 1000000                     = Just "That's too long for a plugin (1 MB at most)."
+  | txt_null (txt_strip source)                     = Just "It has no code."
+  | any (\p -> p.name == name && Just p.name /= oldName) added = Just [i|A JavaScript plugin named "#{name}" already exists.|]
+  | otherwise                                       = Nothing
 
 
 parseExactlyOne :: Text -> Either Text StaticPlugin

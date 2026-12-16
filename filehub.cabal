@@ -398,6 +398,7 @@ test-suite filehub_test_unit
                           SortSpec
                           NotifierSpec
                           WorkspaceDocSpec
+                          TomlSpec
   build-depends:          QuickCheck
                         , filehub
                         , filehub-utils

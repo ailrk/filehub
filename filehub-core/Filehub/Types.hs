@@ -34,6 +34,7 @@ module Filehub.Types
   , SharedLinkUpdate(..)
   -- Settings forms
   , PluginsTextForm(..)
+  , JsPluginForm(..)
   , AddTargetForm(..)
   , AppearanceForm(..)
   )
@@ -270,6 +271,13 @@ newtype PluginsTextForm = PluginsTextForm { pluginsToml :: Text }
 
 instance FromForm PluginsTextForm where
   fromForm f = PluginsTextForm <$> parseUnique "pluginsToml" f
+
+
+-- | A JavaScript plugin added or edited in Settings.
+data JsPluginForm = JsPluginForm { jsName :: Text, jsSource :: Text }
+
+instance FromForm JsPluginForm where
+  fromForm f = JsPluginForm <$> parseUnique "name" f <*> parseUnique "source" f
 
 
 data AddTargetForm = AddTargetForm

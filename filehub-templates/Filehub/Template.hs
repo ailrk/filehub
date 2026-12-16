@@ -66,7 +66,7 @@ makeTemplateContext sessionId targetId = do
   simpleAuthUserDB  <- asks (.simpleAuthUserDB)
   oidcAuthProviders <- asks (.oidcAuthProviders)
   plugins           <- readTVarIO =<< asks (.plugins)
-  pluginJsFiles     <- asks (.pluginJsFiles)
+  pluginJsFiles     <- Env.allPluginJsFiles env
 
   withSession sessionId \s -> do
     display       <- getDisplay s

@@ -18,9 +18,7 @@ module Filehub.Server.UI.Action
 
 import Filehub.Prelude hiding (cancel)
 import Control.Monad.Reader (MonadReader(ask))
-import Filehub.Error (FilehubError(..), Error' (..))
 import Filehub.Handler (ConfirmLogin)
-import Filehub.Locale (Locale)
 import Filehub.Monad
 import Filehub.Server.UI.Render (index, UIPartialUpdate (..), runUIPartialUpdate)
 import Filehub.Server.Util (withQueryParam)

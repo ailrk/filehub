@@ -66,6 +66,8 @@ decodeConfig tbl = do
   oidcTbls              <- Toml.getArrayOfTables "oidc"   tbl
   pluginTbls            <- Toml.getArrayOfTables "plugin" tbl
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
+  jsPluginTbls          <- Toml.getArrayOfTables "js_plugin" tbl
+  jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
@@ -83,6 +85,7 @@ decodeConfig tbl = do
     , oidcAuthProviders     = oidcAuthProviders
     , plugins               = plugins
     , pluginJsFiles         = pluginJsFiles
+    , jsPlugins             = jsPlugins
     }
 
 
@@ -162,6 +165,7 @@ configToTable cfg = Map.fromList $ concat
   , aoTs  "login"     (map loginToTable   (coerce cfg.simpleAuthUserRecords))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
   , aoTs  "plugin"    (map Plugin.pluginToTable (coerce cfg.plugins))
+  , aoTs  "js_plugin" (map Plugin.jsPluginToTable cfg.jsPlugins)
   , pluginJsKV cfg.pluginJsFiles
   , darkThemeEntry
   , lightThemeEntry

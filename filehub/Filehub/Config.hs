@@ -14,7 +14,7 @@ import Filehub.Prelude
 import Filehub.Auth.Types qualified as Auth.OIDC
 import Filehub.Auth.Types qualified as Auth.Simple
 import Filehub.Locale (Locale (..))
-import Filehub.Plugin (StaticPlugins)
+import Filehub.Plugin (StaticPlugins, JsPluginSource)
 import Filehub.Theme (Theme (..), CustomTheme)
 import Target.File (FileSys)
 import Target.Types qualified as Target
@@ -35,6 +35,7 @@ data Config f = Config
   , oidcAuthProviders     :: OidcAuthProviders
   , plugins               :: StaticPlugins
   , pluginJsFiles         :: [FilePath]
+  , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings (dynamic config only)
   }
 
 
@@ -67,10 +68,11 @@ instance Semigroup (Config Maybe) where
     , oidcAuthProviders     = a.oidcAuthProviders <> b.oidcAuthProviders
     , plugins               = a.plugins <> b.plugins
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
+    , jsPlugins             = a.jsPlugins <> b.jsPlugins
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty []
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] []
 
 
 -- | The second config overrides the first one.
@@ -88,6 +90,7 @@ merge cfg1 cfg2 = do
   let oidcAuthProviders    = mconcat [cfg1.oidcAuthProviders , cfg2.oidcAuthProviders]
   let plugins              = mconcat [cfg1.plugins, cfg2.plugins]
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
+  let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   pure
     Config
       { port                  = Identity port
@@ -102,4 +105,5 @@ merge cfg1 cfg2 = do
       , oidcAuthProviders     = oidcAuthProviders
       , plugins               = plugins
       , pluginJsFiles         = pluginJsFiles
+      , jsPlugins             = jsPlugins
       }

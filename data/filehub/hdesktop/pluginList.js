@@ -14,6 +14,35 @@ function syncBadge(pluginName) {
     return `<span class="filehub-window-badge plugin-sync" data-tone="${b.tone ?? 'normal'}" title="${esc(b.label)}" aria-label="${esc(b.label)}"><i class="bx ${b.icon}"></i></span>`;
 }
 const CONTAINER = 'settings-js-plugins';
+/** Plugins added in Settings load as "added/<name>" (addedJsKey in Filehub/Plugin.hs). */
+const ADDED_PREFIX = 'added/';
+/**
+ * The server draws a card for each JavaScript plugin added in Settings, with
+ * its code editor; what the code registers is only known here, so fill in its
+ * description, chips, badge and errors.
+ */
+function fillAddedCards(plugins, problems) {
+    for (const cardEl of document.querySelectorAll('[data-js-file]')) {
+        const key = cardEl.dataset.jsFile;
+        const defs = plugins.filter(p => p._file === key);
+        const loadError = problems.find(p => p.phase === 'load' && p.file === key);
+        const rejected = problems.filter(p => p.phase === 'register' && p.file === key);
+        const desc = cardEl.querySelector('.plugin-js-desc');
+        if (desc)
+            desc.textContent = defs.map(d => d.description).filter(Boolean).join(' ');
+        const chipsEl = cardEl.querySelector('.plugin-chips');
+        if (chipsEl) {
+            const chips = defs.map(d => chipsOf(d)).join('');
+            const errors = [loadError && `didn't load: ${loadError.message}`, ...rejected.map(p => `not registered: ${p.message}`)]
+                .filter(Boolean).map(m => `<span class="plugin-chip plugin-chip-error"><i class="bx bx-error-circle"></i>${esc(m)}</span>`).join('');
+            chipsEl.innerHTML = errors + (chips || (errors ? '' : '<span class="plugin-chip plugin-chip-empty">registers nothing</span>'));
+        }
+        const slot = cardEl.querySelector('.plugin-sync-slot');
+        if (slot)
+            slot.innerHTML = defs[0] ? syncBadge(defs[0].name) : '';
+        cardEl.classList.toggle('plugin-item-broken', !!loadError || rejected.length > 0);
+    }
+}
 /** Draw the list into the Settings window, if it's open. */
 export function render() {
     const box = document.getElementById(CONTAINER);
@@ -22,14 +51,18 @@ export function render() {
     const files = (box.dataset.files ?? '').split('\n').filter(Boolean);
     const plugins = window.filehub?._jsPlugins ?? [];
     const problems = PluginLog.getProblems();
-    if (files.length === 0 && plugins.length === 0) {
+    if (files.length === 0 && plugins.every(p => p._file?.startsWith(ADDED_PREFIX))) {
         box.innerHTML = '<p class="settings-hint">None. Add files with <code>plugin_js</code> in the config, or <code>--plugin-js</code>.</p>';
         return;
     }
+    fillAddedCards(plugins, problems);
     // Every configured file, then any plugin registered from elsewhere (e.g. the console).
+    // Plugins added in Settings have their own cards (fillAddedCards).
     const byFile = new Map(files.map(f => [f, []]));
     for (const p of plugins) {
         const f = p._file ?? '';
+        if (f.startsWith(ADDED_PREFIX))
+            continue;
         if (!byFile.has(f))
             byFile.set(f, []);
         byFile.get(f).push(p);
@@ -51,7 +84,8 @@ function fileBlock(file, defs, problems) {
       <div class="plugin-error">Not registered: ${esc(p.message)}</div></div>`).join('');
     return `<div class="plugin-file-block">${head}${error}${cards}${bad}</div>`;
 }
-function card(d, file) {
+/** What a plugin adds, as chips (like pluginChips in Filehub/Template/Settings.hs). */
+function chipsOf(d) {
     const chips = [];
     const chip = (icon, label, tip) => chips.push(`<span class="plugin-chip" title="${esc(tip)}"><i class="bx ${icon}"></i>${esc(label)}</span>`);
     if (d.node) {
@@ -67,11 +101,13 @@ function card(d, file) {
         chip('bx-dock-top', `Toolbar: ${e.label ?? d.name}`, `for ${e.mime} files`);
     for (const e of d.viewer ?? [])
         chip('bx-show', `Opens ${e.mime}`, 'replaces the viewer for these files');
-    if (chips.length === 0)
-        chips.push('<span class="plugin-chip plugin-chip-empty">adds nothing yet</span>');
+    return chips.join('');
+}
+function card(d, file) {
+    const chips = chipsOf(d) || '<span class="plugin-chip plugin-chip-empty">adds nothing yet</span>';
     return `<div class="plugin-item plugin-item-static">
     <div class="plugin-item-header"><span class="plugin-item-toggle"><i class="bx bx-code-alt"></i></span>
     <span class="plugin-item-name">${esc(d.name)}</span>${syncBadge(d.name)}<span class="plugin-source" data-source="js" title="Loaded from ${esc(file)}">${esc(file || 'runtime')}</span></div>
     ${typeof d.description === 'string' && d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : ''}
-    <div class="plugin-chips">${chips.join('')}</div></div>`;
+    <div class="plugin-chips">${chips}</div></div>`;
 }

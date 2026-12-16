@@ -218,7 +218,8 @@ built-in viewer. Icons are [Boxicons](https://boxicons.com) class names.
 ### JavaScript plugins
 
 For anything bigger, write a JavaScript file and load it with `plugin_js` or
-`--plugin-js`. A plugin registers itself, and can add menu entries, a desktop tool, or a
+`--plugin-js`, or add it in Settings → Plugins → Add a plugin → JavaScript (kept in the
+dynamic config as a `[[js_plugin]]` with its `name` and `source`). A plugin registers itself, and can add menu entries, a desktop tool, or a
 **node**: a window with inputs and an output that you connect to other nodes by dragging
 a cable between them, for example a text box feeding a word counter.
 

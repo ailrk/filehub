@@ -9,6 +9,7 @@
 module Filehub.Env
   ( Env(..)
   , hasNoLogin
+  , allPluginJsFiles
   )
   where
 
@@ -28,7 +29,7 @@ import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import Control.Handle.EvtLog (EvtLog)
 import Filehub.History (History, HasHistory(..))
-import Filehub.Plugin (StaticPlugin, PluginJsFile)
+import Filehub.Plugin (StaticPlugin, PluginJsFile, JsPluginSource, addedJsFile)
 import Filehub.RateLimit (RateLimiters)
 
 
@@ -82,6 +83,8 @@ data Env = Env
   , plugins           :: TVar [StaticPlugin]
     -- Dynamic-only plugins added via the settings UI.
   , dynamicPlugins    :: TVar [StaticPlugin]
+    -- JavaScript plugins added in Settings (kept in the dynamic config).
+  , addedJsPlugins    :: TVar [JsPluginSource]
     -- Dynamic targets added via the settings UI (also present in `targets`).
   , dynamicTargets    :: TVar [AnyTarget]
     -- TargetIds present at startup (from file/CLI config); cannot be removed via UI.
@@ -102,6 +105,11 @@ data Env = Env
 
 
 -- | Check if there is login information provided when the program starts.
+-- | Every JS plugin pages load: the plugin_js files, then those added in Settings.
+allPluginJsFiles :: MonadIO m => Env -> m [PluginJsFile]
+allPluginJsFiles env = (env.pluginJsFiles <>) . map addedJsFile <$> readTVarIO env.addedJsPlugins
+
+
 hasNoLogin :: Env -> Bool
 hasNoLogin (Env { simpleAuthUserDB = SimpleAuthUserDB db
                 , oidcAuthProviders = OIDCAuthProviders providers}) = map_null db && null providers

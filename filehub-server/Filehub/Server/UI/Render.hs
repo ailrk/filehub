@@ -20,6 +20,7 @@ module Filehub.Server.UI.Render
   )
   where
 
+import Filehub.Env qualified as Env
 import Filehub.Prelude
 import Data.File (FileInfo)
 import Filehub.Handler (ConfirmLogin)
@@ -159,7 +160,8 @@ runUIPartialUpdate1 sessionId targetId = \case
   UpdatePlugins -> do
     env     <- ask
     ps      <- readTVarIO env.plugins
-    pure (Server.Desktop.pluginsDataEl ps env.pluginJsFiles `with` [ hxSwapOOB True ])
+    jsFiles <- Env.allPluginJsFiles env
+    pure (Server.Desktop.pluginsDataEl ps jsFiles `with` [ hxSwapOOB True ])
 
 
 runUIPartialUpdate :: SessionId -> TargetId -> [UIPartialUpdate] -> Filehub (Html ())

@@ -2003,6 +2003,30 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-status-error { color: var(--danger); }
 .plugin-error { padding: 6px 10px; font-size: 0.8rem; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); border-radius: var(--radius-sm); }
 .plugin-item-broken { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.plugin-chip-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); white-space: normal; }
+.plugin-chip-error i { color: inherit; }
+.plugin-js-desc:empty { display: none; }
+
+/* Adding a plugin: TOML or JavaScript */
+.plugin-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.plugin-add-label { font-size: 0.85rem; color: var(--muted); margin-right: 4px; }
+.js-plugin-editor { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.js-plugin-editor .settings-hint { margin: 0; font-size: 0.78rem; }
+.code-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 220px;
+  padding: 10px 12px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  tab-size: 2;
+  resize: vertical;
+  color: var(--frontground);
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 
 .plugin-item-static .plugin-item-toggle {
   font-size: 0.85rem;

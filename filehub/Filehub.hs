@@ -15,7 +15,7 @@ import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.Types (OIDCAuthProviders(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
-import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..))
+import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..), JsPluginSource)
 import Filehub.Config qualified as Config
 import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
@@ -128,6 +128,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     let dynPlugins  = dynFileConfig.plugins.unStaticPlugins
     pluginsVar      <- newTVarIO (basePlugins ++ dynPlugins)
     dynPluginsVar   <- newTVarIO dynPlugins
+    addedJsVar      <- newTVarIO dynFileConfig.jsPlugins
 
     themeVar   <- newTVarIO theme
     localeVar  <- newTVarIO locale
@@ -143,7 +144,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     workspaceStates  <- newTVarIO map_empty
 
     let persistCallback = buildPersistCallback
-          dynamicConfigPath themeVar localeVar dynPluginsVar dynTargetsVar
+          dynamicConfigPath themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar
 
     pure Env
       { port              = port
@@ -170,6 +171,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       , basePlugins       = basePlugins
       , plugins           = pluginsVar
       , dynamicPlugins    = dynPluginsVar
+      , addedJsPlugins    = addedJsVar
       , dynamicTargets    = dynTargetsVar
       , staticTargetIds   = staticTids
       , persistDynConfig  = persistCallback
@@ -221,16 +223,19 @@ buildPersistCallback
   -> TVar Theme
   -> TVar Locale
   -> TVar [StaticPlugin]
+  -> TVar [JsPluginSource]
   -> TVar [AnyTarget]
   -> IO ()
-buildPersistCallback Nothing _ _ _ _ = pure ()
-buildPersistCallback (Just path) themeVar localeVar dynPluginsVar dynTargetsVar = do
+buildPersistCallback Nothing _ _ _ _ _ = pure ()
+buildPersistCallback (Just path) themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar = do
   themeVal   <- readTVarIO themeVar
   localeVal  <- readTVarIO localeVar
   dynPlugins <- readTVarIO dynPluginsVar
   dynTargets <- readTVarIO dynTargetsVar
+  addedJs    <- readTVarIO addedJsVar
   let dynCfg = (mempty :: Config Maybe)
-        { theme   = Just themeVal
+        { jsPlugins = addedJs
+        , theme   = Just themeVal
         , locale  = Just localeVal
         , plugins = StaticPlugins dynPlugins
         , targets = Targets (extractTargetConfig <$> dynTargets)

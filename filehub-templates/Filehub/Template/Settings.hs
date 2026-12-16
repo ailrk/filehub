@@ -6,6 +6,9 @@ module Filehub.Template.Settings
   , pluginItemError
   , newPluginButton
   , newPluginForm
+  , newJsPluginForm
+  , pluginsPanelWithNewJsForm
+  , addedJsList
   , settingsAppearanceSection
   , settingsTargetsSection
   ) where
@@ -13,6 +16,7 @@ module Filehub.Template.Settings
 import Filehub.Prelude
 import Filehub.Locale (Locale(..))
 import Filehub.Plugin
+import Data.Maybe (isJust)
 import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
 import Filehub.Template.Profile (ProfileView, profileTab)
@@ -87,6 +91,7 @@ appearanceSectionId = "settings-appearance"
 settingsPanel
   :: ProfileView
   -> [Text]           -- ^ the JS plugin files (plugin_js), by name
+  -> [JsPluginSource] -- ^ JavaScript added here
   -> [StaticPlugin]
   -> Set Text
   -> [(TargetId, AnyTarget)]
@@ -94,7 +99,7 @@ settingsPanel
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel profile jsFiles allPlugins dynNames allTargets staticTids theme locale =
+settingsPanel profile jsFiles addedJs allPlugins dynNames allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -115,6 +120,7 @@ settingsPanel profile jsFiles allPlugins dynNames allTargets staticTids theme lo
           syncBadge Local; span_ "this tab only"
         pluginGroup "bx-cube" "Built in" builtinPlugins
         pluginGroup "bx-code-alt" "JavaScript" do
+          addedJsList addedJs Nothing
           -- Filled in by js/hdesktop/pluginList.ts: JS plugins only exist once the browser runs them.
           div_ [ id_ "settings-js-plugins", class_ "plugin-cards"
                , data_ "files" (txt_intercalate "\n" jsFiles) ] do
@@ -316,15 +322,24 @@ builtinPlugins =
             toHtml ("Opens " <> txt_toLower o)
 
 
+-- | Add a plugin: written in TOML (menu entries and such) or in JavaScript.
 newPluginButton :: Html ()
 newPluginButton =
-  div_ [id_ newPluginAreaId] do
+  div_ [id_ newPluginAreaId, class_ "plugin-add"] do
+    span_ [class_ "plugin-add-label"] do
+      i_ [class_ "bx bx-plus"] mempty; " Add a plugin"
     button_ [ class_ "btn btn-accent"
             , term "hx-get" settingsGetNewPluginUrl
             , term "hx-target" ("#" <> newPluginAreaId)
             , term "hx-swap" "outerHTML"
             ] do
-      i_ [class_ "bx bx-plus"] mempty; " Add Plugin"
+      i_ [class_ "bx bx-file"] mempty; " TOML"
+    button_ [ class_ "btn btn-accent"
+            , term "hx-get" "/settings/js-plugins/new"
+            , term "hx-target" ("#" <> newPluginAreaId)
+            , term "hx-swap" "outerHTML"
+            ] do
+      i_ [class_ "bx bx-code-alt"] mempty; " JavaScript"
 
 
 newPluginForm :: Maybe Text -> Text -> Html ()
@@ -354,6 +369,89 @@ tomlEditorWidget content =
   div_ [class_ "toml-editor-wrapper"] do
     pre_ [class_ "toml-highlight", term "aria-hidden" "true"] mempty
     textarea_ [name_ "pluginsToml", class_ "toml-textarea", spellcheck_ "false"] (toHtml content)
+
+
+------------------------------------
+-- JavaScript plugins added here
+------------------------------------
+
+
+addedJsListId :: Text
+addedJsListId = "settings-js-added"
+
+
+-- | The JavaScript plugins added in Settings, each editable. `failed` is one
+-- whose save failed: (its name, why, the code as typed), shown open.
+-- js/hdesktop/pluginList.ts fills in what each adds, its badge and errors.
+addedJsList :: [JsPluginSource] -> Maybe (Text, Text, Text) -> Html ()
+addedJsList added failed =
+  div_ [id_ addedJsListId, class_ "plugin-cards"] do
+    forM_ added \p -> do
+      let mFail = case failed of
+            Just (n, err, src) | n == p.name -> Just (err, src)
+            _                                -> Nothing
+      div_ [ class_ (if isJust mFail then "plugin-item expanded" else "plugin-item")
+           , data_ "js-file" (Plugin.addedJsKey p.name) ] do
+        div_ [class_ "plugin-item-header"] do
+          span_ [class_ "plugin-item-toggle"] $ i_ [class_ "bx bx-chevron-right"] mempty
+          span_ [class_ "plugin-item-name"] (toHtml p.name)
+          span_ [class_ "plugin-sync-slot"] mempty
+          span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
+          button_ [ class_ "btn btn-icon btn-urgent btn-xs"
+                  , term "hx-delete" ("/settings/js-plugins/" <> p.name)
+                  , term "hx-target" ("#" <> addedJsListId)
+                  , term "hx-swap" "outerHTML"
+                  , term "hx-confirm" ("Delete plugin \"" <> p.name <> "\"?")
+                  ] (i_ [class_ "bx bx-trash"] mempty)
+        div_ [class_ "plugin-desc plugin-js-desc"] mempty
+        div_ [class_ "plugin-chips"] mempty
+        div_ [class_ "plugin-item-body"] do
+          jsPluginEditor
+            [ term "hx-put" ("/settings/js-plugins/" <> p.name)
+            , term "hx-target" ("#" <> addedJsListId)
+            , term "hx-swap" "outerHTML" ]
+            (fst <$> mFail) p.name (maybe p.source snd mFail) "Save" Nothing
+
+
+-- | The form for a new JavaScript plugin, in the add area.
+newJsPluginForm :: Maybe Text -> Text -> Text -> Html ()
+newJsPluginForm mErr name source =
+  div_ [id_ newPluginAreaId] do
+    jsPluginEditor
+      [ term "hx-post" "/settings/js-plugins"
+      , term "hx-target" ("#" <> pluginsPanelId)
+      , term "hx-swap" "outerHTML" ]
+      mErr name source "Add" (Just settingsCancelNewPluginUrl)
+
+
+pluginsPanelWithNewJsForm :: [StaticPlugin] -> Set Text -> Maybe Text -> Text -> Text -> Html ()
+pluginsPanelWithNewJsForm ps dynNames mErr name source =
+  div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
+    traverse_ (pluginRow dynNames) ps
+    newJsPluginForm mErr name source
+
+
+-- | A name and the code, saved by the form's own request (`attrs`).
+jsPluginEditor :: [Attribute] -> Maybe Text -> Text -> Text -> Text -> Maybe Text -> Html ()
+jsPluginEditor attrs mErr name source submit mCancelUrl =
+  form_ (class_ "js-plugin-editor" : attrs) do
+    input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
+           , required_ "", autocomplete_ "off" ]
+    textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
+    p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens Filehub, like a plugin_js file."
+    div_ [class_ "plugin-editor-footer"] do
+      case mErr of
+        Nothing  -> mempty
+        Just err -> div_ [class_ "plugin-editor-error"] do
+          i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
+      forM_ mCancelUrl \url ->
+        button_ [ type_ "button", class_ "btn btn-sm"
+                , term "hx-get" url
+                , term "hx-target" ("#" <> pluginsPanelId)
+                , term "hx-swap" "outerHTML"
+                ] "Cancel"
+      button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
+        i_ [class_ "bx bx-save"] mempty; " " <> toHtml submit
 
 
 ------------------------------------

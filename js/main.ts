@@ -51,6 +51,7 @@ const taskLabels: Map<number, string> = new Map();
 document.addEventListener('DOMContentLoaded', () => {
   PluginLog.install();  // first: report plugins that failed to load
   PluginLog.onProblem(() => PluginList.render());
+  document.body.addEventListener('htmx:afterSettle', () => PluginList.render());
   registerModal();
   Client.init();
   document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
