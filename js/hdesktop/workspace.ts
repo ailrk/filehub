@@ -11,7 +11,8 @@
  *                doc, but only if the doc says something different.
  *
  * Edits only happen when screen and doc differ, and render makes them equal,
- * so rendering never causes an edit and the two can't loop.
+ * so rendering never causes an edit and the two can't loop. One exception: a
+ * doc with no workspace left (see renderWorkspaces) gets the default back, once.
  *
  * A window is synced only if main.ts knows how to reopen it (node plugins, the
  * viewer). Other windows (debug, one-off plugin scripts) stay local to the tab.
@@ -215,6 +216,11 @@ function render(doc: WorkspaceDoc): void {
 
 function renderWorkspaces(doc: WorkspaceDoc): void {
   const live = Doc.live(doc, 'workspaces');
+  // Deleting keeps the last workspace, but two tabs or devices can each delete
+  // one of the last two at once. Bring the default back, or nothing could show.
+  // After this render (no nested dispatch); a no-op if it's already back.
+  if (live.length === 0) queueMicrotask(() => store?.edit((d, stamp) => Doc.live(d, 'workspaces').length ? d
+    : Doc.create(d, 'workspaces', Doc.DEFAULT_WORKSPACE_ID, { name: Doc.DEFAULT_WORKSPACE_NAME }, stamp)));
   for (const ws of live) ensureWorkspaceLayer(ws.id);
   if (!live.some(ws => ws.id === activeWorkspaceId)) {
     activeWorkspaceId = live[0]?.id ?? Doc.DEFAULT_WORKSPACE_ID;
