@@ -18,12 +18,19 @@ let canvasEl = null;
 export function isMounted() {
     return canvasEl !== null;
 }
+let canvasResize = null;
 export function mount(el) {
     canvasEl = el;
     Workspace.addHomeListener(refresh);
+    // The desktop changes size (sidebar shown or hidden, browser resized): keep icons inside.
+    canvasResize?.disconnect();
+    canvasResize = new ResizeObserver(placeAll);
+    canvasResize.observe(el);
     render();
 }
 export function unmount() {
+    canvasResize?.disconnect();
+    canvasResize = null;
     canvasEl = null;
 }
 export function refresh() {
@@ -53,8 +60,30 @@ function render() {
     Plugins.desktopTools().forEach((tool, i) => {
         canvasEl.appendChild(makeToolIcon(tool, placed[tool.key] ?? defaultToolPosition(i)));
     });
+    placeAll();
     renderSidebarSummary();
     Thumbnails.scan();
+}
+// ---------------------------------------------------------------------------
+// Placement: an icon is shown at its saved place, kept inside the desktop's
+// edges. The saved place stays as it was, so an icon pushed in when the
+// desktop got narrower goes back once there's room again.
+// ---------------------------------------------------------------------------
+const savedPlace = new WeakMap();
+function place(el, x, y) {
+    const maxX = Math.max(0, (canvasEl?.clientWidth ?? 0) - el.offsetWidth);
+    const maxY = Math.max(0, (canvasEl?.clientHeight ?? 0) - el.offsetHeight);
+    el.style.left = Math.min(Math.max(0, x), maxX) + 'px';
+    el.style.top = Math.min(Math.max(0, y), maxY) + 'px';
+}
+function placeAll() {
+    if (!canvasEl)
+        return;
+    for (const el of canvasEl.querySelectorAll('.hlink-icon')) {
+        const at = savedPlace.get(el);
+        if (at)
+            place(el, at.x, at.y);
+    }
 }
 /** Tools nobody has moved yet stand in a column at the right edge. */
 function defaultToolPosition(i) {
@@ -66,8 +95,7 @@ function makeToolIcon(tool, pos) {
     el.className = 'hlink-icon tool-icon';
     el.dataset.tool = tool.key;
     el.title = tool.label;
-    el.style.left = pos.x + 'px';
-    el.style.top = pos.y + 'px';
+    savedPlace.set(el, pos);
     el.appendChild(toolArt(tool.icon));
     const labelEl = document.createElement('span');
     labelEl.className = 'hlink-label';
@@ -83,8 +111,7 @@ function makeIcon(lnk) {
     el.dataset.hlinkId = lnk.id;
     // The full name on hover (the label may be cut short, or renamed).
     el.title = lnk.label && lnk.label !== basename(lnk.path) ? `${lnk.label} (${basename(lnk.path)})` : basename(lnk.path);
-    el.style.left = lnk.x + 'px';
-    el.style.top = lnk.y + 'px';
+    savedPlace.set(el, { x: lnk.x, y: lnk.y });
     el.appendChild(fileArt({
         name: basename(lnk.path), mime: lnk.mime, isDir: isFolder(lnk),
         thumbnail: '/serve?file=' + encodeURIComponent(lnk.clientPath) + '&target=' + encodeURIComponent(lnk.targetId),
@@ -104,6 +131,7 @@ function makeIcon(lnk) {
 // ---------------------------------------------------------------------------
 // Drag — onClick fires only when pointer didn't move (not a drag)
 // ---------------------------------------------------------------------------
+/** Drag an icon (kept inside the desktop); a press without moving is a click. */
 function attachDrag(el, pos, onMove, onClick) {
     let active = false;
     let didMove = false;
@@ -115,8 +143,8 @@ function attachDrag(el, pos, onMove, onClick) {
         didMove = false;
         startX = e.clientX;
         startY = e.clientY;
-        origX = pos.x;
-        origY = pos.y;
+        origX = el.offsetLeft;
+        origY = el.offsetTop; // where it's shown, which may be pushed in
         el.setPointerCapture(e.pointerId);
         e.preventDefault();
     });
@@ -129,21 +157,19 @@ function attachDrag(el, pos, onMove, onClick) {
             didMove = true;
             el.classList.add('dragging');
         }
-        if (didMove) {
-            el.style.left = (origX + dx) + 'px';
-            el.style.top = (origY + dy) + 'px';
-        }
+        if (didMove)
+            place(el, origX + dx, origY + dy);
     });
-    el.addEventListener('pointerup', (e) => {
+    el.addEventListener('pointerup', () => {
         if (!active)
             return;
         active = false;
         el.classList.remove('dragging');
         if (didMove) {
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
-            pos.x = origX + dx;
-            pos.y = origY + dy;
+            // Saved where it was dropped, which is always on screen.
+            pos.x = el.offsetLeft;
+            pos.y = el.offsetTop;
+            savedPlace.set(el, pos);
             onMove(pos.x, pos.y);
         }
         else {
