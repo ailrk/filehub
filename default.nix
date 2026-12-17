@@ -11,7 +11,7 @@
 , servant-event-stream, servant-lucid, servant-multipart
 , servant-server, split, sqlite-simple, stm, string-interpolate
 , suspend, template-haskell, text, time, timers, transformers
-, transformers-base, unliftio, uri-encode, uuid, vector, wai
+, transformers-base, unix, unliftio, uri-encode, uuid, vector, wai
 , wai-extra, warp, xml-conduit, zlib
 }:
 mkDerivation {
@@ -32,8 +32,8 @@ mkDerivation {
     random resourcet scientific servant servant-client servant-conduit
     servant-event-stream servant-lucid servant-multipart servant-server
     split sqlite-simple stm string-interpolate suspend template-haskell
-    text time timers transformers transformers-base unliftio uri-encode
-    uuid vector wai wai-extra warp xml-conduit zlib
+    text time timers transformers transformers-base unix unliftio
+    uri-encode uuid vector wai wai-extra warp xml-conduit zlib
   ];
   executableHaskellDepends = [
     aeson base breakpoint bytestring text
