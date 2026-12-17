@@ -13,6 +13,7 @@ module Filehub.Env
   )
   where
 
+import Filehub.Store (Store)
 import Filehub.Prelude
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.ActiveUser (HasActiveUsers(..))
@@ -28,7 +29,6 @@ import Network.HTTP.Client qualified as HTTP
 import Target.Types (AnyTarget, TargetId)
 import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
-import Control.Handle.EvtLog (EvtLog)
 import Filehub.History (History, HasHistory(..))
 import Filehub.Plugin (StaticPlugin, PluginJsFile, JsPluginSource, addedJsFile)
 import Filehub.RateLimit (RateLimiters)
@@ -61,8 +61,6 @@ data Env = Env
   , oidcAuthProviders :: OIDCAuthProviders
     -- Pool of all shared links
   , sharedLinkPool    :: SharedLinkPool
-    -- Handle for the event log
-  , evtLogHandle      :: EvtLog
     -- Map from `AuthId` to `ActiveUser`. The definition of an active user depends on
     -- its login method. An active user can have multiple sessions.
   , activeUsers       :: ActiveUser.Pool
@@ -92,11 +90,12 @@ data Env = Env
   , dynamicTargets    :: TVar [AnyTarget]
     -- TargetIds present at startup (from file/CLI config); cannot be removed via UI.
   , staticTargetIds   :: Set TargetId
-    -- Serialise and flush the current dynamic state to --dynamic-config PATH.
-    -- No-op when the flag was not supplied.
-  , persistDynConfig  :: IO ()
-    -- Path of the writable dynamic config file (Nothing if flag was not set).
-  , dynamicConfigPath :: Maybe FilePath
+    -- The state file (Filehub.Store): sessions, share links, history, settings.
+  , store             :: Store
+    -- Save what Settings changed (theme, locale, added targets and plugins) to the store.
+  , saveSettings      :: IO ()
+    -- What Settings changed, as a config file to download.
+  , exportSettings    :: IO Text
     -- Per-use-case rate limiters (sliding window, keyed by client IP).
   , rateLimiters      :: RateLimiters
     -- JS plugin files, read at startup.

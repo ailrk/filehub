@@ -65,7 +65,7 @@ Other useful flags:
 | `--login user,password` | Require a login (repeat for more users) |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
-| `--dynamic-config <file>` | Where the Settings window saves its changes |
+| `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Default `~/.local/state/filehub/filehub.db`; `:memory:` keeps nothing |
 | `-v`, `-vv`, `-vvv` | More logging |
 
 ## Config file
@@ -296,10 +296,12 @@ Logging in also turns on desktop sync between devices (see [The desktop](#the-de
 ### Changing settings from the UI
 
 The gear icon in the bottom right opens the Settings window. There you can add and remove
-targets and plugins, and change the default theme and language, without restarting. Start
-Filehub with `--dynamic-config <file>` to keep these changes: Filehub writes them to that
-file and reads it back on the next start. Targets from your own config files show up there
-too, locked: Filehub never edits your config files.
+targets and plugins, and change the default theme and language, without restarting. The
+changes are kept in the state file (`--state`), with sessions, share links and history, so
+they're there after a restart. Your config files are never edited, and what they declare
+wins: a theme set in the config file is the theme after a restart, whatever Settings chose,
+and their targets show up in Settings locked. Settings → Export gives the changes as a
+config file.
 
 ### Themes
 
@@ -378,7 +380,7 @@ built-in viewer. Icons are [Boxicons](https://boxicons.com) class names.
 
 For anything bigger, write a JavaScript file and load it with `plugin_js` or
 `--plugin-js`, or add it in Settings → Plugins → Add a plugin → JavaScript (kept in the
-dynamic config as a `[[js_plugin]]` with its `name` and `source`). A plugin registers itself, and can add menu entries, a desktop tool, or a
+state file). A plugin registers itself, and can add menu entries, a desktop tool, or a
 **node**: a window with inputs and an output that you connect to other nodes by dragging
 a cable between them, for example a text box feeding a word counter.
 

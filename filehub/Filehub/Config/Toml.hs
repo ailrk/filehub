@@ -6,7 +6,17 @@
 -- from the config file will be combined with options to create the final `Config`.
 -- Note, there are some configurations only available in the config file. e.g
 -- OIDC doesn't have an cli option.
-module Filehub.Config.Toml (parseConfigFile, serializeConfig) where
+module Filehub.Config.Toml
+  ( parseConfigFile
+  , serializeConfig
+    -- * Pieces, for the state file (Filehub.State)
+  , decodeTarget
+  , targetToTable
+  , parseTheme
+  , encodeTheme
+  , parseLocale
+  , encodeLocale
+  ) where
 
 import Filehub.Prelude
 import Filehub.Auth.Types qualified as Auth.OIDC

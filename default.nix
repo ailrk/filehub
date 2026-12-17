@@ -42,7 +42,8 @@ mkDerivation {
     aeson base bcrypt breakpoint bytestring conduit containers cookie
     directory filehub-sidecar filepath hspec hspec-wai http-api-data
     http-client http-client-tls http-types log-base QuickCheck
-    servant-server text time unliftio uri-encode uuid wai wai-extra
+    servant-server sqlite-simple text time unliftio uri-encode uuid wai
+    wai-extra
   ];
   benchmarkHaskellDepends = [
     aeson base breakpoint bytestring containers criterion deepseq lucid

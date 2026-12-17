@@ -48,8 +48,8 @@ in
         };
 
         theme = lib.mkOption {
-          type = lib.types.str;
-          default = "dark";
+          type = lib.types.nullOr lib.types.str;
+          default = null;
           description = ''
             Filehub theme. Possible themes: [dark, light]
           '';
@@ -280,11 +280,16 @@ in
               serviceConfig = {
                 Type = "simple";
                 EnvironmentFile = if cfg.environment == null then "" else cfg.environment;
+                # The state file: Settings changes, sessions, share links, history.
+                StateDirectory = serviceName;
+                StateDirectoryMode = "0700";
                 ExecStart = lib.escapeShellArgs ([
                   "${cfg.package}/bin/filehub"
                   "--port" port
-                  "--theme" cfg.theme
+                  "--state" "/var/lib/${serviceName}/filehub.db"
                 ]
+                # Unset, the theme is Settings' to choose (dark by default).
+                ++ lib.optionals (cfg.theme != null) [ "--theme" cfg.theme ]
                 ++ (if cfg.readonly then [ "--readonly" ] else [])
                 ++ configArgs
                 ++ (map (p: "--fs=${toString p}") cfg.fs)

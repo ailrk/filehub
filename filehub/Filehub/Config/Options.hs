@@ -44,8 +44,8 @@ data Options = Options
   { optionConfig      :: Config Maybe
   , configFiles       :: [FilePath]
   -- ^ Paths of toml configuration files (merged in order, last wins for scalars).
-  , dynamicConfigPath :: Maybe FilePath
-  -- ^ Path to the writable dynamic-config file managed by the settings UI.
+  , statePath         :: Maybe FilePath
+  -- ^ The state file (SQLite): what Settings changes, sessions, share links...
   }
 
 
@@ -132,13 +132,13 @@ configFilePath = option str
                  ]
 
 
-dynamicConfigPath :: Parser (Maybe FilePath)
-dynamicConfigPath = optional $ option str
-                  $ mconcat
-                  $ [ long "dynamic-config"
-                    , metavar "PATH"
-                    , help "Writable TOML file for settings managed via the UI (created on first change)"
-                    ]
+statePath :: Parser (Maybe FilePath)
+statePath = optional $ option str
+          $ mconcat
+          $ [ long "state"
+            , metavar "PATH"
+            , help "The state file (SQLite): settings made in the UI, sessions, share links, history. Default: $XDG_STATE_HOME/filehub/filehub.db; :memory: keeps nothing"
+            ]
 
 
 locale :: Parser Locale
@@ -179,7 +179,7 @@ config =
 
 
 options :: Parser Options
-options = Options <$> config <*> many configFilePath <*> dynamicConfigPath
+options = Options <$> config <*> many configFilePath <*> statePath
 
 
 parseOptions :: IO Options

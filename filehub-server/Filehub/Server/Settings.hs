@@ -32,7 +32,6 @@ import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), first
 import Filehub.Types
 import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
-import System.Directory (doesFileExist)
 import Filehub.Backend (allBackends, lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
@@ -67,15 +66,7 @@ settingsPanel sessionId _ = do
 settingsExport :: SessionId -> ConfirmLogin -> Filehub Text
 settingsExport _ _ = do
   env <- ask
-  -- Flush current state to file first so the exported content is fresh
-  liftIO env.persistDynConfig
-  case env.dynamicConfigPath of
-    Nothing   -> pure "# No --dynamic-config flag supplied; nothing persisted.\n"
-    Just path -> do
-      exists <- liftIO (doesFileExist path)
-      if exists
-        then liftIO (txt_readFile path)
-        else pure "# Dynamic config file not yet created.\n"
+  liftIO env.exportSettings
 
 
 ------------------------------------
@@ -110,7 +101,7 @@ settingsAddPlugin sessionId _ form = do
           atomically do
             modifyTVar env.dynamicPlugins (++ [p])
             modifyTVar env.plugins        (++ [p])
-          liftIO env.persistDynConfig
+          liftIO env.saveSettings
           allPlugins' <- readTVarIO env.plugins
           dynPlugins' <- readTVarIO env.dynamicPlugins
           targetId <- withSession sessionId \s -> pure (firstTargetId s)
@@ -134,7 +125,7 @@ settingsUpdatePlugin oldName sessionId _ form = do
           atomically do
             modifyTVar env.dynamicPlugins (pluginReplace oldName p)
             modifyTVar env.plugins        (pluginReplace oldName p)
-          liftIO env.persistDynConfig
+          liftIO env.saveSettings
           targetId <- withSession sessionId \s -> pure (firstTargetId s)
           oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
           pure $ Template.pluginItem p <> oob
@@ -146,7 +137,7 @@ settingsDeletePlugin name sessionId _ = do
   atomically do
     modifyTVar env.dynamicPlugins (pluginRemove name)
     modifyTVar env.plugins        (pluginRemove name)
-  liftIO env.persistDynConfig
+  liftIO env.saveSettings
   allPlugins <- readTVarIO env.plugins
   dynPlugins <- readTVarIO env.dynamicPlugins
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
@@ -205,7 +196,7 @@ settingsDeleteJsPlugin name sessionId _ = do
 jsChanged :: SessionId -> Maybe (Html ()) -> Filehub (Html ())
 jsChanged sessionId main = do
   env <- ask
-  liftIO env.persistDynConfig
+  liftIO env.saveSettings
   added    <- readTVarIO env.addedJsPlugins
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
@@ -281,7 +272,7 @@ settingsAddTarget sessionId _ form = do
     modifyTVar env.dynamicTargets (tgt :)
 
   addTargetToAllSessions env tid tgt
-  liftIO env.persistDynConfig
+  liftIO env.saveSettings
 
   allTargets <- readTVarIO env.targets
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
@@ -297,7 +288,7 @@ settingsDeleteTarget tid sessionId _ = do
     modifyTVar env.dynamicTargets (filter ((/= tid) . getTargetId))
 
   removeTargetFromAllSessions env tid
-  liftIO env.persistDynConfig
+  liftIO env.saveSettings
 
   allTargets <- readTVarIO env.targets
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
@@ -339,7 +330,7 @@ settingsUpdateAppearance sessionId _ form = do
   withSession_ sessionId \s ->
     pure (s { theme = newTheme, locale = newLocale }, ())
 
-  liftIO env.persistDynConfig
+  liftIO env.saveSettings
   pure $ addHeader "true" (Template.settingsAppearanceSection newTheme newLocale)
 
 

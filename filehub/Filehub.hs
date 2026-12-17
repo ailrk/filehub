@@ -21,6 +21,9 @@ import Filehub.Config qualified as Config
 import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
 import Filehub.Config.Toml qualified as Config.Toml
+import Filehub.State qualified as State
+import Filehub.Store (Store(..))
+import Filehub.Store.SQLite qualified as Store.SQLite
 import Filehub.Env (Env(..))
 import Filehub.GC qualified as GC
 import Filehub.History qualified as History
@@ -41,10 +44,9 @@ import System.Environment (withArgs)
 import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
-import Log (logInfo_, logAttention_, runLogT)
+import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin, stopPlugin)
 import Control.Handle.Cache qualified as Cache
-import Control.Handle.EvtLog qualified as EvtLog
 import Control.Handle.LockManager qualified as LockManager
 
 
@@ -53,15 +55,18 @@ main = Log.withColoredStdoutLogger \logger -> do
   Options
     { configFiles        = configFiles
     , optionConfig
-    , dynamicConfigPath
+    , statePath
     } <- Config.Options.parseOptions
 
   -- Load static config files (merged, later wins for scalars)
   fileConfigs <- traverse (Config.Toml.parseConfigFile . Just) configFiles
   let fileConfig = mconcat fileConfigs
 
-  -- Load dynamic config (created/managed by settings UI); empty if file doesn't exist
-  dynFileConfig <- parseDynamicConfig dynamicConfigPath
+  -- The state file: what Filehub keeps between runs (Filehub.Store). The
+  -- settings made in the UI come from it; the config file's own win over them.
+  store <- maybe State.defaultStatePath pure statePath >>= Store.SQLite.open
+  stored <- State.loadSettings (\t -> runLogT "state" logger LogInfo (logAttention_ t)) store
+  let storedConfig = (mempty :: Config Maybe) { Config.theme = stored.theme, Config.locale = stored.locale }
 
   Config
     { port                  = Identity port
@@ -80,10 +85,8 @@ main = Log.withColoredStdoutLogger \logger -> do
       either
         (\err -> throwIO (userError err))
         pure
-        -- Precedence for scalars: CLI options > dynamic config > config files.
-        -- The dynamic config's targets and plugins aren't merged in: they're
-        -- loaded on their own below (removable in Settings), not as static ones.
-        (Config.merge (fileConfig <> withoutTargetsAndPlugins dynFileConfig) optionConfig)
+        -- Precedence: options > config files > what Settings saved > defaults.
+        (Config.merge (storedConfig <> fileConfig) optionConfig)
 
   jsFileContents <- for pluginJsFilePaths \path -> do
     r <- tryIO (txt_readFile path)
@@ -125,7 +128,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
   -- Stopped as Filehub stops (Ctrl+C included), while the logger is still there:
   -- otherwise their supervisors outlive it, and start them again.
-  flip finally (traverse_ stopPlugin backendPluginsList) do
+  flip finally (traverse_ stopPlugin backendPluginsList >> store.close) do
     env <- do
       sessionPool    <- Session.newPool
       activeUserPool <- ActiveUser.new
@@ -139,17 +142,17 @@ main = Log.withColoredStdoutLogger \logger -> do
                           $ fromTargetConfig backendPluginsList targetConfigs.unTargets
       let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
 
-      -- Dynamic targets previously saved by the settings UI
-      dynTargetsList <- runLogT "targets" logger verbosity
-                          $ fromTargetConfig backendPluginsList dynFileConfig.targets.unTargets
+      -- Targets added in Settings; one the config file also has is the config's.
+      dynTargetsList <- filter (\(t, _) -> not (set_member t staticTids)) <$> runLogT "targets" logger verbosity
+                          (fromTargetConfig backendPluginsList (map snd stored.targets))
       targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
       dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
 
       let basePlugins = plugins.unStaticPlugins
-      let dynPlugins  = dynFileConfig.plugins.unStaticPlugins
+      let dynPlugins  = stored.plugins
       pluginsVar      <- newTVarIO (basePlugins ++ dynPlugins)
       dynPluginsVar   <- newTVarIO dynPlugins
-      addedJsVar      <- newTVarIO dynFileConfig.jsPlugins
+      addedJsVar      <- newTVarIO stored.jsPlugins
 
       themeVar   <- newTVarIO theme
       localeVar  <- newTVarIO locale
@@ -159,13 +162,21 @@ main = Log.withColoredStdoutLogger \logger -> do
       lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
       cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
       httpManager      <- newTlsManager
-      evtLogHandle     <- EvtLog.initialize "" 100
       history          <- History.newHistory
       rateLimiters     <- RateLimit.newRateLimiters
       workspaceStates  <- newTVarIO map_empty
 
-      let persistCallback = buildPersistCallback
-            dynamicConfigPath themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar
+      -- What Settings changed, as it is now: saved after each change, and exported.
+      let currentSettings = do
+            t   <- readTVarIO themeVar
+            l   <- readTVarIO localeVar
+            ps  <- readTVarIO dynPluginsVar
+            js  <- readTVarIO addedJsVar
+            dts <- readTVarIO dynTargetsVar
+            pure State.Stored
+              { theme = Just t, locale = Just l
+              , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ]
+              , plugins = ps, jsPlugins = js }
 
       pure Env
         { port              = port
@@ -187,7 +198,6 @@ main = Log.withColoredStdoutLogger \logger -> do
         , httpManager       = httpManager
         , cache             = cache
         , lockManager       = lockManager
-        , evtLogHandle      = evtLogHandle
         , history           = history
         , basePlugins       = basePlugins
         , plugins           = pluginsVar
@@ -196,8 +206,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         , backendPlugins    = backendPluginsList
         , dynamicTargets    = dynTargetsVar
         , staticTargetIds   = staticTids
-        , persistDynConfig  = persistCallback
-        , dynamicConfigPath = dynamicConfigPath
+        , store             = store
+        , saveSettings      = currentSettings >>= State.saveSettings store
+        , exportSettings    = State.exportSettings <$> currentSettings
         , rateLimiters      = rateLimiters
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
@@ -227,47 +238,6 @@ main = Log.withColoredStdoutLogger \logger -> do
 -- | The file name of a path, for messages ("/a/b/chess.js" -> "chess.js").
 baseName :: FilePath -> Text
 baseName = txt_pack . reverse . takeWhile (`notElem` ("/\\" :: String)) . reverse
-
--- | Load the dynamic config file; return mempty if the file does not exist yet.
-parseDynamicConfig :: Maybe FilePath -> IO (Config Maybe)
-parseDynamicConfig Nothing     = pure mempty
-parseDynamicConfig (Just path) = do
-  exists <- doesFileExist path
-  if exists
-    then Config.Toml.parseConfigFile (Just path)
-    else pure mempty
-
-
--- | Build the callback that serialises the current dynamic state to disk.
-buildPersistCallback
-  :: Maybe FilePath
-  -> TVar Theme
-  -> TVar Locale
-  -> TVar [StaticPlugin]
-  -> TVar [JsPluginSource]
-  -> TVar [AnyTarget]
-  -> IO ()
-buildPersistCallback Nothing _ _ _ _ _ = pure ()
-buildPersistCallback (Just path) themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar = do
-  themeVal   <- readTVarIO themeVar
-  localeVal  <- readTVarIO localeVar
-  dynPlugins <- readTVarIO dynPluginsVar
-  dynTargets <- readTVarIO dynTargetsVar
-  addedJs    <- readTVarIO addedJsVar
-  let dynCfg = (mempty :: Config Maybe)
-        { jsPlugins = addedJs
-        , theme   = Just themeVal
-        , locale  = Just localeVal
-        , plugins = StaticPlugins dynPlugins
-        , targets = Targets (extractTargetConfig <$> dynTargets)
-        }
-  txt_writeFile path (Config.Toml.serializeConfig dynCfg)
-
-
--- | A config with its targets and plugins left out.
-withoutTargetsAndPlugins :: Config Maybe -> Config Maybe
-withoutTargetsAndPlugins c = (c :: Config Maybe) { Config.targets = mempty, Config.plugins = mempty }
-
 
 -- | Reconstruct a TargetConfig from an initialised AnyTarget for persistence.
 extractTargetConfig :: AnyTarget -> TargetConfig

@@ -8,7 +8,6 @@ import Control.Handle.LockManager qualified as LockManager
 import Data.ClientPath (Root(..), AbsPath(..))
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
-import Control.Handle.EvtLog qualified as EvtLog
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.Types (OIDCAuthProviders(..), SimpleAuthUserDB(..))
 import Filehub.Env (Env(..))
@@ -18,6 +17,7 @@ import Filehub.RateLimit qualified as RateLimit
 import Filehub.Session qualified as Session
 import Filehub.SharedLink qualified as SharedLink
 import Filehub.Theme (Theme(..))
+import Filehub.Store.SQLite qualified as Store.SQLite
 import LockManager.Local qualified
 import Log (mkLogger, LogMessage(..), Logger, LogLevel (..))
 import Network.HTTP.Client.TLS (newTlsManager)
@@ -43,7 +43,6 @@ defaultEnv = do
                               ]
   sharedLinkPool <- SharedLink.newShareLinkPool
   rateLimiters   <- RateLimit.newRateLimiters
-  evtLogHandle   <- EvtLog.initialize ":memory:" 100
   history        <- History.newHistory
   themeVar       <- newTVarIO Dark
   localeVar      <- newTVarIO EN
@@ -52,6 +51,7 @@ defaultEnv = do
   addedJsVar     <- newTVarIO []
   dynTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
+  store          <- Store.SQLite.open ":memory:"
   let env =
         Env
           { port              = 0
@@ -73,7 +73,6 @@ defaultEnv = do
           , cache             = cache
           , lockManager       = lockManager
           , activeUsers       = activeUserPool
-          , evtLogHandle      = evtLogHandle
           , history           = history
           , basePlugins       = []
           , plugins           = pluginsVar
@@ -82,8 +81,9 @@ defaultEnv = do
           , backendPlugins    = []
           , dynamicTargets    = dynTargetsVar
           , staticTargetIds   = set_singleton tid
-          , persistDynConfig  = pure ()
-          , dynamicConfigPath = Nothing
+          , store             = store
+          , saveSettings      = pure ()
+          , exportSettings    = pure ""
           , rateLimiters      = rateLimiters
           , pluginJsFiles     = []
           , workspaceStates   = wsStatesVar
