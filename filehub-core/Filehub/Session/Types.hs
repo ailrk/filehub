@@ -15,6 +15,8 @@ module Filehub.Session.Types
   )
   where
 
+import Data.Aeson (Value)
+import Filehub.Store (Collection)
 import Crypto.Hash.SHA256 qualified as SHA256
 import Text.Printf (printf)
 import Data.UUID qualified as UUID
@@ -82,7 +84,9 @@ instance Eq Session where
 -- Session Pool
 
 data Pool = Pool
-  { pool :: TVar (Map SessionId Session)
+  { pool    :: TVar (Map SessionId Session)
+  , written :: TVar (Map SessionId Value)   -- ^ each session as last written to the store
+  , store   :: Collection                   -- ^ where sessions are kept between runs
   }
 
 

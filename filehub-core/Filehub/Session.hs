@@ -79,6 +79,9 @@ module Filehub.Session
   , changeDir
   , fromClientPathChecked
   , sweepPool
+  , flushSessions
+  , restoreSession
+  , pruneStored
   )
   where
 
@@ -102,6 +105,7 @@ import Filehub.Session.Types
   , Selected(..)
   , Session(..)
   , SessionId(..)
+  , sessionKey
   , TargetSessionData(..)
   , TargetView(..)
   )
@@ -112,6 +116,11 @@ import Filehub.Types (Display(..), Env(..), SortFileBy(..))
 import Prelude hiding (read, readFile, writeFile)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
 import Filehub.Notification.Notifier (newNotifier)
+import Filehub.ActiveUser qualified as ActiveUser
+import Filehub.Auth.Types (authIdKey)
+import Filehub.Session.Persist qualified as Persist
+import Filehub.Store (Collection(..), allDocs, getDoc)
+import Log (runLogT, logAttention_, LogLevel(..))
 
 
 --------------------------------------------------------------------------------
@@ -165,8 +174,55 @@ createTargets ts = do
       pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected }
 
 
-newPool :: MonadIO m => m Pool
-newPool = Pool <$> newTVarIO map_empty
+newPool :: MonadIO m => Collection -> m Pool
+newPool store = Pool <$> newTVarIO map_empty <*> newTVarIO map_empty <*> pure store
+
+
+-- | Write the sessions that changed since they were last written, and delete
+-- the ones that are gone (expired, logged out). Runs every few seconds, and
+-- when Filehub stops.
+flushSessions :: Pool -> IO ()
+flushSessions p = do
+  (live, before) <- atomically $ (,) <$> (readTVar p.pool >>= traverse Persist.snapshot) <*> readTVar p.written
+  for_ (map_toList live) \(sid, v) ->
+    when (map_lookup sid before /= Just v) (p.store.put (sessionKey sid) v)
+  for_ (map_keys before) \sid ->
+    unless (map_member sid live) (p.store.delete (sessionKey sid))
+  atomically $ writeTVar p.written live
+
+
+-- | Back from the store, a session from before a restart; False if there's
+-- none, or it expired.
+restoreSession :: SessionId -> Filehub Bool
+restoreSession sid = do
+  p   <- asks (.sessionPool)
+  now <- liftIO time_now
+  env <- ask
+  stored <- liftIO $ getDoc (\t -> runLogT "state" env.logger LogAttention (logAttention_ t)) p.store (sessionKey sid)
+  case stored of
+    Just st | now <= st.expireDate -> do
+      fresh <- createSession
+      s0 <- atomically (Persist.restore st fresh { sessionId = sid })
+      -- Logged in: the user comes back with it (or, gone from the store, it's logged out).
+      known <- maybe (pure False) (\aid -> ActiveUser.restoreSession aid sid) s0.authId
+      let s = if known then s0 else s0 { authId = Nothing }
+      atomically do
+        snap <- Persist.snapshot s
+        modifyTVar p.pool (map_insert sid s)
+        modifyTVar p.written (map_insert sid snap)
+      pure True
+    _ -> pure False
+
+
+-- | Drop expired sessions from the store, and users no kept session is of.
+pruneStored :: Collection -> Collection -> IO ()
+pruneStored sessions users = do
+  now <- time_now
+  kept <- allDocs (\_ -> pure ()) sessions
+  aliveUsers <- fmap catMaybes $ for kept \(k, st :: Persist.StoredSession) ->
+    if st.expireDate < now then sessions.delete k >> pure Nothing else pure st.authId
+  us <- users.list
+  for_ us \(k, _) -> unless (any (\aid -> authIdKey aid == k) aliveUsers) (users.delete k)
 
 
 sweepPool :: Pool -> IO ()
@@ -194,11 +250,14 @@ extendSession sessionId = do
     modifyTVar p.pool (map_alter up sessionId)
 
 
+-- | Gone at once, from the store too: a logout mustn't wait for a flush.
 deleteSession :: SessionId -> Filehub ()
 deleteSession sessionId = do
   p <- asks (.sessionPool)
   atomically do
     modifyTVar p.pool (map_delete sessionId)
+    modifyTVar p.written (map_delete sessionId)
+  liftIO (p.store.delete (sessionKey sessionId))
 
 
 -- | Get a session.
@@ -212,7 +271,7 @@ deleteSession sessionId = do
 -- unrecoverable exception and there's not much to do about it.
 getSession :: SessionId -> Filehub (STM Session)
 getSession sessionId = do
-  Pool pool <- asks (.sessionPool)
+  pool <- asks (.sessionPool.pool)
   pure do
     m <- readTVar pool
     case map_lookup sessionId m of
@@ -223,7 +282,7 @@ getSession sessionId = do
 
 withSession_ :: SessionId -> (Session -> STM (Session, a)) -> Filehub a
 withSession_ sessionId f = do
-  Pool pool <- asks (.sessionPool)
+  pool <- asks (.sessionPool.pool)
   getSTM <- getSession sessionId
   atomically do
     s <- getSTM

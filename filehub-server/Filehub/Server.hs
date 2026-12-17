@@ -52,7 +52,7 @@ import Filehub.Server.UI.Platform.Common (sidebarUsage)
 import Filehub.Server.UI.Platform.Desktop qualified as Server.Desktop
 import Filehub.Server.UI.Platform.Mobile qualified as Server.Mobile
 import Filehub.Server.Util (withQueryParam)
-import Filehub.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession)
+import Filehub.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession, restoreSession)
 import Filehub.Template.Common qualified as Template
 import Filehub.Types (Display (..), Resolution, FilehubEvent (..))
 import Filehub.Types (Session(..))
@@ -288,7 +288,12 @@ sessionMiddleware env app req respond = toIO onErr env do
     Just sessionId -> do
       eSession <- try $ withSession sessionId pure
       case eSession of
-        Left (FilehubError InvalidSession _) -> respondWithNewSession
+        -- Not in memory: maybe a session from before a restart, in the state file.
+        Left (FilehubError InvalidSession _) -> do
+          restored <- restoreSession sessionId
+          if restored
+            then extendSession sessionId >> liftIO (app req respond)
+            else respondWithNewSession
         Left err                             -> throwIO err
         Right _                              -> do extendSession sessionId
                                                    liftIO $ app req respond

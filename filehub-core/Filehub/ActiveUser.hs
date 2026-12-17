@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE NamedFieldPuns #-}
 module Filehub.ActiveUser
   ( ActiveUser(..)
   , Pool(..)
@@ -6,6 +8,7 @@ module Filehub.ActiveUser
   , add
   , removeSession
   , lookupUser
+  , restoreSession
   )
   where
 
@@ -13,7 +16,9 @@ import Filehub.Prelude
 import Control.Monad.Reader (MonadReader, asks)
 import Data.HashTable.IO (BasicHashTable)
 import Data.HashTable.IO qualified as HashTable
-import Filehub.Auth.Types (Auth, AuthId)
+import Filehub.Auth.Types (Auth, AuthId, authIdKey)
+import Filehub.Session.Persist (StoredUser(..), storedUser, userAuth)
+import Filehub.Store (Collection(..), getDoc, putDoc)
 import Filehub.Session.Types (SessionId)
 import Prelude hiding (readFile)
 
@@ -27,7 +32,8 @@ data ActiveUser = ActiveUser
 
 
 data Pool = Pool
-  { pool :: BasicHashTable AuthId ActiveUser
+  { pool  :: BasicHashTable AuthId ActiveUser
+  , store :: Collection        -- ^ who's logged in, kept between runs (Filehub.Session.Persist)
   }
 
 
@@ -35,10 +41,10 @@ class HasActiveUsers env where
   getActiveUsersPool :: env -> Pool
 
 
-new :: MonadIO m => m Pool
-new = do
+new :: MonadIO m => Collection -> m Pool
+new store = do
   table <- liftIO HashTable.new
-  pure $ Pool table
+  pure Pool { pool = table, store }
 
 
 -- | Add a session for a user. If the user already exists (same AuthId from
@@ -48,10 +54,12 @@ add
   :: (MonadReader env m, HasActiveUsers env, MonadIO m)
   => ActiveUser -> m ()
 add activeUser = do
-  Pool pool <- asks getActiveUsersPool
-  liftIO $ HashTable.mutate pool activeUser.authId \mExisting -> case mExisting of
-    Nothing       -> (Just activeUser, ())
-    Just existing -> (Just existing { sessions = activeUser.sessions <> existing.sessions }, ())
+  p <- asks getActiveUsersPool
+  isNew <- liftIO $ HashTable.mutate p.pool activeUser.authId \mExisting -> case mExisting of
+    Nothing       -> (Just activeUser, True)
+    Just existing -> (Just existing { sessions = activeUser.sessions <> existing.sessions }, False)
+  when isNew $ liftIO $
+    putDoc p.store (authIdKey activeUser.authId) (storedUser activeUser.loginAt activeUser.auth)
 
 
 -- | Remove one session from the user's session list. Deletes the user entry
@@ -60,19 +68,39 @@ removeSession
   :: (MonadReader env m, HasActiveUsers env, MonadIO m)
   => AuthId -> SessionId -> m ()
 removeSession authId sessionId = do
-  Pool pool <- asks getActiveUsersPool
-  liftIO $ HashTable.mutate pool authId \mUser -> case mUser of
-    Nothing   -> (Nothing, ())
+  p <- asks getActiveUsersPool
+  gone <- liftIO $ HashTable.mutate p.pool authId \mUser -> case mUser of
+    Nothing   -> (Nothing, False)
     Just user ->
       let remaining = filter (/= sessionId) user.sessions
       in if null remaining
-           then (Nothing, ())
-           else (Just user { sessions = remaining }, ())
+           then (Nothing, True)
+           else (Just user { sessions = remaining }, False)
+  when gone $ liftIO $ p.store.delete (authIdKey authId)
+
+
+-- | A session restored from the store: its user, known again (from the store,
+-- after a restart). False if the store doesn't know the user.
+restoreSession
+  :: (MonadReader env m, HasActiveUsers env, MonadIO m)
+  => AuthId -> SessionId -> m Bool
+restoreSession authId sessionId = do
+  p <- asks getActiveUsersPool
+  liftIO (HashTable.lookup p.pool authId) >>= \case
+    Just user -> do
+      liftIO $ HashTable.insert p.pool authId user { sessions = sessionId : user.sessions }
+      pure True
+    Nothing -> liftIO (getDoc (\_ -> pure ()) p.store (authIdKey authId)) >>= \case
+      Nothing -> pure False
+      Just stored -> do
+        liftIO $ HashTable.insert p.pool authId ActiveUser
+          { authId, loginAt = stored.loginAt, sessions = [sessionId], auth = userAuth stored }
+        pure True
 
 
 lookupUser
   :: (MonadReader env m, HasActiveUsers env, MonadIO m)
   => AuthId -> m (Maybe ActiveUser)
 lookupUser authId = do
-  Pool pool <- asks getActiveUsersPool
-  liftIO $ HashTable.lookup pool authId
+  p <- asks getActiveUsersPool
+  liftIO $ HashTable.lookup p.pool authId

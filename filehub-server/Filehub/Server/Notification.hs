@@ -58,7 +58,7 @@ type NotificationStream = ConduitT () Notification IO ()
 listen :: SessionId -> ConfirmLogin -> Filehub (RecommendedEventSourceHeaders NotificationStream)
 listen sessionId _ = recommendedEventSourceHeaders <$> do
   s <- withSession sessionId pure
-  Pool pool <- asks (.sessionPool)
+  pool <- asks (.sessionPool.pool)
   -- This connection's own copy of the session's notifications (one per tab).
   sub <- atomically (subscribe s.notifications)
   startStream pool s sub

@@ -28,8 +28,9 @@ import Target.Types (TargetId(..), AnyTarget(..))
 
 defaultEnv :: IO Env
 defaultEnv = do
-  sessionPool    <- Session.newPool
-  activeUserPool <- ActiveUser.new
+  store          <- Store.SQLite.open ":memory:"
+  sessionPool    <- Session.newPool (store.collection Sessions)
+  activeUserPool <- ActiveUser.new (store.collection ActiveUsers)
   logger         <- nullLogger
   httpManager    <- newTlsManager
   cache          <- Cache.makeInMemoryCache <$> Cache.InMemory.new 1000
@@ -42,7 +43,6 @@ defaultEnv = do
                                   }
                                 )
                               ]
-  store          <- Store.SQLite.open ":memory:"
   sharedLinkPool <- SharedLink.newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
   rateLimiters   <- RateLimit.newRateLimiters
   history        <- History.newHistory store.history

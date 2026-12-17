@@ -129,12 +129,16 @@ main = Log.withColoredStdoutLogger \logger -> do
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: never the dynamic config Settings writes
 
+  -- Sessions from before a restart come back when their browser does
+  -- (Session.restoreSession); expired ones, and their users, are dropped now.
+  Session.pruneStored (store.collection Store.Sessions) (store.collection Store.ActiveUsers)
+  sessionPool <- Session.newPool (store.collection Store.Sessions)
+
   -- Stopped as Filehub stops (Ctrl+C included), while the logger is still there:
   -- otherwise their supervisors outlive it, and start them again.
-  flip finally (traverse_ stopPlugin backendPluginsList >> store.close) do
+  flip finally (Session.flushSessions sessionPool >> traverse_ stopPlugin backendPluginsList >> store.close) do
     env <- do
-      sessionPool    <- Session.newPool
-      activeUserPool <- ActiveUser.new
+      activeUserPool <- ActiveUser.new (store.collection Store.ActiveUsers)
 
       -- Home virtual target — always present, always first
       let homeTarget = newHomeTarget
@@ -219,6 +223,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
         }
+
+    -- Sessions that changed go to the state file every few seconds.
+    _flush <- GC.start 5 [ Session.flushSessions env.sessionPool ]
 
     _gc <- GC.start 60
       [ Session.sweepPool env.sessionPool

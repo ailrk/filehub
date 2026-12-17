@@ -254,6 +254,7 @@ library filehub-core
                           Filehub.GC
                           Filehub.Session
                           Filehub.Session.Types
+                          Filehub.Session.Persist
                           Filehub.SharedLink
                           Filehub.Sort
                           Filehub.Storage
@@ -380,6 +381,7 @@ test-suite filehub_test_integration
                           Test.Api.Settings
                           Test.Api.Storage
                           Test.Sidecar
+                          Test.State
                           Util.Env
   build-depends:          QuickCheck
                         , bcrypt
