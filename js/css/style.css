@@ -112,6 +112,9 @@ input:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 18%, transparent);
 }
 
+input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
+a.btn { text-decoration: none; }
+
 select {
   font-size: 1em;
   font-family: inherit;
@@ -2329,3 +2332,113 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
              [data-ext="rb"], [data-ext="sh"], [data-ext="json"], [data-ext="toml"], [data-ext="yaml"],
              [data-ext="yml"], [data-ext="html"], [data-ext="css"], [data-ext="nix"], [data-ext="sql"],
              [data-ext="xml"]) { --kind: #2C9C9C; }
+
+/* ==========================================================================
+   Users tool (noodleos/data/admin.js): people, what each may do, shared desktops
+   ========================================================================== */
+.users-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 18px;
+  overflow: auto;
+  font-size: 0.85rem;
+}
+.users-tool .form-control { padding: 0.4rem 0.65rem; font-size: 0.85rem; min-width: 0; }
+.users-tool [hidden] { display: none; }
+.users-section { display: flex; flex-direction: column; gap: 8px; }
+.users-section > .settings-section-title,
+.users-section > .settings-hint { margin: 0; }
+.users-note { margin: 0; color: var(--muted); }
+.users-spacer { flex: 1; }
+
+.users-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background1);
+}
+.users-card-head { display: flex; align-items: center; gap: 12px; }
+.users-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 600;
+  color: #fff;
+  background: hsl(var(--avatar-hue, 20) 45% 48%);
+}
+.users-who { flex: 1; min-width: 0; }
+.users-name { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.users-login { display: flex; align-items: center; gap: 4px; margin-top: 1px; font-size: 0.78rem; color: var(--muted); }
+.users-card-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.users-tool .users-password { flex: 0 1 180px; width: auto; }
+
+.users-grants { display: flex; flex-direction: column; gap: 6px; }
+.users-grant { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.users-grant-target { flex: 0 1 140px; }
+.users-grant-path { flex: 1 1 140px; }
+.users-rights { display: flex; gap: 4px; }
+
+/* A right: a pill, filled when granted. */
+.users-right { cursor: pointer; }
+.users-right input { position: absolute; opacity: 0; pointer-events: none; }
+.users-right span {
+  display: block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--background3);
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.users-right input:checked + span { color: var(--on-primary); background: var(--primary); }
+.users-right input:focus-visible + span { outline: 2px solid var(--secondary); outline-offset: 1px; }
+
+/* Admin or not: a switch. */
+.users-switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--muted); font-size: 0.8rem; }
+.users-switch input {
+  appearance: none;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--background3);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.users-switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--background1);
+  box-shadow: var(--shadow-sm);
+  transition: translate var(--fast) var(--ease);
+}
+.users-switch input:checked { background: var(--primary); }
+.users-switch input:checked::after { translate: 12px 0; }
+.users-switch input:checked + span { color: var(--frontground); }
+.users-switch input:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+.users-sessions { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+.users-sessions-list { flex: 1; min-width: 0; }
+
+.users-new { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.users-new .form-control { flex: 1 1 130px; }
+.users-new .btn { gap: 4px; }
+
+.users-desktop { display: flex; align-items: center; gap: 10px; }
+.users-desktop span { flex: 0 0 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.users-desktop .form-control { flex: 1; }
