@@ -17,7 +17,7 @@ import Data.Aeson.Types (parseEither, withObject)
 import Data.UUID (UUID)
 import Data.UUID.V5 qualified as UUID
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), request, rememberTarget)
+import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), request, rememberTarget)
 import NoodleOS.Sidecar.Shapes (tomlToJSON)
 import Log (logInfo_, logAttention_, MonadLog)
 import Data.Time.Clock (diffUTCTime, getCurrentTime)
@@ -32,7 +32,7 @@ data Sidecar
 instance IsTarget Sidecar where
   data instance Target Sidecar = SidecarTarget
     { targetId :: TargetId
-    , plugin   :: Plugin
+    , plugin   :: BackendPlugin
     , settings :: TomlTable   -- ^ the [[target]] table, `type` aside: saved as is
     , name     :: Text        -- ^ short, as the plugin said: a folder, an account
     , location :: Text        -- ^ in full
@@ -40,7 +40,7 @@ instance IsTarget Sidecar where
     }
 
   data instance Config Sidecar = SidecarConfig
-    { plugin   :: Plugin
+    { plugin   :: BackendPlugin
     , settings :: TomlTable
     }
 
@@ -125,7 +125,7 @@ targetIdOf SidecarConfig { plugin, settings } =
 
 
 -- | Ask the plugin to open it: its name and location, or its error.
-openWith :: Plugin -> TargetId -> TomlTable -> IO (Either NoodleOSError (Text, Text))
+openWith :: BackendPlugin -> TargetId -> TomlTable -> IO (Either NoodleOSError (Text, Text))
 openWith plugin tid settings = try do
   let config = tomlToJSON settings
   answer <- request plugin "target/open" (object [ "target" .= toText tid, "config" .= config ])

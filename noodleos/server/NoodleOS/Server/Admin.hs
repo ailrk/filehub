@@ -18,7 +18,9 @@ import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
 import NoodleOS.Desktop (setDesktop)
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
+import NoodleOS.Auth.Plugin (AuthManifest(..))
 import NoodleOS.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), authIdFromKey, authIdKey)
+import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Backend (TargetDisplay(..), targetDisplay)
 import NoodleOS.Error (NoodleOSError(..))
@@ -58,6 +60,8 @@ adminState sessionId _ = do
         | (aid, u) <- map_toList users ]
     -- The OIDC providers a user can be made for.
     , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
+    -- The auth plugins a user can be made through: they check that user's password.
+    , "authPlugins" .= [ object [ "name" .= p.config.typeName, "label" .= p.manifest.label ] | p <- env.authPlugins ]
     , "targets" .=
         [ object [ "id" .= toText tid, "name" .= maybe (toText tid) (.name) (targetDisplay t)
                  , "location" .= maybe "" (.location) (targetDisplay t) ]
@@ -67,8 +71,9 @@ adminState sessionId _ = do
 
 
 -- | Make a user, or change one (given its id). A password user has a name
--- and a password; an OIDC user an email (who may sign in as them). A changed
--- password logs the user out everywhere.
+-- and a password, or a name and the auth plugin that checks their password;
+-- an OIDC user an email (who may sign in as them). A changed password logs
+-- the user out everywhere.
 adminPutUser :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 adminPutUser sessionId login body = do
   requireAdmin sessionId
@@ -87,6 +92,7 @@ adminPutUser sessionId login body = do
       found   -> pure found
   when (txt_null name) (bad "A user needs a name")
   let OIDCAuthProviders providers = env.oidcAuthProviders
+      authPluginNames = map (\p -> p.config.typeName) env.authPlugins
       provider = mfilter (not . txt_null) (txt_strip <$> form.provider)
   aid <- case existing of
     Just (aid, u) -> do
@@ -97,6 +103,7 @@ adminPutUser sessionId login body = do
       pure aid
     Nothing -> do
       when (isJust email && maybe False (`notElem` map (.name) providers) provider) (bad "No such OIDC provider")
+      when (isNothing email && maybe False (`notElem` authPluginNames) provider) (bad "No such auth plugin")
       let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
       when (map_member aid users) (bad "That user already exists")
       -- One name, one person: names are how people are told apart (here, in
@@ -104,14 +111,18 @@ adminPutUser sessionId login body = do
       let taken = map (fold' . (.name)) (map_elems users)
           fold' = txt_toCaseFold . txt_strip
       when (fold' name `elem` taken) (bad "Someone already has that name")
-      when (isNothing email && maybe True txt_null form.password) (bad "A user needs a password, or an email to sign in with")
+      when (isNothing email && isNothing provider && maybe True txt_null form.password) (bad "A user needs a password, or an email to sign in with")
       pure aid
+  -- Whoever is made through an auth plugin has their password there, not here.
+  let checkedElsewhere = isNothing email && isJust (maybe provider ((.provider) . snd) existing)
+  when (checkedElsewhere && isJust (mfilter (not . txt_null) form.password))
+    (bad "Their password is checked by an auth plugin: it isn't kept, or changed, here")
   password <- case mfilter (not . txt_null) form.password of
     Just p  -> Just <$> Users.hashPassword p
     Nothing -> pure (existing >>= (.password) . snd)
   Users.putUser aid User
     { name, email = maybe email ((.email) . snd) existing
-    , provider = maybe (if isJust email then provider else Nothing) ((.provider) . snd) existing
+    , provider = maybe provider ((.provider) . snd) existing
     , password, admin = form.admin, grants = form.grants }
   -- A new password: the old one's sessions end.
   when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)

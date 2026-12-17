@@ -54,7 +54,7 @@ loginPage sessionId _ (Just _) = do
   pure $ runTemplate ctx Template.Login.login
 
 
--- | Handle the simple authetication login.
+-- | The login form: a name and a password.
 loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> LoginForm
                 -> NoodleOS (Headers '[ Header "Set-Cookie" SetCookie
                                      , Header "HX-Redirect" Text
@@ -62,19 +62,15 @@ loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> LoginF
 loginAuthSimple sessionId _ scheme form@(LoginForm username _) =  do
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   ctx <- makeTemplateContext sessionId targetId
-  let failed = runTemplate ctx (Template.Login.loginFailed Nothing)
-  mSession <- Auth.Simple.authenticateSession sessionId form
-  case mSession of
-    Just session -> do
-      case session.authId of
-        Just authId -> do
-          let setCookie = authIdCookie scheme session.expireDate authId
-          logInfo_ [i|[2445sz] User #{username} logged in|]
-          addHeader setCookie . addHeader "/" <$> pure mempty
-        Nothing -> noHeader . noHeader <$> (pure failed)
-
-    Nothing -> do
-      noHeader . noHeader <$> (pure failed)
+  let failed why = noHeader . noHeader <$> pure (runTemplate ctx (Template.Login.loginFailed why))
+  Auth.Simple.authenticateSession sessionId form >>= \case
+    Right session | Just authId <- session.authId -> do
+      let setCookie = authIdCookie scheme session.expireDate authId
+      logInfo_ [i|[2445sz] User #{username} logged in|]
+      addHeader setCookie . addHeader "/" <$> pure mempty
+    Right _  -> failed Nothing
+    -- Wrong (Nothing: the usual message), or it couldn't be checked, and why.
+    Left why -> failed why
 
 
 -- | The setup page's form: make the first admin (or one more, when

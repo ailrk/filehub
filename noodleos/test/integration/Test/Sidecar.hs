@@ -11,7 +11,7 @@ import Data.File (File(..), FileContent(..), FileType(..), defaultFileWithConten
 import Data.DiskUsage (DiskUsage(..))
 import NoodleOS.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, openTargetAtStartup, targetDisplay, targetStorage, targetUsage, TargetDisplay(..))
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), Supports(..), startPlugin, stopPlugin)
+import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), Supports(..), backendManifest, startPlugin, stopPlugin)
 import NoodleOS.Storage (Storage(..))
 import NoodleOS.Types (Env(..))
 import Log (runLogT, LogLevel(..))
@@ -44,9 +44,9 @@ patched body = do
   pure ["python3", path]
 
 
-withPlugin :: [String] -> [String] -> (Plugin -> IO a) -> IO a
+withPlugin :: [String] -> [String] -> (BackendPlugin -> IO a) -> IO a
 withPlugin cmd env k = do
-  started <- startPlugin (\_ -> pure ()) PluginConfig { typeName = "folder", command = cmd, env = env }
+  started <- startPlugin backendManifest (\_ -> pure ()) PluginConfig { typeName = "folder", command = cmd, env = env }
   case started of
     Left e  -> fail (txt_unpack e)
     Right p -> k p <* stopPlugin p
@@ -61,7 +61,7 @@ withFolder k = do
   k dir <* removePathForcibly dir
 
 
-open :: Env -> Plugin -> FilePath -> IO (Either Text AnyTarget)
+open :: Env -> BackendPlugin -> FilePath -> IO (Either Text AnyTarget)
 open env p dir = runLogT "test" env.logger LogAttention
   (openTarget [p] "folder" (map_singleton "root" (TString (txt_pack dir))))
 
@@ -80,9 +80,9 @@ spec = describe "Backend plugins" do
       isNothing (lookupBackend [] "folder") `shouldBe` True
 
   it "a program that isn't there, or doesn't speak the protocol, is refused with a reason" do
-    Left e1 <- startPlugin (\_ -> pure ()) PluginConfig { typeName = "x", command = ["/no/such/program"], env = [] }
+    Left e1 <- startPlugin backendManifest (\_ -> pure ()) PluginConfig { typeName = "x", command = ["/no/such/program"], env = [] }
     txt_unpack e1 `shouldContain` "can't start"
-    Left e2 <- startPlugin (\_ -> pure ()) PluginConfig { typeName = "x", command = ["python3", "-c", "import time; time.sleep(60)"], env = [] }
+    Left e2 <- startPlugin backendManifest (\_ -> pure ()) PluginConfig { typeName = "x", command = ["python3", "-c", "import time; time.sleep(60)"], env = [] }
     txt_unpack e2 `shouldContain` "handshake"
 
   it "the plugin checks the target's settings; its error is reported" do

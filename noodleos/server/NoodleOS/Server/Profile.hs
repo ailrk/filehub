@@ -17,6 +17,8 @@ import Data.Ord (Down(..))
 import Data.UUID qualified as UUID
 import NoodleOS.ActiveUser (ActiveUser(..))
 import NoodleOS.ActiveUser qualified as ActiveUser
+import NoodleOS.Auth.Method (Method(..))
+import NoodleOS.Auth.Method qualified as Method
 import NoodleOS.Auth.Types (AuthId, Auth(..), Username(..))
 import NoodleOS.Display (DeviceType(..))
 import NoodleOS.Env qualified as Env
@@ -43,7 +45,12 @@ profileView sessionId = do
         Just aid -> filter (\s -> s.authId == Just aid && s.expireDate > now) all'
       -- This browser first, then the most recently active.
       ordered = sortOn (\s -> (s.sessionId /= sessionId, Down s.lastSeen)) mine
-      (name, detail, method, picture) = who (Env.hasNoLogin env) mUser
+  -- A user made through an auth plugin: say which checks their password.
+  users <- readTVarIO env.users
+  known <- Method.methods
+  let through = me.authId >>= (`map_lookup` users) >>= \u ->
+        listToMaybe [ m.label | m <- known, m.name == Method.methodOf u, m.name /= Method.builtIn.name ]
+      (name, detail, method, picture) = who (Env.hasNoLogin env) through mUser
   pure ProfileView
     { displayName = name
     , detail      = detail
@@ -70,14 +77,15 @@ displayNameOf :: AuthId -> NoodleOS Text
 displayNameOf aid = do
   env   <- ask
   mUser <- ActiveUser.lookupUser aid
-  let (name, _, _, _) = who (Env.hasNoLogin env) mUser
+  let (name, _, _, _) = who (Env.hasNoLogin env) Nothing mUser
   pure name
 
 
 -- | Name, detail, sign-in method and picture, from what the login knows.
-who :: Bool -> Maybe ActiveUser -> (Text, Maybe Text, Text, Maybe Text)
-who noLogin = \case
-  Just ActiveUser { auth = Simple (Username u) } -> (u, Nothing, "Password login", Nothing)
+-- `through`: the auth plugin that checks their password, if one does.
+who :: Bool -> Maybe Text -> Maybe ActiveUser -> (Text, Maybe Text, Text, Maybe Text)
+who noLogin through = \case
+  Just ActiveUser { auth = Simple (Username u) } -> (u, Nothing, maybe "Password login" ("Password, checked by " <>) through, Nothing)
   Just ActiveUser { auth = OIDC user } ->
     let name = fromMaybe "Signed-in user" (user.name <|> user.preferredUsername <|> user.email <|> user.sub)
         issuer = user.iss >>= \i -> maybe (Just i) (Just . txt_pack . uriRegName) (parseURI (txt_unpack i) >>= uriAuthority)

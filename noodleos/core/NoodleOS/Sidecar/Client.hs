@@ -1,17 +1,23 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
--- | A backend plugin's process, and how noodleOS talks to it (the protocol is
--- in NoodleOS.Sidecar.Protocol): one reader thread routes responses to waiting
+-- | A plugin's process, and how noodleOS talks to it (the protocol is in
+-- NoodleOS.Sidecar.Protocol): one reader thread routes responses to waiting
 -- requests by id and data frames to their streams; writes go one at a time
 -- under a lock, so a write's data frames are never mixed with other frames.
 --
 -- The plugin is untrusted: every wait has a timeout, a crash fails what's in
 -- flight with a readable error, and the plugin is started again (with backoff),
 -- its targets reopened.
+--
+-- Two kinds of plugin run this way, told apart by what they say of
+-- themselves in the handshake (their manifest): backend plugins (storage,
+-- `Manifest` here) and auth plugins (NoodleOS.Auth.Plugin).
 module NoodleOS.Sidecar.Client
   ( PluginConfig(..)
   , Plugin(..)
+  , BackendPlugin
   , Manifest(..)
+  , backendManifest
   , ManifestField(..)
   , Supports(..)
   , startPlugin
@@ -29,8 +35,8 @@ import Control.Concurrent (MVar, forkIO, newMVar, threadDelay, withMVar)
 import Control.Concurrent.STM (TBQueue, TMVar, newTBQueueIO, newEmptyTMVarIO, readTBQueue, writeTBQueue, putTMVar, readTMVar, tryPutTMVar, orElse)
 import Data.Bifunctor (first)
 import UnliftIO.Exception (tryAny)
-import Data.Aeson ((.:), (.:?), (.=), Value(..), object)
-import Data.Aeson.Types (parseEither, withObject)
+import Data.Aeson ((.:), (.:?), (.=), Object, Value(..), object)
+import Data.Aeson.Types (Parser, parseEither, withObject)
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
@@ -41,15 +47,15 @@ import UnliftIO.Process (CreateProcess(..), StdStream(..), ProcessHandle, create
 import System.Timeout (timeout)
 
 
--- | A [[backend_plugin]] table.
+-- | A [[backend_plugin]] or [[auth_plugin]] table.
 data PluginConfig = PluginConfig
-  { typeName :: Text        -- ^ the [[target]] type it provides
+  { typeName :: Text        -- ^ its name: the [[target]] type a backend plugin provides, the login method an auth plugin adds
   , command  :: [String]    -- ^ the program and its arguments
   , env      :: [String]    -- ^ the environment variables passed through
   } deriving (Show, Eq)
 
 
--- | What a plugin says about itself in the handshake.
+-- | What a backend plugin says about itself in the handshake.
 data Manifest = Manifest
   { label    :: Text
   , icon     :: Text
@@ -70,9 +76,11 @@ data Supports = Supports
   }
 
 
-data Plugin = Plugin
+-- | A running plugin; `m` is its manifest.
+data Plugin m = Plugin
   { config   :: PluginConfig
-  , manifest :: Manifest
+  , manifest :: m
+  , shake    :: Connection -> IO (Either Text m)   -- ^ the handshake, done again at each restart
   , conn     :: TVar (Maybe Connection)    -- ^ Nothing while it's down
   , opened   :: TVar (Map Text Value)      -- ^ its targets (id → config), reopened after a restart
   , log      :: Text -> IO ()
@@ -91,8 +99,11 @@ data Connection = Connection
   }
 
 
+type BackendPlugin = Plugin Manifest
+
+
 -- For messages ([i|..|] can't take record dots).
-nameOf :: Plugin -> Text
+nameOf :: Plugin m -> Text
 nameOf p = p.config.typeName
 
 configName :: PluginConfig -> Text
@@ -111,9 +122,10 @@ startTimeout      = 15 * 1000000
 ------------------------------------------------------------
 -- Starting
 
--- | Start a plugin and shake hands. Left says why it couldn't.
-startPlugin :: (Text -> IO ()) -> PluginConfig -> IO (Either Text Plugin)
-startPlugin logLine0 cfg = do
+-- | Start a plugin and shake hands: `manifestP` reads what it says of itself
+-- (`backendManifest` for a backend plugin). Left says why it couldn't.
+startPlugin :: (Object -> Parser m) -> (Text -> IO ()) -> PluginConfig -> IO (Either Text (Plugin m))
+startPlugin manifestP logLine0 cfg = do
   stopVar <- newTVarIO False
   -- Once noodleOS is stopping, its logger may be gone: lines from a dying plugin go nowhere.
   let logLine t = readTVarIO stopVar >>= \stopping -> unless stopping (void (tryAny (logLine0 t)))
@@ -121,20 +133,21 @@ startPlugin logLine0 cfg = do
   case started of
     Left e -> pure (Left e)
     Right c -> do
-      shook <- handshake c
+      let shake = handshake manifestP
+      shook <- shake c
       case shook of
         Left e  -> stopConnection c >> pure (Left e)
         Right manifest -> do
           connVar   <- newTVarIO (Just c)
           openedVar <- newTVarIO mempty
-          let plugin = Plugin { config = cfg, manifest, conn = connVar, opened = openedVar, log = logLine, stopping = stopVar }
+          let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, log = logLine, stopping = stopVar }
           _ <- forkIO (supervise plugin c)
           pure (Right plugin)
 
 
 -- | Wait for the process to go; unless noodleOS is stopping it, start it again
 -- (backoff doubling from 1 s up to a minute) and reopen its targets.
-supervise :: Plugin -> Connection -> IO ()
+supervise :: Plugin m -> Connection -> IO ()
 supervise plugin c = do
   atomically (readTMVar c.closed)
   atomically (writeTVar plugin.conn Nothing)
@@ -143,7 +156,7 @@ supervise plugin c = do
     restart backoff = do
       stop <- readTVarIO plugin.stopping
       unless stop do
-        plugin.log [i|backend plugin "#{nameOf plugin}" stopped; starting it again in #{backoff} s|]
+        plugin.log [i|plugin "#{nameOf plugin}" stopped; starting it again in #{backoff} s|]
         threadDelay (backoff * 1000000)
         -- noodleOS may have stopped while this waited, or while it was starting.
         stopNow <- readTVarIO plugin.stopping
@@ -158,7 +171,7 @@ supervise plugin c = do
     -- Start it, shake hands, reopen the targets it had.
     reconnect = spawn plugin.log plugin.config >>= \case
       Left e -> pure (Left e)
-      Right c' -> handshake c' >>= \case
+      Right c' -> plugin.shake c' >>= \case
         Left e -> stopConnection c' >> pure (Left e)
         Right _ -> do
           targets <- Map.toList <$> readTVarIO plugin.opened
@@ -166,12 +179,12 @@ supervise plugin c = do
             r <- timeout requestTimeout (rawRequest c' "target/open" (object [ "target" .= tid, "config" .= cfg ]))
             case r of
               Just (Right _) -> pure ()
-              Just (Left e)  -> plugin.log [i|backend plugin "#{nameOf plugin}": reopening a target failed: #{errorMessage e}|]
-              Nothing        -> plugin.log [i|backend plugin "#{nameOf plugin}": reopening a target timed out|]
+              Just (Left e)  -> plugin.log [i|plugin "#{nameOf plugin}": reopening a target failed: #{errorMessage e}|]
+              Nothing        -> plugin.log [i|plugin "#{nameOf plugin}": reopening a target timed out|]
           pure (Right c')
 
 
-stopPlugin :: Plugin -> IO ()
+stopPlugin :: Plugin m -> IO ()
 stopPlugin plugin = do
   atomically (writeTVar plugin.stopping True)
   readTVarIO plugin.conn >>= traverse_ stopConnection
@@ -179,7 +192,7 @@ stopPlugin plugin = do
 
 spawn :: (Text -> IO ()) -> PluginConfig -> IO (Either Text Connection)
 spawn logLine cfg = case cfg.command of
-  [] -> pure (Left [i|backend plugin "#{configName cfg}" has no command|])
+  [] -> pure (Left [i|plugin "#{configName cfg}" has no command|])
   (prog : args) -> do
     -- Only the variables the config names, and PATH and HOME.
     environment <- getEnvironment
@@ -187,7 +200,7 @@ spawn logLine cfg = case cfg.command of
         env' = [ kv | kv@(k, _) <- environment, k `elem` allowed ]
     r <- tryAny (createProcess (proc prog args) { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, env = Just env', close_fds = True })
     case r of
-      Left e -> pure (Left [i|backend plugin "#{configName cfg}": can't start #{prog}: #{e}|])
+      Left e -> pure (Left [i|plugin "#{configName cfg}": can't start #{prog}: #{e}|])
       Right (Just hin, Just hout, Just herr, ph) -> do
         hSetBinaryMode hin True
         hSetBinaryMode hout True
@@ -195,28 +208,37 @@ spawn logLine cfg = case cfg.command of
         _ <- forkIO (readLoop logLine cfg c hout `finally` closeConnection c)
         _ <- forkIO (stderrLoop logLine cfg herr)
         pure (Right c)
-      Right _ -> pure (Left [i|backend plugin "#{configName cfg}": no pipes|])
+      Right _ -> pure (Left [i|plugin "#{configName cfg}": no pipes|])
 
 
-handshake :: Connection -> IO (Either Text Manifest)
-handshake c = do
+handshake :: (Object -> Parser m) -> Connection -> IO (Either Text m)
+handshake manifestP c = do
   r <- timeout startTimeout (rawRequest c "initialize" (object [ "protocol" .= protocolVersion ]))
   pure case r of
-    Nothing         -> Left "backend plugin didn't answer the handshake"
-    Just (Left e)   -> Left ("backend plugin refused the handshake: " <> e.message)
-    Just (Right v)  -> first txt_pack (parseEither manifestP v)
+    Nothing         -> Left "the plugin didn't answer the handshake"
+    Just (Left e)   -> Left ("the plugin refused the handshake: " <> e.message)
+    Just (Right v)  -> first txt_pack (parseEither answer v)
   where
-    manifestP = withObject "initialize result" \o -> do
+    answer = withObject "initialize result" \o -> do
       proto <- o .: "protocol"
       when (proto /= protocolVersion) (fail ("protocol " <> show (proto :: Int) <> " isn't supported (this noodleOS speaks " <> show protocolVersion <> ")"))
-      label    <- o .: "label"
-      icon     <- fromMaybe "bx-plug" <$> o .:? "icon"
-      fields   <- fromMaybe [] <$> (o .:? "fields" >>= traverse (traverse fieldP))
-      supports <- (o .:? "supports") >>= \case
-        Nothing -> pure (Supports False False False False False)
-        Just s  -> flip (withObject "supports") s \so ->
-          Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent"
-      pure Manifest { label, icon, fields, supports }
+      manifestP o
+
+
+-- | A backend plugin's manifest.
+backendManifest :: Object -> Parser Manifest
+backendManifest o = do
+  kind <- o .:? "kind"
+  when (maybe False (/= ("backend" :: Text)) kind) (fail "it isn't a backend plugin: its handshake says another kind")
+  label    <- o .: "label"
+  icon     <- fromMaybe "bx-plug" <$> o .:? "icon"
+  fields   <- fromMaybe [] <$> (o .:? "fields" >>= traverse (traverse fieldP))
+  supports <- (o .:? "supports") >>= \case
+    Nothing -> pure (Supports False False False False False)
+    Just s  -> flip (withObject "supports") s \so ->
+      Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent"
+  pure Manifest { label, icon, fields, supports }
+  where
     flag so k = fromMaybe False <$> so .:? k
     fieldP = withObject "field" \f ->
       ManifestField <$> f .: "key" <*> f .: "label" <*> (fromMaybe "" <$> f .:? "placeholder") <*> (fromMaybe False <$> f .:? "required")
@@ -232,7 +254,7 @@ readLoop logLine cfg c hout = go ""
       chunk <- BS.hGetSome hout 65536
       if BS.null chunk then pure () else drain (buf <> chunk)
     drain buf = case decodeFrame buf of
-      Left e -> logLine [i|backend plugin "#{configName cfg}" broke the protocol: #{e}|] >> terminateProcess c.process
+      Left e -> logLine [i|plugin "#{configName cfg}" broke the protocol: #{e}|] >> terminateProcess c.process
       Right Nothing -> go buf
       Right (Just (frame, rest)) -> route frame >> drain rest
     route = \case
@@ -241,13 +263,13 @@ readLoop logLine cfg c hout = go ""
         -- Blocks while the reader of that stream is behind: the pipe pushes back.
         for_ mq \q -> atomically (writeTBQueue q (if BS.null bytes then Nothing else Just bytes))
       JsonFrame body -> case messageFromJSON body of
-        Left e -> logLine [i|backend plugin "#{configName cfg}" sent bad JSON: #{e}|]
+        Left e -> logLine [i|plugin "#{configName cfg}" sent bad JSON: #{e}|]
         Right (Response rid r) -> atomically do
           m <- readTVar c.pending
           for_ (Map.lookup rid m) \v -> putTMVar v r
           writeTVar c.pending (Map.delete rid m)
         Right (Notification "log" v) -> logLine [i|[#{configName cfg}] #{logText v}|]
-        Right _ -> logLine [i|backend plugin "#{configName cfg}" sent a request; plugins only answer|]
+        Right _ -> logLine [i|plugin "#{configName cfg}" sent a request; plugins only answer|]
     logText = \case
       String s -> txt_take 2000 s
       v        -> txt_take 2000 (txt_show v)
@@ -284,7 +306,7 @@ stopConnection c = do
 
 
 unavailable :: RpcError
-unavailable = RpcError { code = -32001, message = "the backend plugin is unavailable", kind = Just "unavailable" }
+unavailable = RpcError { code = -32001, message = "the plugin is unavailable", kind = Just "unavailable" }
 
 
 ------------------------------------------------------------
@@ -315,17 +337,17 @@ register c = do
   pure (rid, v)
 
 
-connection :: Plugin -> IO Connection
+connection :: Plugin m -> IO Connection
 connection plugin = readTVarIO plugin.conn >>= maybe (throwIO (toNoodleOSError plugin unavailable)) pure
 
 
 -- | A request; its answer, or the plugin's error as a NoodleOSError.
-request :: Plugin -> Text -> Value -> IO Value
+request :: Plugin m -> Text -> Value -> IO Value
 request plugin method params = do
   c <- connection plugin
   r <- timeout requestTimeout (rawRequest c method params)
   case r of
-    Nothing         -> throwIO (NoodleOSError TargetError [i|backend plugin "#{nameOf plugin}" didn't answer #{method}|])
+    Nothing         -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't answer #{method}|])
     Just (Left e)   -> throwIO (toNoodleOSError plugin e)
     Just (Right v)  -> pure v
 
@@ -333,7 +355,7 @@ request plugin method params = do
 -- | A request; its answer, or the plugin's error as it sent it (to tell
 -- "not found" from other failures). A timeout or a plugin that's down is
 -- `unavailable`.
-requestEither :: Plugin -> Text -> Value -> IO (Either RpcError Value)
+requestEither :: Plugin m -> Text -> Value -> IO (Either RpcError Value)
 requestEither plugin method params =
   readTVarIO plugin.conn >>= \case
     Nothing -> pure (Left unavailable)
@@ -342,7 +364,7 @@ requestEither plugin method params =
 
 -- | A request whose answer is bytes: they arrive on a stream noodleOS numbers
 -- (the `stream` param), then the response.
-requestRead :: Plugin -> Text -> (Int -> Value) -> ConduitT () ByteString (ResourceT IO) ()
+requestRead :: Plugin m -> Text -> (Int -> Value) -> ConduitT () ByteString (ResourceT IO) ()
 requestRead plugin method params =
   bracketP open close \(c, rid, v, q) -> do
     liftIO (send c (JsonFrame (encodeMessage (Request rid method (params rid)))))
@@ -351,7 +373,7 @@ requestRead plugin method params =
     let loop = do
           next <- liftIO (timeout streamIdleTimeout (atomically ((Left <$> readTBQueue q) `orElse` (Right <$> readTMVar v))))
           case next of
-            Nothing              -> liftIO (throwIO (NoodleOSError TargetError [i|backend plugin "#{nameOf plugin}" stopped sending data|]))
+            Nothing              -> liftIO (throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" stopped sending data|]))
             Just (Left (Just b)) -> yield b >> loop
             Just (Left Nothing)  -> liftIO (answer v)
             Just (Right r)       -> either (liftIO . throwIO . toNoodleOSError plugin) (const (pure ())) r
@@ -370,14 +392,14 @@ requestRead plugin method params =
     answer v = do
       r <- timeout requestTimeout (atomically (readTMVar v))
       case r of
-        Nothing        -> throwIO (NoodleOSError TargetError [i|backend plugin "#{nameOf plugin}" didn't finish #{method}|])
+        Nothing        -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't finish #{method}|])
         Just (Left e)  -> throwIO (toNoodleOSError plugin e)
         Just (Right _) -> pure ()
 
 
 -- | A request that sends bytes: its data frames follow it, under the write
 -- lock, so they're never mixed with other frames; then wait for the answer.
-requestWrite :: Plugin -> Text -> (Int -> Value) -> ConduitT () ByteString (ResourceT IO) () -> IO Value
+requestWrite :: BackendPlugin -> Text -> (Int -> Value) -> ConduitT () ByteString (ResourceT IO) () -> IO Value
 requestWrite plugin method params source = do
   c <- connection plugin
   (rid, v) <- register c
@@ -404,7 +426,7 @@ requestWrite plugin method params source = do
     Right () -> do
       r <- timeout requestTimeout (atomically (readTMVar v))
       case r of
-        Nothing         -> throwIO (NoodleOSError TargetError [i|backend plugin "#{nameOf plugin}" didn't answer #{method}|])
+        Nothing         -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't answer #{method}|])
         Just (Left e)   -> throwIO (toNoodleOSError plugin e)
         Just (Right x)  -> pure x
   where
@@ -415,12 +437,12 @@ requestWrite plugin method params source = do
 
 
 -- | Remember a target so it's reopened if the plugin restarts.
-rememberTarget :: Plugin -> Text -> Value -> IO ()
+rememberTarget :: Plugin m -> Text -> Value -> IO ()
 rememberTarget plugin tid cfg = atomically (modifyTVar' plugin.opened (Map.insert tid cfg))
 
 
 -- | A plugin's error, in noodleOS's terms; the message is the plugin's, shown to the user.
-toNoodleOSError :: Plugin -> RpcError -> NoodleOSError
+toNoodleOSError :: Plugin m -> RpcError -> NoodleOSError
 toNoodleOSError _ e = NoodleOSError kind' (txt_unpack (txt_take 500 e.message))
   where
     kind' = case e.kind of

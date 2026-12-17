@@ -18,7 +18,7 @@ import Data.Vector qualified as Vector
 import NoodleOS.Backend.Types
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), request, requestEither, requestRead, requestWrite)
+import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), request, requestEither, requestRead, requestWrite)
 import NoodleOS.Sidecar.Protocol (RpcError(..))
 import NoodleOS.Sidecar.Shapes (fileInfoFromJSON)
 import NoodleOS.Storage (Storage(..), invalidFileName, zipFolder)
@@ -28,7 +28,7 @@ import Target.Sidecar qualified as Target
 import Target.Types (toText)
 
 
-backendFor :: Plugin -> Backend Sidecar
+backendFor :: BackendPlugin -> Backend Sidecar
 backendFor plugin = Backend
   { name         = plugin.config.typeName
   , label        = plugin.manifest.label

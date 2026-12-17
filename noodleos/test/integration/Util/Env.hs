@@ -90,6 +90,7 @@ defaultEnv = do
           , addedPlugins    = addedPluginsVar
           , addedJsPlugins    = addedJsVar
           , backendPlugins    = []
+          , authPlugins       = []
           , addedTargets    = addedTargetsVar
           , staticTargetIds   = set_singleton tid
           , store             = store

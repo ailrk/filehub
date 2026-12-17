@@ -57,7 +57,8 @@ data Grant = Grant
 data User = User
   { name     :: Text
   , email    :: Maybe Text            -- ^ an OIDC user's, lower case: who may sign in as them
-  , provider :: Maybe Text            -- ^ …through which provider (its name); Nothing: any of them
+  , provider :: Maybe Text            -- ^ who vouches for them. With an email: the OIDC provider (Nothing: any).
+                                      --   Without: the auth plugin that checks their password (Nothing: noodleOS does)
   , password :: Maybe PasswordHash    -- ^ a password user's
   , admin    :: Bool
   , grants   :: [Grant]

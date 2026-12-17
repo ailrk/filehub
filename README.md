@@ -17,6 +17,8 @@ It's a single binary with no database. Configure it with command line flags or a
   shows up as a tab in the sidebar. S3 buckets are browsed by folder, like a normal disk.
 - **Backend plugins** for any other storage: a program in any language that noodleOS
   starts and talks to over stdin and stdout.
+- **Logins your way:** users with passwords, single sign-on (OpenID Connect), or an
+  **auth plugin** that checks passwords against the directory you already have.
 - **The usual file operations:** upload (button or drag and drop), new file or folder,
   rename, delete, copy, cut and paste, drag files into folders. Copy and paste works
   between folders and buckets too.
@@ -314,6 +316,44 @@ providers never send that claim. If yours verifies its users' emails anyway, set
 
 Logging in also turns on desktop sync between devices (see [The desktop](#the-desktop)).
 
+### Auth plugins
+
+If your people's passwords already live somewhere (LDAP, a company directory, a file), an
+**auth plugin** lets noodleOS ask there instead of keeping passwords of its own. Like a
+backend plugin, it's a program in any language that noodleOS starts and talks to over its
+stdin and stdout. [`examples/auth-plugin/passwords.py`](examples/auth-plugin/passwords.py)
+is a complete one in about 120 lines of standard-library Python.
+
+```toml
+[[auth_plugin]]
+name    = "passwords"                 # what the users made through it are bound to
+command = ["python3", "examples/auth-plugin/passwords.py", "/etc/noodleos/passwords"]
+env     = []                          # the only variables it sees (plus PATH and HOME)
+```
+
+In the Users tool, an admin adds someone and picks the plugin as how they sign in. That
+person logs in on the ordinary login page, with their name and password; noodleOS asks
+the plugin whether the password is theirs, and keeps none for them.
+
+- **The plugin only checks passwords.** Who exists, who is an admin and what each may do
+  is still said in noodleOS: someone the plugin knows but no admin added doesn't get in.
+- **Each user has one way in.** A user made through a plugin is checked by that plugin
+  only; everyone else is checked by noodleOS as before.
+- **If the plugin is down**, its users are told their password couldn't be checked, and
+  noodleOS starts the plugin again. Keep an admin with a password of noodleOS's own, so
+  you're never locked out.
+
+The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
+[Backend plugins](#backend-plugins)), with two requests:
+
+| Request | Params | Result |
+|---|---|---|
+| `initialize` | `{"protocol": 1}` | `{"protocol": 1, "kind": "auth", "label": "Company directory", "icon": "bx-id-card"}` (`icon` is optional) |
+| `verify` | `{"username": "alice", "password": "…"}` | `{"ok": true}` or `{"ok": false}` |
+
+Only `{"ok": true}` lets someone in. An error, or any other answer, counts as "couldn't be
+checked", never as a yes. Auth plugins are set in the config file only.
+
 ### Users and permissions
 
 **Admins** may do everything, and they manage everyone else. The first is made with the
@@ -344,7 +384,7 @@ points to must be granted too. Settings (targets, plugins, defaults) is for admi
 - **Sessions:** the Users tool shows where each user is signed in, and can log them out
   everywhere. Removing a user, or changing their password, does that too.
 
-A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
+A user signs in with a password the admin sets (or one an [auth plugin](#auth-plugins) checks), or through OIDC: then the admin adds them by
 **email**, and only emails added get in. With several providers, the admin says which one
 a user signs in through, so the same email at another provider isn't them. (To be the
 first admin through OIDC, give your email instead of a password on the setup page.) A

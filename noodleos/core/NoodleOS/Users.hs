@@ -65,7 +65,8 @@ hashPassword p = liftIO do
     >>= maybe (throwIO (userError "can't hash the password")) (pure . PasswordHash)
 
 
--- | Is this the password of a user an admin made?
+-- | Is this the password noodleOS keeps for a user an admin made? (One made
+-- through an auth plugin has none here: see NoodleOS.Auth.Method.)
 checkPassword :: Users -> Text -> Text -> Bool
 checkPassword users name password =
   case map_lookup (passwordUserId name) users >>= (.password) of

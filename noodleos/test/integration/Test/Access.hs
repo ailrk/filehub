@@ -338,7 +338,7 @@ spec = describe "Access" do
     zedHash <- Users.hashPassword "zed-password"
     run env (Users.putUser (Users.passwordUserId "zed") User
       { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, grants = [] })
-    isJust <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "zed" "zed-password")) `shouldReturn` True
+    either (const False) (const True) <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "zed" "zed-password")) `shouldReturn` True
     -- A new user can't take a name someone has, whatever they sign in with, in any case.
     let adding v = runNoodleOS env (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object v)) <&> \case
           Left (HTTPError _) -> "refused" :: String

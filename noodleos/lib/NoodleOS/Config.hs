@@ -33,6 +33,7 @@ data Config f = Config
   , pluginJsFiles         :: [FilePath]
   , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs noodleOS starts (config files only)
+  , authPlugins           :: [PluginConfig]     -- ^ [[auth_plugin]]: programs that check passwords (config files only)
   , stateFile             :: Maybe FilePath     -- ^ `state = "…"`: the state file (--state wins over it)
   , trustProxy            :: Maybe Bool         -- ^ `trust_proxy`: noodleOS is behind a reverse proxy; believe X-Forwarded-For
   , setupSecret           :: Maybe Text         -- ^ `setup_secret`: makes the first admin, in the browser (or NOODLEOS_SETUP_SECRET)
@@ -71,13 +72,14 @@ instance Semigroup (Config Maybe) where
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
+    , authPlugins           = a.authPlugins <> b.authPlugins
     , stateFile             = b.stateFile <|> a.stateFile
     , trustProxy            = b.trustProxy <|> a.trustProxy
     , setupSecret           = b.setupSecret <|> a.setupSecret
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty [] [] [] Nothing Nothing Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty [] [] [] [] Nothing Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -96,6 +98,7 @@ merge cfg1 cfg2 = do
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   let backendPlugins       = cfg1.backendPlugins <> cfg2.backendPlugins
+      authPlugins          = cfg1.authPlugins <> cfg2.authPlugins
   let stateFile            = cfg2.stateFile <|> cfg1.stateFile
   let trustProxy           = cfg2.trustProxy <|> cfg1.trustProxy
   pure
@@ -113,6 +116,7 @@ merge cfg1 cfg2 = do
       , pluginJsFiles         = pluginJsFiles
       , jsPlugins             = jsPlugins
       , backendPlugins        = backendPlugins
+      , authPlugins           = authPlugins
       , stateFile             = stateFile
       , trustProxy            = trustProxy
       , setupSecret           = cfg2.setupSecret <|> cfg1.setupSecret

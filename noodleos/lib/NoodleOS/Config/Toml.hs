@@ -83,6 +83,7 @@ decodeConfig tbl = do
   jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
   backendPluginTbls     <- Toml.getArrayOfTables "backend_plugin" tbl
   backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
+  authPlugins           <- Toml.getArrayOfTables "auth_plugin" tbl >>= traverse decodeAuthPlugin
   stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
   trustProxy            <- Toml.getOptBool "trust_proxy" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
@@ -102,6 +103,7 @@ decodeConfig tbl = do
     , pluginJsFiles         = pluginJsFiles
     , jsPlugins             = jsPlugins
     , backendPlugins        = backendPlugins
+    , authPlugins           = authPlugins
     , stateFile             = stateFile
     , trustProxy            = trustProxy
     , setupSecret           = setupSecret
@@ -127,6 +129,18 @@ decodeBackendPlugin tbl = do
   env     <- Toml.getStringArray "env" tbl
   when (null command) (Left (TomlError ("backend_plugin " <> typ <> ": command is empty")))
   pure PluginConfig { typeName = typ, command = command, env = env }
+
+
+-- | An [[auth_plugin]]: its name (what the users made through it are bound
+-- to), the program to start, and the environment variables it may see.
+decodeAuthPlugin :: TomlTable -> Either TomlError PluginConfig
+decodeAuthPlugin tbl = do
+  name    <- Toml.getText "name" tbl
+  command <- Toml.getStringArray "command" tbl
+  env     <- Toml.getStringArray "env" tbl
+  when (null command) (Left (TomlError ("auth_plugin " <> name <> ": command is empty")))
+  when (name == "password") (Left (TomlError "auth_plugin: \"password\" is noodleOS's own way; give the plugin another name"))
+  pure PluginConfig { typeName = name, command = command, env = env }
 
 
 decodeOIDC :: TomlTable -> Either TomlError Auth.OIDC.Provider

@@ -37,7 +37,7 @@
   function open(ui) {
     const win = ui.window({ title: 'Users', width: 680, height: 560 });
     win.body.classList.add('users-tool');
-    let state = { users: [], people: [], providers: [], targets: [], rights: [] };
+    let state = { users: [], people: [], providers: [], authPlugins: [], targets: [], rights: [] };
 
     const send = async (method, path, body) => {
       const r = await ui.fetch(path, {
@@ -93,7 +93,9 @@
       drawGrants();
       const admin = toggle('users-switch', draft.admin, 'Admin', 'An admin may do everything, and manages everyone else',
         on => { draft.admin = on; dirty(); drawGrants(); });
-      const password = draft.email ? null
+      // Their password is kept here only if noodleOS checks it itself: not for
+      // someone who signs in through OIDC, or whose password an auth plugin checks.
+      const password = draft.email || draft.provider ? null
         : h('input', { class: 'form-control users-password', type: 'password', placeholder: 'New password', autocomplete: 'new-password' });
       if (password) password.oninput = dirty;
       save.onclick = () => act(() => send('PUT', '/admin/users',
@@ -123,7 +125,9 @@
             h('div', { class: 'users-name', title: draft.name }, draft.name),
             h('div', { class: 'users-login' }, ...(draft.email
               ? [icon('bx-log-in-circle'), draft.email + (draft.provider ? ` · ${draft.provider}` : '')]
-              : [icon('bx-key'), 'Password login']))),
+              : draft.provider
+                ? [icon('bx-id-card'), 'Password, checked by ' + (state.authPlugins.find(p => p.name === draft.provider)?.label ?? `${draft.provider} (not running)`)]
+                : [icon('bx-key'), 'Password login']))),
           admin),
         grants,
         signedIn,
@@ -131,31 +135,38 @@
     };
 
     // --- A new user ---------------------------------------------------------
+    // How they sign in: a password noodleOS keeps, a password an auth plugin
+    // checks (then only their name is needed here), or an email through OIDC.
     const newUserForm = () => {
       const name = h('input', { class: 'form-control', placeholder: 'Name', 'aria-label': 'Name' });
-      const kind = h('select', { class: 'form-control', 'aria-label': 'How they sign in' },
-        h('option', { value: 'password' }, 'Password'), h('option', { value: 'email' }, 'Single sign-on (email)'));
+      const how = h('select', { class: 'form-control', 'aria-label': 'How they sign in' },
+        h('option', { value: 'password' }, 'Password'),
+        ...state.authPlugins.map(p => h('option', { value: 'plugin:' + p.name }, p.label)),
+        state.providers.length > 0 ? h('option', { value: 'email' }, 'Single sign-on (email)') : null);
       const secret = h('input', { class: 'form-control', type: 'password', placeholder: 'Password', autocomplete: 'new-password' });
       // Which provider an OIDC user signs in through: one of them, so the
       // same email at another provider isn't them. (With one provider, that one.)
       const provider = h('select', { class: 'form-control', hidden: true, title: 'The provider they sign in through' },
         ...state.providers.map(p => h('option', { value: p }, p)),
         state.providers.length > 1 ? h('option', { value: '' }, 'any provider') : null);
-      kind.onchange = () => {
-        secret.type = kind.value === 'password' ? 'password' : 'email';
-        secret.placeholder = kind.value === 'password' ? 'Password' : 'email@example.com';
+      const plugin = () => how.value.startsWith('plugin:') ? how.value.slice('plugin:'.length) : null;
+      how.onchange = () => {
+        secret.hidden = plugin() !== null;   // the plugin has their password
+        secret.type = how.value === 'email' ? 'email' : 'password';
+        secret.placeholder = how.value === 'email' ? 'email@example.com' : 'Password';
         secret.value = '';
-        provider.hidden = !(kind.value === 'email' && state.providers.length > 1);
+        provider.hidden = !(how.value === 'email' && state.providers.length > 1);
       };
       const add = h('button', { class: 'btn btn-accent' }, icon('bx-user-plus'), 'Add');
       add.onclick = () => act(() => send('PUT', '/admin/users', {
         name: name.value,
-        [kind.value]: secret.value,
-        provider: kind.value === 'email' ? provider.value || undefined : undefined,
+        password: how.value === 'password' ? secret.value : undefined,
+        email: how.value === 'email' ? secret.value : undefined,
+        provider: plugin() ?? (how.value === 'email' ? provider.value || undefined : undefined),
         admin: false,
         grants: [],
       }));
-      return h('div', { class: 'users-new' }, name, kind, secret, provider, add);
+      return h('div', { class: 'users-new' }, name, how, secret, provider, add);
     };
 
     // --- Shared desktops ------------------------------------------------------

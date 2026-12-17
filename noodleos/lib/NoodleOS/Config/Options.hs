@@ -168,6 +168,7 @@ config =
   <*> many pluginJsFile
   <*> pure []   -- JavaScript added in Settings: only in an export of it
   <*> pure []   -- backend plugins: config files only
+  <*> pure []   -- auth plugins: config files only
   <*> pure Nothing   -- the state file: --state, given apart (Options.statePath)
   <*> optional trustProxy
   <*> pure Nothing   -- the setup secret: config files or the environment, not a flag (flags show in process lists)

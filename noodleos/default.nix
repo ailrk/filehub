@@ -5,8 +5,8 @@
 , file-embed, filepath, hashable, hspec, hspec-wai, http-api-data
 , http-client, http-client-tls, http-conduit, http-types, jwt, lib
 , log-base, lucid, mime-types, mtl, network-uri, noodleos-sidecar
-, optparse-applicative, psqueues, QuickCheck, random, resourcet
-, scientific, servant, servant-client, servant-conduit
+, optparse-applicative, process, psqueues, QuickCheck, random
+, resourcet, scientific, servant, servant-client, servant-conduit
 , servant-event-stream, servant-lucid, servant-multipart
 , servant-server, split, sqlite-simple, stm, string-interpolate
 , suspend, template-haskell, text, time, timers, transformers
@@ -40,7 +40,7 @@ mkDerivation {
   testHaskellDepends = [
     aeson base breakpoint bytestring conduit containers directory
     filepath hspec hspec-wai http-api-data http-client-tls http-types
-    jwt log-base lucid network-uri noodleos-sidecar QuickCheck
+    jwt log-base lucid network-uri noodleos-sidecar process QuickCheck
     sqlite-simple text time unliftio uri-encode uuid wai-extra
   ];
   benchmarkHaskellDepends = [

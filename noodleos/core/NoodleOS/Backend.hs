@@ -35,7 +35,7 @@ import NoodleOS.Backend.File qualified as File
 import NoodleOS.Backend.S3 qualified as S3
 import NoodleOS.Backend.WebDAV qualified as WebDAV
 import NoodleOS.Backend.Sidecar qualified as Sidecar
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
+import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..))
 import NoodleOS.Backend.Types
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Storage (Storage)
@@ -55,12 +55,12 @@ backends =
 
 
 -- | The built-in backends, then one per backend plugin.
-allBackends :: [Plugin] -> [SomeBackend]
+allBackends :: [BackendPlugin] -> [SomeBackend]
 allBackends plugins = backends <> [ SomeBackend (Sidecar.backendFor p) | p <- plugins ]
 
 
 -- | The backend of a [[target]] `type`, among the built-in ones and the plugins'.
-lookupBackend :: [Plugin] -> Text -> Maybe SomeBackend
+lookupBackend :: [BackendPlugin] -> Text -> Maybe SomeBackend
 lookupBackend plugins n = find (\(SomeBackend b) -> b.name == n) (allBackends plugins)
 
 
@@ -109,14 +109,14 @@ checkTarget typ tbl = case lookupBackend [] typ of
 -- | `openTarget`, for the targets in the config when noodleOS starts: a backend
 -- plugin's target that won't open yet is kept, not connected, and tried again
 -- when it's used (Target.Sidecar), so a network or a token can't stop noodleOS.
-openTargetAtStartup :: (MonadLog m, MonadIO m) => [Plugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
+openTargetAtStartup :: (MonadLog m, MonadIO m) => [BackendPlugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
 openTargetAtStartup plugins typ tbl = case filter (\p -> p.config.typeName == typ) plugins of
   (p : _) | isNothing (lookupBuiltin typ) -> Right . AnyTarget <$> Target.initializeOrPending SidecarConfig { plugin = p, settings = tbl }
   _ -> openTarget plugins typ tbl
   where lookupBuiltin = lookupBackend []
 
 
-openTarget :: (MonadLog m, MonadIO m) => [Plugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
+openTarget :: (MonadLog m, MonadIO m) => [BackendPlugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
 openTarget plugins typ tbl = case lookupBackend plugins typ of
   Nothing              -> pure (Left ("unknown target type: " <> typ <> " (not built in, and no [[backend_plugin]] provides it)"))
   -- Matched, not b.initialize: a field polymorphic in m has no HasField.

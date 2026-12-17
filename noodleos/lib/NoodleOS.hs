@@ -48,7 +48,8 @@ import NoodleOS.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin, stopPlugin)
+import NoodleOS.Auth.Plugin (AuthManifest(..), authManifest)
+import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), backendManifest, startPlugin, stopPlugin)
 import Control.Handle.Cache qualified as Cache
 import Control.Handle.LockManager qualified as LockManager
 
@@ -124,13 +125,30 @@ main = Log.withColoredStdoutLogger \logger -> do
       if | isJust (Backend.lookupBackend started typ) -> do
              logAttention_ [i|backend_plugin "#{typ}": that target type is already taken; not starting it|]
              pure started
-         | otherwise -> liftIO (startPlugin logLine cfg) >>= \case
+         | otherwise -> liftIO (startPlugin backendManifest logLine cfg) >>= \case
              Left e  -> logAttention_ e >> pure started
              Right p -> do
                let label = p.manifest.label
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: Settings can't add one
+
+  -- Auth plugins: programs that check passwords (NoodleOS.Auth.Method). One
+  -- that won't start is logged and left out: its users can't log in until it does.
+  authPluginsList <- runLogT "plugins" logger verbosity do
+    let logLine t = runLogT "plugins" logger verbosity (logInfo_ t)
+    foldM (\started cfg -> do
+      let name = cfg.typeName
+      if | any (\p -> p.config.typeName == name) started -> do
+             logAttention_ [i|auth_plugin "#{name}": there are two by that name; not starting the second|]
+             pure started
+         | otherwise -> liftIO (startPlugin authManifest logLine cfg) >>= \case
+             Left e  -> logAttention_ e >> pure started
+             Right p -> do
+               let label = p.manifest.label
+               logInfo_ [i|auth_plugin "#{name}": started (#{label})|]
+               pure (started <> [p]))
+      [] fileConfig.authPlugins
 
   -- Sessions from before a restart come back when their browser does
   -- (Session.restoreSession); expired ones, and their users, are dropped now.
@@ -139,7 +157,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
   -- Stopped as noodleOS stops (Ctrl+C included), while the logger is still there:
   -- otherwise their supervisors outlive it, and start them again.
-  flip finally (Session.flushSessions sessionPool >> traverse_ stopPlugin backendPluginsList >> store.close) do
+  flip finally (Session.flushSessions sessionPool >> traverse_ stopPlugin backendPluginsList >> traverse_ stopPlugin authPluginsList >> store.close) do
     env <- do
       activeUserPool <- ActiveUser.new (store.collection Store.ActiveUsers)
 
@@ -185,7 +203,7 @@ main = Log.withColoredStdoutLogger \logger -> do
           setupSecret   = mfilter (not . txt_null) ((txt_pack <$> envSecret) <|> configSecret)
           hasAdmin      = any (.admin) (map_elems users)
           -- Without a secret, users or OIDC, noodleOS asks no one who they are.
-          loginRequired = isJust setupSecret || not (map_null users) || not (null providers)
+          loginRequired = isJust setupSecret || not (map_null users) || not (null providers) || not (null fileConfig.authPlugins)
       when (loginRequired && not hasAdmin && isNothing setupSecret) $
         throwIO (userError "There's no admin, and no way to make one: set setup_secret in the config (or NOODLEOS_SETUP_SECRET), then open noodleOS and make the first admin there")
       when (recover && isNothing setupSecret) $
@@ -255,6 +273,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , addedPlugins    = addedPluginsVar
         , addedJsPlugins    = addedJsVar
         , backendPlugins    = backendPluginsList
+        , authPlugins       = authPluginsList
         , addedTargets    = addedTargetsVar
         , staticTargetIds   = staticTids
         , store             = store

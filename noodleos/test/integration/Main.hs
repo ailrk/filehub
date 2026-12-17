@@ -3,6 +3,7 @@ module Main where
 
 import Test.Api.File qualified
 import Test.Api.Login qualified
+import Test.AuthPlugin qualified
 import Test.Api.Setup qualified
 import Test.Api.Workspace qualified
 import Test.Api.Settings qualified
@@ -26,6 +27,7 @@ main = hspecWith
   ) do
     Test.Api.File.spec
     Test.Api.Login.spec
+    Test.AuthPlugin.spec
     Test.Api.Setup.spec
     Test.Api.Workspace.spec
     Test.Api.Settings.spec

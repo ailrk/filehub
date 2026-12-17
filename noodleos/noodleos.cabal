@@ -218,7 +218,9 @@ library noodleos-core
                           scientific
   exposed-modules:
                           NoodleOS.ActiveUser
+                          NoodleOS.Auth.Method
                           NoodleOS.Auth.OIDC
+                          NoodleOS.Auth.Plugin
                           NoodleOS.Auth.Simple
                           NoodleOS.Auth.Types
                           NoodleOS.Desktop
@@ -375,6 +377,7 @@ test-suite noodleos_test_integration
                           Test.RateLimit
                           Test.Api.Login
                           Test.Api.Setup
+                          Test.AuthPlugin
                           Test.Api.File
                           Test.Api.Workspace
                           Test.Api.Settings
@@ -388,6 +391,7 @@ test-suite noodleos_test_integration
                         , bytestring
                         , containers
                         , directory
+                        , process
                         , noodleos
                         , filepath
                         , hspec

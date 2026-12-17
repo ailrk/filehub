@@ -25,7 +25,8 @@ import NoodleOS.Session.Types qualified as Session
 import NoodleOS.SharedLink (SharedLinkPool)
 import NoodleOS.Theme (Theme, CustomTheme)
 import Log (Logger, LogLevel)
-import NoodleOS.Sidecar.Client (Plugin)
+import NoodleOS.Auth.Plugin (AuthPlugin)
+import NoodleOS.Sidecar.Client (BackendPlugin)
 import Network.HTTP.Client qualified as HTTP
 import Target.Types (AnyTarget, TargetId)
 import Control.Handle.Cache (Cache)
@@ -97,7 +98,9 @@ data Env = Env
     -- JavaScript plugins added in Settings (kept in the state file).
   , addedJsPlugins    :: TVar [JsPluginSource]
     -- Backend plugins noodleOS started ([[backend_plugin]]): more target types.
-  , backendPlugins    :: [Plugin]
+  , backendPlugins    :: [BackendPlugin]
+    -- Programs that check passwords for the users made through them (NoodleOS.Auth.Method).
+  , authPlugins       :: [AuthPlugin]
     -- The targets added in Settings (also in `targets`; kept in the state file).
   , addedTargets    :: TVar [AnyTarget]
     -- TargetIds present at startup (from file/CLI config); cannot be removed via UI.
