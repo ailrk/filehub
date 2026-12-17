@@ -37,6 +37,7 @@ import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
 import * as Presence from './hdesktop/presence.js';
 import './theme.js';   // the light/dark toggle
+import * as Sidebar from './sidebar.js';
 import * as PluginList from './hdesktop/pluginList.js';
 
 const balloonWaitTime = 2000;
@@ -59,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.body.addEventListener('noodleos:sessionExpired', onSessionExpired);
 
   document.addEventListener('click', onActionClick);
+  Sidebar.init();
 
   if (display === 'Desktop') {
     Wallpaper.init();
