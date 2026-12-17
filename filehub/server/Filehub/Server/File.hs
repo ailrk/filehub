@@ -37,7 +37,7 @@ import Filehub.Notification.Types (Notification(..), newTaskId)
 import Filehub.Server.File.Paste (paste)
 import Filehub.Server.File.Delete (delete)
 import Filehub.Server.UI qualified as UI
-import Filehub.Server.Util (withQueryParam)
+import Filehub.Server.Util (withQueryParam, contentDisposition)
 import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
 import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
@@ -336,8 +336,8 @@ download sessionId _ _ mTargetId clientPaths = do
 
       let name = takeFileName (dropTrailingPathSeparator (coerce absPath))
           disposition = case file.content of
-            Dir -> attachment (name <> ".zip")
-            _   -> attachment name
+            Dir -> contentDisposition "attachment" (name <> ".zip")
+            _   -> contentDisposition "attachment" name
 
       pure $ addHeader disposition conduit
 
@@ -371,7 +371,7 @@ download sessionId _ _ mTargetId clientPaths = do
               (pure ())
               (\_ -> removeFile zipPath)
               (\_ -> Conduit.sourceFile zipPath)
-      pure $ addHeader (attachment (txt_unpack tag <> ".zip")) conduit
+      pure $ addHeader (contentDisposition "attachment" (txt_unpack tag <> ".zip")) conduit
 
 
 upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload -> Maybe TargetId -> MultipartData Mem
@@ -568,20 +568,3 @@ requestedRange req fileSize =
       | s >= fileSize -> Unsatisfiable
       | otherwise     -> Partial s (fileSize - 1)
     _                 -> FullContent
-
-
--- | A Content-Disposition for downloading a file under this name: a quoted
--- ASCII fallback, plus the exact name percent-encoded as UTF-8 (RFC 6266).
-attachment :: FilePath -> String
-attachment name =
-  "attachment; filename=\"" <> map asciiSafe name <> "\"; filename*=UTF-8''" <> concatMap pctEncode (bs_unpack (txt_encode (txt_pack name)))
-  where
-    asciiSafe c
-      | c == '"' || c == '\\' || c < ' ' || c > '~' = '_'
-      | otherwise                                    = c
-    pctEncode w
-      | isAttrChar w = [toEnum (fromIntegral w)]
-      | otherwise    = printf "%%%02X" w
-    -- RFC 5987 attr-char: letters, digits and !#$&+-.^_`|~
-    isAttrChar w = let c = toEnum (fromIntegral w) :: Char
-                    in w < 128 && (isAsciiUpper c || isAsciiLower c || isDigit c || c `elem` ("!#$&+-.^_`|~" :: String))

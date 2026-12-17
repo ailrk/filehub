@@ -3,12 +3,14 @@
 module Filehub.Server.Util
   ( withQueryParam
   , throttle
+  , contentDisposition
   )
   where
 
 import Filehub.Prelude
 import Filehub.Error (FilehubError (..))
-import Prelude hiding (elem)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Text.Printf (printf)
 import Prelude hiding (readFile)
 import Servant.Server (err400)
 import Filehub.Monad (Filehub)
@@ -37,3 +39,21 @@ throttle idx total action
           interval = max 1 (total `div` steps)
       in
           when (idx `rem` interval == 0 || idx == total) action
+
+
+-- | A Content-Disposition ("attachment" or "inline") for a file of this name: a quoted
+-- ASCII fallback, plus the exact name percent-encoded as UTF-8 (RFC 6266).
+contentDisposition :: String -> FilePath -> String
+contentDisposition kind name =
+  kind <> "; filename=\"" <> map asciiSafe name <> "\"; filename*=UTF-8''" <> concatMap pctEncode (bs_unpack (txt_encode (txt_pack name)))
+  where
+    asciiSafe c
+      | c == '"' || c == '\\' || c < ' ' || c > '~' = '_'
+      | otherwise                                    = c
+    pctEncode w
+      | isAttrChar w = [toEnum (fromIntegral w)]
+      | otherwise    = printf "%%%02X" w
+    -- RFC 5987 attr-char: letters, digits and !#$&+-.^_`|~
+    isAttrChar w = let c = toEnum (fromIntegral w) :: Char
+                    in w < 128 && (isAsciiUpper c || isAsciiLower c || isDigit c || c `elem` ("!#$&+-.^_`|~" :: String))
+

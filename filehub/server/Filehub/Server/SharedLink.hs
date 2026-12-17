@@ -32,7 +32,7 @@ import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
 import Filehub.Session (SessionId(..), Session(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot)
-import Filehub.Server.Util (withQueryParam)
+import Filehub.Server.Util (withQueryParam, contentDisposition)
 import Target.Types (TargetId)
 import Filehub.SharedLink
 import Filehub.Sort (sortFiles, SortFileBy(..))
@@ -136,9 +136,7 @@ sharedFile sessionId mClientPermit _ hash inline mClientPath = do
                   conduit <- storage.download absPath
                   let ClientPath cp = clientPath
                       filename      = takeFileName (coerce cp)
-                      disposition   = if inline
-                                        then "inline; filename=" ++ filename
-                                        else "attachment; filename=" ++ filename
+                      disposition   = contentDisposition (if inline then "inline" else "attachment") filename
                   pure $ addHeader disposition conduit
 
 
