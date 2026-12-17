@@ -27,6 +27,7 @@ module Filehub.SharedLink
   ) where
 
 import Filehub.Prelude
+import Filehub.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import Crypto.Hash.SHA256 qualified as SHA256
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo)
@@ -92,6 +93,10 @@ data SharedLink = SharedLink
   , readonly    :: Bool
   , revoked     :: Bool
   , targetId    :: TargetId
+    -- | Who made it. The link can do no more than they can: it stops working
+    -- when they may no longer share its file. Nothing: made without logins,
+    -- or before links had makers.
+  , creator     :: Maybe AuthId
   }
 
 
@@ -145,6 +150,7 @@ createSharedLink file tgtId linkType readonly mPasscode = do
     , readonly    = readonly
     , revoked     = False
     , targetId    = tgtId
+    , creator     = Nothing
     }
 
 
@@ -282,6 +288,7 @@ instance ToJSON StoredLink where
     , "readonly"    .= l.readonly
     , "revoked"     .= l.revoked
     , "target"      .= toText l.targetId
+    , "creator"     .= fmap authIdKey l.creator
     ]
 
 instance FromJSON StoredLink where
@@ -300,7 +307,8 @@ instance FromJSON StoredLink where
     readonly    <- o .: "readonly"
     revoked     <- o .: "revoked"
     targetId    <- o .: "target" >>= either (fail . txt_unpack) pure . parseUrlPiece
-    pure (StoredLink SharedLink { file, hash, createdAt, linkType, accessCount, passcode, readonly, revoked, targetId })
+    creator     <- (>>= authIdFromKey) <$> o .:? "creator"
+    pure (StoredLink SharedLink { file, hash, createdAt, linkType, accessCount, passcode, readonly, revoked, targetId, creator })
 
 
 newSharedLinkPermit :: MonadIO m => m SharedLinkPermit

@@ -13,6 +13,7 @@ module Filehub.Server.SharedLink
   , editLinkForm
   , shareLinkRow
   , updateLink
+  , linkStorage
   ) where
 
 import Filehub.Prelude
@@ -32,10 +33,12 @@ import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
 import Filehub.Session (SessionId(..), Session(..), TargetView(..), TargetSessionData(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot, getTarget)
-import Filehub.Access (Right(Share), allows, denied)
+import Data.Set qualified as Set
+import Filehub.Access (Access(..), Right(..), accessFor, allows, denied, guardStorage)
+import Filehub.Env (hasNoLogin)
 import Control.Monad (filterM)
 import Filehub.Server.Util (withQueryParam, contentDisposition)
-import Target.Types (TargetId)
+import Target.Types (AnyTarget, TargetId)
 import Filehub.SharedLink
 import Filehub.Sort (sortFiles, SortFileBy(..))
 import Filehub.Storage (Storage(..), readAll)
@@ -86,6 +89,8 @@ renderShared link mClientPath = do
     Just target -> do
       let root       = targetRoot target
           sharedRoot = link.file.path
+      -- Also for a single file's page: a link that no longer works shows nothing.
+      storage <- linkStorage link target
       case link.file.content of
         Regular ->
           pure (Template.Shared.sharedPage link target [link.file] mClientPath)
@@ -95,7 +100,6 @@ renderShared link mClientPath = do
                    Just cp -> do
                      p <- fromClientPathChecked root cp
                      pure (if isWithin sharedRoot p then p else sharedRoot)
-          storage <- targetStorageOf target
           files   <- sortFiles ByNameUp <$> storage.ls dir
           pure (Template.Shared.sharedPage link target files mClientPath)
 
@@ -130,7 +134,7 @@ sharedFile sessionId mClientPermit _ hash inline mClientPath = do
               absPath <- fromClientPathChecked root clientPath
               unless (isWithin sharedRoot absPath) $
                 throwIO (HTTPError err403 { errBody = "Path not within shared root" })
-              storage <- targetStorageOf target
+              storage <- linkStorage link target
               file    <- storage.get absPath
               case file.content of
                 Dir     -> throwIO (HTTPError err400 { errBody = "Cannot download a directory" })
@@ -170,7 +174,7 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
               absPath <- fromClientPathChecked root clientPath
               unless (isWithin sharedRoot absPath) $
                 throwIO (HTTPError err403 { errBody = "Path not within shared root" })
-              storage <- targetStorageOf target
+              storage <- linkStorage link target
               file    <- storage.get absPath
               case file.content of
                 Dir -> throwIO (HTTPError err400 { errBody = "Cannot preview a directory" })
@@ -181,6 +185,24 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
                       pure (Just (T.decodeUtf8With lenientDecode bytes))
                     else pure Nothing
                   pure (Template.Shared.sharedPreviewPage link target file clientPath mText)
+
+
+-- | What a visitor reaches through a link: its target's storage, narrowed
+-- to the link's file or folder (to list and read), and to what its maker may
+-- still do there. A link is its maker's right, handed on: when they may no
+-- longer share the file (the right was taken, or they were removed), the
+-- link stops working.
+linkStorage :: SharedLink -> AnyTarget -> Filehub (Storage Filehub)
+linkStorage link target = do
+  env   <- ask
+  users <- readTVarIO env.users
+  let scope  = Only [(link.file.path, Set.fromList [List, Read])]
+      makers = case link.creator of
+        Nothing  -> Everything
+        Just aid -> accessFor (hasNoLogin env) env.configAdmins users (Just aid) link.targetId (targetRoot target)
+  unless (allows makers Share link.file.path) do
+    throwIO (HTTPError err403 { errBody = "This link no longer works: whoever made it may not share this any more" })
+  guardStorage scope . guardStorage makers <$> targetStorageOf target
 
 
 singleUseConsumed :: SharedLink -> Bool
@@ -293,7 +315,8 @@ share sessionId _ mTargetId req = do
       file    <- storage.get absPath
       linkType <- mkLinkType req
       let mPasscode = SharedLinkPasscode <$> req.passcode
-      link <- createSharedLink file targetId linkType req.readonly mPasscode
+      me   <- withSession sessionId (pure . (.authId))
+      link <- (\l -> (l :: SharedLink) { creator = me }) <$> createSharedLink file targetId linkType req.readonly mPasscode
       addSharedLink link pool
       recordHistory sessionId (OpShare targetId req.file link.hash) True
       pure (Template.Shared.shareCreatedModal link.hash)
@@ -350,7 +373,8 @@ shareAuto sessionId confirmLogin mTargetId mClientPath = do
           needShare sessionId targetId absPath
           storage <- targetStorageOf target
           file    <- storage.get absPath
-          link    <- createSharedLink file targetId Indefinite True Nothing
+          me      <- withSession sessionId (pure . (.authId))
+          link    <- (\l -> (l :: SharedLink) { creator = me }) <$> createSharedLink file targetId Indefinite True Nothing
           addSharedLink link env.sharedLinkPool
           recordHistory sessionId (OpShare targetId clientPath link.hash) True
           let SharedLinkHash h = link.hash
