@@ -1,0 +1,10 @@
+/*
+ * Light or dark is the browser's choice (js/theme.ts): the page's root says
+ * which with data-theme, and both themes are in /theme.css (this file, then
+ * theme-dark.css and theme-light.css, or the config's own themes).
+ *
+ * What differs by theme in the markup (the toggle's icon and label) is there
+ * twice, and the other one is hidden here.
+ */
+:root[data-theme="dark"]  .theme-light-only,
+:root[data-theme="light"] .theme-dark-only { display: none; }

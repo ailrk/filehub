@@ -22,7 +22,6 @@ import NoodleOS.Plugin (StaticPlugin)
 import NoodleOS.Session (TargetSessionData(..), TargetView(..), Selected(..), Layout(..), ControlPanelState(..))
 import NoodleOS.Sort (SortFileBy(..))
 import NoodleOS.Template (TemplateContext(..))
-import NoodleOS.Theme (Theme(..))
 import NoodleOS.Types (Display(..))
 import Target.Types (AnyTarget(..), newDummyTarget)
 import System.IO.Unsafe (unsafePerformIO)
@@ -139,7 +138,6 @@ mkBenchCtxWith lay = do
     , display          = Desktop
     , sidebarCollapsed = False
     , layout           = lay
-    , theme            = Light
     , selected         = NoSelection
     , sortedBy         = ByNameUp
     , locale           = EN
@@ -150,4 +148,5 @@ mkBenchCtxWith lay = do
     , needsSetup       = False
     , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
     , plugins          = ([] :: [StaticPlugin])
+    , pluginJsFiles    = []
     }

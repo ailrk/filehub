@@ -83,6 +83,8 @@ import NoodleOS.Types
     , SessionId
     , Resolution(..)
     , Manifest
+    , Css
+    , JavaScript
     , LoginForm
     , SetupForm
     , MoveFile
@@ -156,12 +158,6 @@ data Api mode = Api
                           :> Header "Cookie" Text
                           :> QueryParam "error" Text
                           :> Get '[HTML] (Html ())
-
-
-  , loginToggleTheme      :: mode
-                          :- "login" :> "theme" :> "toggle"
-                          :> AuthProtect "session"
-                          :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" NoodleOSEvent ] (Html ()))
 
 
   -- Make the first admin, with the setup secret.
@@ -568,18 +564,10 @@ data Api mode = Api
 
 
 
-  , themeCss              :: mode
-                          :- "theme.css"
-                          :> AuthProtect "session"
-                          :> Get '[OctetStream] ByteString
-
-
-
-  , toggleTheme           :: mode
-                          :- "theme" :> "toggle"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> Get '[HTML] NoContent
+  -- Light or dark is the browser's choice (js/theme.ts): the server gives
+  -- both themes, and a script that picks one before the page paints.
+  , themeCss              :: mode :- "theme.css" :> Get '[Css] ByteString
+  , themeBoot             :: mode :- "theme.js"  :> Get '[JavaScript] Text
 
 
   , manifest              :: mode :- "manifest.json" :> Get '[Manifest] Value
@@ -804,10 +792,8 @@ type family HFromApi api where
   HFromApi ("upload" :> r)            = LinkConf
   HFromApi ("cancel" :> r)            = LinkConf
   HFromApi ("logout" :> r)            = LinkConf
-  HFromApi ("theme" :> r)             = LinkConf
   HFromApi ("target" :> r)            = LinkConf
   HFromApi ("sidebar" :> r)           = LinkConf
-  HFromApi ("login" :> "theme" :> r)  = LinkConf
   HFromApi ("settings" :> r)          = LinkConf
   HFromApi x                          = ()
 
@@ -830,12 +816,10 @@ apiLinksConf = emptyApiConf
   , cancel            = LinkConf Nothing None Nothing
   , toggleSidebar     = LinkConf Nothing None Nothing
   , sidebarUsage      = LinkConf (Just "this") OuterHTML Nothing
-  , toggleTheme       = LinkConf (Just "#index") OuterHTML Nothing
   , selectLayout      = LinkConf (Just "#index") OuterHTML Nothing
   , rename            = LinkConf (Just "#view") OuterHTML Nothing
   , sortTable         = LinkConf (Just "#index") OuterHTML Nothing
   , copy1             = LinkConf (Just "#control-panel") OuterHTML Nothing
-  , loginToggleTheme  = LinkConf (Just "#login") OuterHTML Nothing
   , move              = LinkConf Nothing None Nothing
   }
 

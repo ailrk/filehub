@@ -73,11 +73,14 @@ data CustomTheme = CustomTheme
 instance Debug CustomTheme where debug = show
 
 
-customTheme2Css :: CustomTheme -> ByteString
-customTheme2Css CustomTheme
+-- | A custom theme as CSS, standing in for the built-in light or dark one
+-- (the page's root says which is shown: see js/theme.ts).
+customTheme2Css :: Theme -> CustomTheme -> ByteString
+customTheme2Css theme CustomTheme
   { frontground, background1, background2, background3, primary, secondary, tertiary, dark, light } =
   [iii|
-    :root {
+    :root[data-theme="#{show theme}"] {
+        color-scheme: #{show theme};
         --frontground: #{frontground};
         --background1: #{background1};
         --background2: #{background2};

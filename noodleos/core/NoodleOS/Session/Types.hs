@@ -34,7 +34,6 @@ import NoodleOS.Notification.Types (TaskId)
 import NoodleOS.SharedLink (SharedLinkPermitSet)
 import NoodleOS.Sort (SortFileBy)
 import NoodleOS.Storage (Storage(..))
-import NoodleOS.Theme (Theme)
 import Servant (ToHttpApiData(..), FromHttpApiData(..))
 import Target.Types (AnyTarget, TargetId)
 import Text.Debug (Debug(..))
@@ -64,7 +63,6 @@ data Session = Session
   , copyState         :: CopyState
   , sidebarCollapsed  :: Bool
   , layout            :: Layout
-  , theme             :: Theme
   , locale            :: Locale
   , oidcFlow          :: Maybe SomeOIDCFlow
   , notifications     :: Notifier

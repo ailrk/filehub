@@ -11,7 +11,6 @@ module NoodleOS.Config
 
 import NoodleOS.Prelude
 import NoodleOS.Auth.Types qualified as Auth.OIDC
-import NoodleOS.Auth.Types qualified as Auth.Simple
 import NoodleOS.Locale (Locale (..))
 import NoodleOS.Plugin (StaticPlugins, JsPluginSource)
 import NoodleOS.Sidecar.Client (PluginConfig)

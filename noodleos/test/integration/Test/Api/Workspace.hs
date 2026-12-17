@@ -5,7 +5,6 @@ import Data.Aeson (Value (..), object, (.=), encode, decode)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Char8 qualified as BC
-import NoodleOS.Env (Env (..))
 import NoodleOS.Server qualified as NoodleOS
 import Network.HTTP.Types (methodGet, methodPost, methodPut)
 import Network.HTTP.Types.Header (hContentType, hCookie, hSetCookie)

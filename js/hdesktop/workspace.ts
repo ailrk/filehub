@@ -29,6 +29,7 @@ import { createWindow, WindowBadge, WindowHandle, WindowOptions } from '../widge
 import { i18n } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as Presence from './presence.js';
+import * as Theme from '../theme.js';
 import * as Doc from '../workspace/doc.js';
 import * as Text from '../workspace/text.js';
 import type { CableEnds, Live, TextOwner, WindowFields, WorkspaceDoc } from '../workspace/doc.js';
@@ -910,14 +911,14 @@ function makeTaskbarPanel(): HTMLElement {
   });
   panel.appendChild(lockBtn);
 
-  // Light or dark: the icon shows what a click switches to (see handleToggleTheme in main.ts).
-  const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+  // Light or dark (theme.ts): the icon and tooltip show what a click switches to.
   const themeBtn = document.createElement('button');
   themeBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   themeBtn.setAttribute('data-action', 'toggle-theme');
-  themeBtn.dataset.currentTheme = dark ? 'dark' : 'light';
-  themeBtn.setAttribute('data-tooltip', dark ? i18n().control_panel_light : i18n().control_panel_dark);
-  themeBtn.innerHTML = `<i class="bx ${dark ? 'bxs-sun' : 'bxs-moon'}"></i>`;
+  themeBtn.innerHTML = '<i class="bx bxs-moon theme-light-only"></i><i class="bx bxs-sun theme-dark-only"></i>';
+  const labelTheme = () => themeBtn.setAttribute('data-tooltip', Theme.current() === 'dark' ? i18n().control_panel_light : i18n().control_panel_dark);
+  labelTheme();
+  document.addEventListener('noodleos:themeChanged', labelTheme);
   panel.appendChild(themeBtn);
 
   const settingsBtn = document.createElement('button');

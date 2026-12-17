@@ -26,7 +26,6 @@ import NoodleOS.Template.Common
   , fileNameElement
   , sortIconName, sortIconMTime, sortIconSize, sortByText
   )
-import NoodleOS.Theme (Theme(..))
 import Lucid
 import System.FilePath (takeFileName)
 import NoodleOS.Session (Selected(..))
@@ -354,20 +353,10 @@ controlPanel = (fmap (`with` [ class_ "panel "]) . join) do
 
     themeBtn :: Template (Html ())
     themeBtn = do
-      theme <- asks (.theme)
       Phrase { control_panel_light, control_panel_dark } <- phrase <$> asks (.locale)
       pure do
-        let (label, iconClass, themeName) = case theme of
-              Light -> (control_panel_dark,  "bx bxs-moon", "light" :: Text)
-              Dark  -> (control_panel_light, "bx bxs-sun",  "dark"  :: Text)
-        button_ [ class_ "action-btn"
-                , type_ "button"
-                , term "data-action" "toggle-theme"
-                , term "data-current-theme" themeName
-                ] do
-          span_ [ class_ "field " ] do
-            i_ [ class_ iconClass ] mempty
-            span_ (toHtml label)
+        button_ [ class_ "action-btn", type_ "button", term "data-action" "toggle-theme" ] do
+          span_ [ class_ "field " ] (Template.themeToggleFace (Just (control_panel_dark, control_panel_light)))
 
 
     scroll2TopBtn :: Template (Html ())

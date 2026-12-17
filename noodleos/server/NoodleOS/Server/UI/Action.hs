@@ -9,7 +9,6 @@ module NoodleOS.Server.UI.Action
   ( clear
   , selectLayout
   , sortTable
-  , toggleTheme
   , toggleSidebar
   , selectRows
   , cancel
@@ -23,7 +22,6 @@ import NoodleOS.Monad
 import NoodleOS.Server.UI.Render (index, UIPartialUpdate (..), runUIPartialUpdate)
 import NoodleOS.Server.Util (withQueryParam)
 import NoodleOS.Session (TargetView (..), getTargetViews, getTarget, withSession, withSession_, modifySession, AllSelected(..), Selected(..), Layout(..), clearCopyState, clearSelectedAllTargets, getAllSelected)
-import NoodleOS.Theme qualified as Theme
 import NoodleOS.Types
 import Lucid hiding ()
 import Prelude hiding (elem, readFile, init)
@@ -56,18 +54,6 @@ sortTable sessionId _ mTargetId order = do
   withSession sessionId \s -> do
     TargetView _ td <- getTarget env s targetId
     writeTVar td.sortedFileBy (fromMaybe ByNameUp order)
-  pure NoContent
-
-
--- | Toggle the frontend theme by triggering the event handler of `ThemeChanged`
--- in the frontend. A fade-in animation is played when the theme toggled, and it needs
--- to be removed by the frontend.
-toggleTheme :: SessionId -> ConfirmLogin -> NoodleOS NoContent
-toggleTheme sessionId _ = do
-  withSession_ sessionId \s -> pure
-    case s.theme of
-      Theme.Light -> ( s { theme = Dark }, ())
-      Theme.Dark  -> ( s { theme = Light }, ())
   pure NoContent
 
 

@@ -20,7 +20,6 @@ import NoodleOS.Session (Session(..), SessionId, TargetView(..), getRoot, getTar
 import NoodleOS.Session qualified as Session
 import Target.Types (TargetId)
 import NoodleOS.Sort (SortFileBy)
-import NoodleOS.Theme (Theme)
 import NoodleOS.Types (Display(..), Env)
 
 
@@ -39,7 +38,6 @@ data TemplateContext = TemplateContext
   , display           :: ~Display
   , sidebarCollapsed  :: ~Bool
   , layout            :: ~Layout
-  , theme             :: ~Theme
   , selected          :: ~Selected
   , sortedBy          :: ~SortFileBy
   , locale            :: ~Locale
@@ -87,7 +85,6 @@ makeTemplateContext sessionId targetId = do
       , display            = display
       , sidebarCollapsed   = s.sidebarCollapsed
       , layout             = s.layout
-      , theme              = s.theme
       , sortedBy           = sortedBy
       , selected           = selected
       , state              = state

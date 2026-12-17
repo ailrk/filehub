@@ -1,5 +1,5 @@
 /* Neutral charcoal with a terracotta accent; amber is for folders only. */
-:root {
+:root[data-theme="dark"] {
   color-scheme: dark;
   --frontground: #E8E6E3;
   --background1: #1A1A19;

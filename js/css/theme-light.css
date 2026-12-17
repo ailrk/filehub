@@ -1,5 +1,5 @@
 /* Neutral paper with a terracotta accent; amber is for folders only. */
-:root {
+:root[data-theme="light"] {
   color-scheme: light;
   --frontground: #262524;
   --background1: #FFFFFF;

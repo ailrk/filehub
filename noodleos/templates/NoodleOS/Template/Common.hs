@@ -5,6 +5,8 @@ module NoodleOS.Template.Common
   ( bootstrap
   , offline
   , withDefault
+  , themeHead
+  , themeToggleFace
   , pathBreadcrumb
   , search
   , searchBar
@@ -89,8 +91,32 @@ offline = do
       "offline"
 
 
+-- | In a page's head: the themes, and which one to show. Light or dark is
+-- the browser's choice (js/theme.ts); the script sets it before the page
+-- paints, so it never shows in the other one first.
+themeHead :: Html ()
+themeHead = do
+  script_ [ src_ "/theme.js" ] ("" :: Text)
+  link_ [ rel_ "stylesheet", href_ "/theme.css" ]
+
+
+-- | What's on a button that switches light and dark (data-action="toggle-theme"):
+-- the icon of the theme a click goes to, and optionally its name (to dark,
+-- to light). Both are in the markup; theme.css hides the other one.
+themeToggleFace :: Maybe (Text, Text) -> Html ()
+themeToggleFace labels = do
+  i_ [ class_ "bx bxs-moon theme-light-only" ] mempty
+  i_ [ class_ "bx bxs-sun theme-dark-only" ] mempty
+  case labels of
+    Nothing -> mempty
+    Just (toDark, toLight) -> do
+      span_ [ class_ "theme-light-only" ] (toHtml toDark)
+      span_ [ class_ "theme-dark-only" ] (toHtml toLight)
+
+
 withDefault :: Display -> Text -> Html () -> Html ()
 withDefault display background html = do
+  themeHead
   script_ [ src_ "/static/htmx2.0.3.js" ] ("" :: Text)
   script_ [ src_ "/static/viewer.js", type_ "module" ] ("" :: Text)
   script_ [ src_ "/static/main.js", type_ "module" ] ("" :: Text)
@@ -109,8 +135,6 @@ withDefault display background html = do
   link_ [ rel_ "stylesheet", href_ "/static/boxicons2.1.4.css" ]
   link_ [ rel_ "stylesheet", href_ "/static/viewer.css" ]
   link_ [ rel_ "stylesheet", href_ "/static/reset.css" ]
-
-  link_ [ rel_ "stylesheet", href_ "/theme.css" ]
 
   case display of
     Desktop   -> link_ [ rel_ "stylesheet", href_ "/static/style-desktop.css" ]

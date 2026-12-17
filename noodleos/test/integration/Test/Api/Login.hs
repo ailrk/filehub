@@ -1,7 +1,6 @@
 module Test.Api.Login (spec) where
 
 import NoodleOS.Prelude
-import NoodleOS.Env (Env(..))
 import NoodleOS.Server qualified as NoodleOS
 import NoodleOS.Types ( LoginForm(..) )
 import Network.HTTP.Types (methodPost)

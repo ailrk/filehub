@@ -15,7 +15,6 @@ module NoodleOS.Server.UI
   , editorModal
   , selectLayout
   , sortTable
-  , toggleTheme
   , toggleSidebar
   , selectRows
   , entry

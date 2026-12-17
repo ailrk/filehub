@@ -15,7 +15,6 @@ import NoodleOS.Session qualified as Session
 import NoodleOS.Session.Persist (storedUser, userAuth)
 import NoodleOS.Session.Types (Session(..), SessionId(..), TargetSessionData(..), Layout(..), sessionKey)
 import NoodleOS.Store (Store(..), Collection(..), CollectionName(..))
-import NoodleOS.Theme (Theme(..))
 import NoodleOS.Types (Env(..))
 import Test.Hspec
 import Util.Env (defaultEnv, tid)
@@ -42,7 +41,7 @@ spec = describe "Sessions in the state file" do
       s <- Session.newSession
       Session.modifySession s.sessionId \s' -> do
         for_ (Map.lookup tid s'.targets) \td -> writeTVar td.currentDir (AbsPath "/tmp/noodleos-test/docs")
-        pure s' { authId = Just aid, theme = Light, layout = ListLayout, sidebarCollapsed = True }
+        pure s' { authId = Just aid, layout = ListLayout, sidebarCollapsed = True }
       now <- liftIO time_now
       ActiveUser.add ActiveUser { authId = aid, loginAt = now, sessions = [s.sessionId], auth = Simple (Username "alice") }
       pure s.sessionId
@@ -56,7 +55,7 @@ spec = describe "Sessions in the state file" do
     env2 <- restarted env
     run env2 (Session.restoreSession sid) `shouldReturn` True
     s <- run env2 (Session.withSession sid pure)
-    (s.authId, s.theme, s.layout, s.sidebarCollapsed) `shouldBe` (Just aid, Light, ListLayout, True)
+    (s.authId, s.layout, s.sidebarCollapsed) `shouldBe` (Just aid, ListLayout, True)
     dir <- maybe (pure Nothing) (fmap Just . readTVarIO . (.currentDir)) (Map.lookup tid s.targets)
     dir `shouldBe` Just (AbsPath "/tmp/noodleos-test/docs")
     user <- run env2 (ActiveUser.lookupUser aid)

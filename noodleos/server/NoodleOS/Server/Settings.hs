@@ -344,8 +344,9 @@ settingsUpdateAppearance sessionId _ form = do
     writeTVar env.locale newLocale
 
   -- Also update current session so the user sees the change immediately
+  -- (the theme is the browser's: js/theme.ts follows the new default).
   withSession_ sessionId \s ->
-    pure (s { theme = newTheme, locale = newLocale }, ())
+    pure (s { locale = newLocale }, ())
 
   liftIO env.saveSettings
   pure $ addHeader "true" (Template.settingsAppearanceSection newTheme newLocale)

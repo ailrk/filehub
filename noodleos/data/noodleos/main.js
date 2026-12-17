@@ -26,6 +26,7 @@ import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
 import * as Presence from './hdesktop/presence.js';
+import './theme.js'; // the light/dark toggle
 import * as PluginList from './hdesktop/pluginList.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
@@ -98,7 +99,6 @@ document.addEventListener('DOMContentLoaded', () => {
         DesktopSort.register();
         document.querySelector('#table')?.addEventListener('contextmenu', e => e.preventDefault());
     }
-    document.addEventListener('noodleos:themeChanged', handleThemeChanged);
     document.addEventListener('click', openViewerOnClick);
     document.addEventListener('click', e => openEditorOnClick(e, display));
     document.addEventListener('click', openBlankOnClick);
@@ -178,15 +178,6 @@ window.addEventListener('beforeunload', async () => {
     });
 });
 startListenSSE();
-function handleThemeChanged() {
-    const oldLink = document.querySelector('link[rel="stylesheet"][href*="/theme.css"]');
-    if (!oldLink)
-        return;
-    const newLink = oldLink.cloneNode();
-    newLink.href = '/theme.css?v=' + Date.now();
-    newLink.onload = () => oldLink.remove();
-    oldLink.parentNode.insertBefore(newLink, oldLink.nextSibling);
-}
 function onActionClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn)
@@ -198,9 +189,6 @@ function onActionClick(e) {
         case 'new-file':
             showNewFileModal();
             break;
-        case 'toggle-theme':
-            handleToggleTheme(btn);
-            break;
         case 'toggle-sidebar':
             handleToggleSidebar();
             break;
@@ -211,18 +199,6 @@ function onActionClick(e) {
             openSettingsWindow();
             break;
     }
-}
-async function handleToggleTheme(btn) {
-    const current = btn.dataset.currentTheme;
-    const next = current === 'light' ? 'dark' : 'light';
-    btn.dataset.currentTheme = next;
-    const icon = btn.querySelector('i');
-    if (icon)
-        icon.className = next === 'dark' ? 'bx bxs-sun' : 'bx bxs-moon';
-    const t = i18n();
-    btn.dataset.tooltip = next === 'dark' ? t.control_panel_light : t.control_panel_dark;
-    await Client.noodleosFetch('/theme/toggle');
-    document.dispatchEvent(new Event('noodleos:themeChanged'));
 }
 function handleToggleSidebar() {
     document.getElementById('index')?.classList.toggle('sidebar-collapsed');

@@ -9,17 +9,14 @@ module NoodleOS.Config.Options (parseOptions , Options(..)) where
 
 import NoodleOS.Prelude
 import NoodleOS.Config
-import NoodleOS.Auth.Types qualified as Auth.Simple
 import Options.Applicative
   ( Parser
-  , ReadM
   , Alternative (..)
   , option
   , str
   , long
   , metavar
   , help
-  , eitherReader
   , switch
   , auto
   , flag'
@@ -32,7 +29,6 @@ import Options.Applicative
   , optional
   )
 import NoodleOS.Theme (Theme (..))
-import Data.List.Split (splitOn)
 import NoodleOS.Locale (Locale (..))
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), backends)
 import Text.Toml (TomlValue(..))

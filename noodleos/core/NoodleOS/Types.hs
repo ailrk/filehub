@@ -29,6 +29,8 @@ module NoodleOS.Types
   , NoodleOSEvent(..)
   , UIComponent(..)
   , Manifest
+  , Css
+  , JavaScript
   , SharedLinkAuth(..)
   , ShareRequest(..)
   , ShareLinkType(..)
@@ -167,7 +169,6 @@ data NoodleOSEvent
   | TableSorted
   | DirChanged
   | LayoutChanged
-  | ThemeChanged
   | SidebarToggled
   | FileMoved
   | FileRenamed
@@ -191,6 +192,26 @@ instance ToJSON NoodleOSEvent where
 
 instance ToHttpApiData NoodleOSEvent where
   toUrlPiece v = (TL.toStrict $ TL.decodeUtf8 $ Aeson.encode $ v)
+
+
+-- | A stylesheet (the themes).
+data Css
+
+instance Accept Css where
+  contentType _ = "text/css; charset=utf-8"
+
+instance MimeRender Css ByteString where
+  mimeRender _ = lBS_fromStrict
+
+
+-- | A script (the one that sets the theme before the page paints).
+data JavaScript
+
+instance Accept JavaScript where
+  contentType _ = "text/javascript; charset=utf-8"
+
+instance MimeRender JavaScript Text where
+  mimeRender _ = lBS_fromStrict . txt_encode
 
 
 data Manifest

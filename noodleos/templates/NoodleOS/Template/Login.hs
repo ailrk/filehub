@@ -7,24 +7,24 @@ import NoodleOS.Auth.Types (OIDCAuthProviders(..), Provider(..))
 import NoodleOS.Locale (Phrase(..), phrase)
 import NoodleOS.Routes (Api(..), apiLinks)
 import NoodleOS.Template (Template, TemplateContext(..))
-import NoodleOS.Theme (Theme(..))
+import NoodleOS.Template.Common (themeHead, themeToggleFace)
 import Lucid
-import Lucid.Htmx (HxPost(..), hxTarget, HxSwap (..), Swap (..), hxGet)
+import Lucid.Htmx (HxPost(..), hxTarget, HxSwap (..), Swap (..))
 import Servant.Extended (linkToText)
-import NoodleOS.Template.Htmx (asHtmx)
 
 
 login :: Template (Html ())
 login = do
   html <- login'
   pure do
+    themeHead
     script_ [ src_ "/static/htmx2.0.3.js" ] ("" :: Text)
+    script_ [ src_ "/static/theme.js", type_ "module" ] ("" :: Text)
     meta_   [ name_ "viewport", content_ "width=device-width, initial-scale=1.0, viewport-fit=cover" ]
     link_   [ rel_ "stylesheet", href_ "/static/login.css" ]
     link_   [ rel_ "stylesheet", href_ "/static/boxicons2.1.4.css" ]
     link_   [ rel_ "icon", type_ "image/png", href_ "/favicon-96x96.png", sizes_ "96x96"]
     link_   [ rel_ "shortcut icon", href_ "/favicon.ico"]
-    link_   [ rel_ "stylesheet", href_ "/theme.css" ]
     html
 
 
@@ -123,25 +123,8 @@ signIn' = do
 
 
 themeBtn :: Template (Html ())
-themeBtn = do
-  theme <- asks (.theme)
-  pure do
-    case theme of
-      Light -> do
-        button_ (asHtmx @"loginToggleTheme" hxGet ()
-                [ class_ "btn btn-control"
-                , type_ "submit"
-                ]) do
-          i_ [ class_ "bx bxs-moon" ] mempty
-      Dark -> do
-        button_ (asHtmx @"loginToggleTheme" hxGet ()
-                [ class_ "btn btn-control"
-                , type_ "submit"
-                , hxGet apiLinks.loginToggleTheme
-                , hxTarget "#login"
-                , hxSwap OuterHTML
-                ]) do
-          i_ [ class_ "bx bxs-sun" ] mempty
+themeBtn = pure do
+  button_ [ class_ "btn btn-control", type_ "button", term "data-action" "toggle-theme" ] (themeToggleFace Nothing)
 
 
 loginFailed :: Maybe Text -> Template (Html ())

@@ -32,7 +32,6 @@ import NoodleOS.Auth.Types (Auth(..), AuthId, Token(..), User(..), Username(..),
 import NoodleOS.Display (DeviceType(..), Resolution(..))
 import NoodleOS.Session.Types (Session(..), TargetSessionData(..), Layout(..))
 import NoodleOS.Sort (SortFileBy)
-import NoodleOS.Theme (Theme(..))
 import Servant (FromHttpApiData(..), ToHttpApiData(..))
 import Target.Types (TargetId, toText)
 import Web.JWT qualified as JWT
@@ -50,7 +49,6 @@ data StoredSession = StoredSession
   , lastSeen         :: UTCTime
   , sidebarCollapsed :: Bool
   , layout           :: Layout
-  , theme            :: Theme
   , locale           :: Text            -- ^ as in URLs (Locale's ToHttpApiData)
   , userAgent        :: Maybe Text
   , clientAddress    :: Maybe Text
@@ -67,7 +65,7 @@ snapshot s = do
   pure $ toJSON StoredSession
     { authId = s.authId, deviceType = s.deviceType, resolution = s.resolution
     , expireDate = minute s.expireDate, lastSeen = minute s.lastSeen
-    , sidebarCollapsed = s.sidebarCollapsed, layout = s.layout, theme = s.theme
+    , sidebarCollapsed = s.sidebarCollapsed, layout = s.layout
     , locale = toUrlPiece s.locale, userAgent = s.userAgent, clientAddress = s.clientAddress
     , targets }
   where minute t = posixSecondsToUTCTime (fromIntegral (floor (utcTimeToPOSIXSeconds t) `div` 60 * 60 :: Integer))
@@ -86,7 +84,7 @@ restore st s = do
     , pendingTasks = s.pendingTasks
     , authId = st.authId, deviceType = st.deviceType, resolution = st.resolution
     , expireDate = st.expireDate, lastSeen = st.lastSeen
-    , sidebarCollapsed = st.sidebarCollapsed, layout = st.layout, theme = st.theme
+    , sidebarCollapsed = st.sidebarCollapsed, layout = st.layout
     , locale = either (const s.locale) id (parseUrlPiece st.locale)
     , userAgent = st.userAgent, clientAddress = st.clientAddress }
 
@@ -99,7 +97,6 @@ instance ToJSON StoredSession where
     , "expires" .= s.expireDate, "lastSeen" .= s.lastSeen
     , "sidebarCollapsed" .= s.sidebarCollapsed
     , "layout" .= toUrlPiece s.layout
-    , "theme" .= (case s.theme of { Dark -> "dark"; Light -> "light" } :: Text)
     , "locale" .= s.locale
     , "userAgent" .= s.userAgent, "address" .= s.clientAddress
     , "targets" .= [ object [ "id" .= toText tid, "dir" .= dir.unAbsPath, "sort" .= toUrlPiece sortBy ] | (tid, dir, sortBy) <- s.targets ]
@@ -114,7 +111,6 @@ instance FromJSON StoredSession where
     lastSeen         <- o .: "lastSeen"
     sidebarCollapsed <- o .: "sidebarCollapsed"
     layout           <- o .: "layout" >>= either (fail . txt_unpack) pure . parseUrlPiece
-    theme            <- o .: "theme" <&> \case { "light" -> Light; _ -> Dark :: Theme } . (id :: Text -> Text)
     locale           <- o .: "locale"
     userAgent        <- o .:? "userAgent"
     clientAddress    <- o .:? "address"
@@ -124,7 +120,7 @@ instance FromJSON StoredSession where
                           sortBy <- t .: "sort" >>= either (fail . txt_unpack) pure . parseUrlPiece
                           pure (tid, dir, sortBy))
     pure StoredSession { authId, deviceType, resolution = join resolution, expireDate, lastSeen
-                       , sidebarCollapsed, layout, theme, locale, userAgent, clientAddress, targets }
+                       , sidebarCollapsed, layout, locale, userAgent, clientAddress, targets }
 
 
 deviceName :: DeviceType -> Text

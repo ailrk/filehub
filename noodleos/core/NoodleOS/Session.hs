@@ -135,7 +135,6 @@ import Log (runLogT, logAttention_, LogLevel(..))
 createSession :: NoodleOS Session
 createSession = do
   ts            <- asks (.targets) >>= readTVarIO
-  theme         <- readTVarIO =<< asks (.theme)
   locale        <- readTVarIO =<< asks (.locale)
   sessionId     <- SessionId <$> liftIO UUID.nextRandom
   duration      <- asks (.sessionDuration)
@@ -154,7 +153,6 @@ createSession = do
     , copyState         = NoCopyPaste
     , sidebarCollapsed  = False
     , layout            = ThumbnailLayout
-    , theme             = theme
     , locale            = locale
     , oidcFlow          = Nothing
     , notifications     = notifications

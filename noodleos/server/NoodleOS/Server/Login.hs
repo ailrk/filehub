@@ -17,8 +17,7 @@ import NoodleOS.Monad
 import NoodleOS.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId, getSession)
 import NoodleOS.Template (runTemplate, TemplateContext(..), makeTemplateContext)
 import NoodleOS.Template.Login qualified as Template.Login
-import NoodleOS.Theme qualified as Theme
-import NoodleOS.Types (LoginForm(..), SetupForm(..), NoodleOSEvent (..))
+import NoodleOS.Types (LoginForm(..), SetupForm(..))
 import NoodleOS.Access (User(..))
 import NoodleOS.Users qualified as Users
 import Log (logInfo_, logAttention_)
@@ -53,18 +52,6 @@ loginPage sessionId _ (Just _) = do
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   ctx <- makeTemplateContext sessionId targetId
   pure $ runTemplate ctx Template.Login.login
-
-
-loginToggleTheme :: SessionId -> NoodleOS (Headers '[ Header "HX-Trigger-After-Settle" NoodleOSEvent ] (Html ()))
-loginToggleTheme sessionId = do
-  theme <- withSession sessionId (pure . (.theme))
-  case theme of
-    Theme.Light -> modifySession sessionId \s -> pure $ s { theme = Theme.Dark }
-    Theme.Dark  -> modifySession sessionId \s -> pure $ s { theme = Theme.Light }
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
-  ctx <- makeTemplateContext sessionId targetId
-  let html = runTemplate ctx Template.Login.login'
-  pure $ addHeader ThemeChanged html
 
 
 -- | Handle the simple authetication login.

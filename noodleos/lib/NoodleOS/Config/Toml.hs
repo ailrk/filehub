@@ -20,7 +20,6 @@ module NoodleOS.Config.Toml
 
 import NoodleOS.Prelude
 import NoodleOS.Auth.Types qualified as Auth.OIDC
-import NoodleOS.Auth.Types qualified as Auth.Simple
 import NoodleOS.Config
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.Plugin qualified as Plugin

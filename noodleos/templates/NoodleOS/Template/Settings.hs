@@ -550,7 +550,7 @@ wallpaperSection = do
 
 settingsAppearanceSection :: Theme -> Locale -> Html ()
 settingsAppearanceSection theme locale =
-  div_ [id_ appearanceSectionId, class_ "settings-appearance"] do
+  div_ [id_ appearanceSectionId, class_ "settings-appearance", term "data-default-theme" (txt_pack (show theme))] do
     form_ [ term "hx-post" settingsUpdateAppearanceUrl
           , term "hx-target" ("#" <> appearanceSectionId)
           , term "hx-swap" "outerHTML"

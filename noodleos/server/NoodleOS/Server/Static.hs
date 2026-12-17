@@ -12,7 +12,6 @@ import NoodleOS.Env (Env(..))
 import NoodleOS.Error ( NoodleOSError(..) )
 import NoodleOS.Monad
 import NoodleOS.Server.Static.QQ (staticFiles)
-import NoodleOS.Session (Session(..), SessionId(..), withSession)
 import NoodleOS.Theme qualified as Theme
 import NoodleOS.Types (Theme(..))
 import Network.Mime qualified as Mime
@@ -20,14 +19,32 @@ import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader    , err404     , errBody)
 
 
-themeCss :: SessionId -> NoodleOS ByteString
-themeCss sessionId = do
-  customThemeDark  <- (fmap . fmap) Theme.customTheme2Css (asks (.customThemeDark))
-  customThemeLight <- (fmap . fmap) Theme.customTheme2Css (asks (.customThemeLight))
-  withSession sessionId \s -> pure
-    case s.theme of
-      Dark  -> fromMaybe "no-theme" $ customThemeDark <|> map_lookup "theme-dark.css" staticFiles
-      Light -> fromMaybe "no-theme" $ customThemeLight <|> map_lookup "theme-light.css" staticFiles
+-- | Both themes in one stylesheet, each under its name: the page's root says
+-- which is shown (data-theme, set by `themeBoot` and js/theme.ts). The
+-- config's own themes stand in for the built-in ones.
+themeCss :: NoodleOS ByteString
+themeCss = do
+  customDark  <- asks (.customThemeDark)
+  customLight <- asks (.customThemeLight)
+  let builtIn name = map_findWithDefault "" name staticFiles
+  pure $ bs_intercalate "\n"
+    [ builtIn "theme.css"
+    , maybe (builtIn "theme-dark.css")  (Theme.customTheme2Css Dark)  customDark
+    , maybe (builtIn "theme-light.css") (Theme.customTheme2Css Light) customLight
+    ]
+
+
+-- | Run in the page's head, before anything is painted: show the theme this
+-- browser chose (js/theme.ts keeps it), or else the default of Settings.
+themeBoot :: NoodleOS Text
+themeBoot = do
+  fallback <- liftIO . readTVarIO =<< asks (.theme)
+  pure [i|{
+  let theme = null;
+  try { theme = localStorage.getItem('noodleos-theme'); } catch { /* storage is off */ }
+  document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme : '#{show fallback}';
+}
+|]
 
 
 -- The production implementation uses static files embeded in the executable, while the

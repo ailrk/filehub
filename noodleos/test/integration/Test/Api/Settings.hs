@@ -4,7 +4,6 @@ import NoodleOS.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LB
-import NoodleOS.Env (Env (..))
 import NoodleOS.Server qualified as NoodleOS
 import Network.HTTP.Types (methodDelete, methodGet, methodPost, methodPut)
 import Network.HTTP.Types.Header (hContentType, hCookie, hSetCookie)
