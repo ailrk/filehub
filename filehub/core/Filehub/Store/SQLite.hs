@@ -85,10 +85,12 @@ collectionOf use table = Collection
 -- how many have run. Add steps at the end, never change one that shipped.
 migrations :: [[Query]]
 migrations =
-  [ [ Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]
-    | name <- [minBound .. maxBound :: CollectionName] ]
+  [ map table [Settings, Targets, TomlPlugins, JsPlugins, Sessions, SharedLinks, ActiveUsers, Workspaces]
     <> [ "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
+  , [ table Logins ]
   ]
+  where
+    table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]
 
 
 migrate :: Connection -> IO ()

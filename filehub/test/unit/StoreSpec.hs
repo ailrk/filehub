@@ -83,6 +83,6 @@ spec = describe "Filehub.Store.SQLite" do
     s2.close
     conn <- Sqlite.open path
     Sqlite.query_ conn "PRAGMA auto_vacuum" `shouldReturn` [Sqlite.Only (1 :: Int)]   -- FULL
-    Sqlite.query_ conn "PRAGMA user_version" `shouldReturn` [Sqlite.Only (1 :: Int)]
+    Sqlite.query_ conn "PRAGMA user_version" `shouldReturn` [Sqlite.Only (2 :: Int)]
     Sqlite.close conn
     removeFile path

@@ -1,5 +1,6 @@
 module Filehub.Auth.Simple
-  ( validate
+  ( matchesHash
+  , validate
   , createSimpleAuthUserDB
   , authenticateSession
   , createActiveUser
@@ -17,6 +18,11 @@ import Filehub.Types (LoginForm (..))
 import Prelude hiding (readFile)
 import Filehub.Monad (Filehub)
 import Control.Monad.Reader (asks)
+
+
+-- | Whether a password is the one a hash was made of.
+matchesHash :: PasswordHash -> ByteString -> Bool
+matchesHash (PasswordHash h) = BCrypt.validatePassword h
 
 
 validate :: Username -> ByteString -> SimpleAuthUserDB -> Bool

@@ -177,6 +177,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       localeVar  <- newTVarIO locale
 
       simpleAuthUserDB <- Auth.Simple.createSimpleAuthUserDB simpleAuthLoginUsers.unSimpleAuthUserRecords
+      liftIO $ State.reconcileLogins store simpleAuthLoginUsers.unSimpleAuthUserRecords simpleAuthUserDB (not (null oidcAuthProviders.unOidcAuthProviders))
       sharedLinkPool   <- SharedLink.newShareLinkPool (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.SharedLinks)
       lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
       cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000

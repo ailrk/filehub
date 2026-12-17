@@ -10,6 +10,7 @@ module Filehub.State
   , loadSettings
   , saveSettings
   , exportSettings
+  , reconcileLogins
   ) where
 
 import Filehub.Prelude
@@ -21,6 +22,11 @@ import Filehub.Plugin (StaticPlugin(..), StaticPlugins(..), JsPluginSource(..), 
 import Filehub.Store (Store(..), CollectionName(Settings, TomlPlugins, JsPlugins), allDocs, getDoc)
 import Filehub.Store qualified as Store
 import Filehub.Theme (Theme)
+import Data.Aeson (Value(..))
+import Data.Aeson.KeyMap qualified as KeyMap
+import Filehub.Auth.Simple (matchesHash)
+import Filehub.Auth.Types (PasswordHash(..), SimpleAuthUserDB(..), UserRecord(..), Username(..), authIdFromText, authIdKey)
+import Filehub.Store (Collection(..))
 import System.Directory (XdgDirectory(..), getXdgDirectory)
 import Text.Toml qualified as TomlText
 
@@ -107,3 +113,25 @@ instance ToJSON StoredJs where
 
 instance FromJSON StoredJs where
   parseJSON = withObject "js plugin" \o -> StoredJs <$> o .: "source"
+
+
+-- | Logins kept from before a restart are only good while the config still
+-- has their user, with the same password: a user removed, or whose password
+-- changed, is logged out everywhere. (So is every OIDC user, once no
+-- provider is configured.) The state file remembers a hash of each password
+-- to tell.
+reconcileLogins :: Store -> [UserRecord] -> SimpleAuthUserDB -> Bool -> IO ()
+reconcileLogins store users (SimpleAuthUserDB db) hasOIDC = do
+  let logins = store.collection Store.Logins
+      active = store.collection Store.ActiveUsers
+  before <- logins.list
+  let changed = [ name | (name, String h) <- before
+                       , maybe True (\u -> not (matchesHash (PasswordHash (txt_encode h)) (txt_encode (txt_pack u.password))))
+                                    (find (\u -> txt_pack u.username == name) users) ]
+  for_ changed \name -> active.delete (authIdKey (authIdFromText name))
+  store.replace [ (Store.Logins, [ (name, String (txt_decode h)) | (Username name, PasswordHash h) <- map_toList db ]) ]
+  unless hasOIDC do
+    stored <- active.list
+    for_ stored \(k, v) -> case v of
+      Object o | KeyMap.member "oidc" o -> active.delete k
+      _ -> pure ()
