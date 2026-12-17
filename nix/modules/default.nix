@@ -1,9 +1,9 @@
 self: { config, lib, pkgs, ...}:
 let
-  cfgs = config.services.filehub;
+  cfgs = config.services.noodleos;
 in
 {
-  options.services.filehub =
+  options.services.noodleos =
   let submodule = { config, ... }:
     {
       options = {
@@ -11,7 +11,7 @@ in
           type = lib.types.bool;
           default = false;
           description = ''
-            Enable filehub
+            Enable noodleos
           '';
         };
 
@@ -51,7 +51,7 @@ in
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = ''
-            Filehub theme. Possible themes: [dark, light]
+            noodleOS theme. Possible themes: [dark, light]
           '';
         };
 
@@ -62,7 +62,7 @@ in
             Path to the environment variable file. This file will be used on the systemd service.
 
             S3 environment:
-            Filehub accepts the following AWS credentials:
+            noodleOS accepts the following AWS credentials:
               AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL, AWS_DEFAULT_REGION.
           '';
         };
@@ -90,7 +90,7 @@ in
           description = ''
             Declarative plugin definitions. Each plugin can add context menu items and
             viewer overrides for specific MIME types. Generates a toml config fragment
-            passed to filehub automatically.
+            passed to noodleos automatically.
           '';
           type = lib.types.listOf (lib.types.submodule {
             options = {
@@ -138,7 +138,7 @@ in
         backendPlugins = lib.mkOption {
           default = [];
           description = ''
-            Backend plugins: programs filehub starts to serve more kinds of storage,
+            Backend plugins: programs noodleos starts to serve more kinds of storage,
             each adding a target type (see the README's "Backend plugins").
             Targets of their types go in configFile or extraConfigs.
           '';
@@ -156,19 +156,19 @@ in
         };
 
         gdrive = {
-          enable = lib.mkEnableOption "Google Drive targets (the filehub-gdrive backend plugin)";
+          enable = lib.mkEnableOption "Google Drive targets (the noodleos-gdrive backend plugin)";
 
           package = lib.mkOption {
             type = lib.types.package;
-            default = self.packages.${pkgs.system}.filehub-gdrive;
-            description = "The filehub-gdrive package.";
+            default = self.packages.${pkgs.system}.noodleos-gdrive;
+            description = "The noodleos-gdrive package.";
           };
 
           targets = lib.mkOption {
             default = [];
             description = ''
               Google Drive targets. Make a credentials file with
-              `filehub-gdrive login CLIENT.json OUT` (a person's Drive), or use a
+              `noodleos-gdrive login CLIENT.json OUT` (a person's Drive), or use a
               service account key. Keep it out of the Nix store: give its path as a string.
             '';
             type = lib.types.listOf (lib.types.submodule {
@@ -191,7 +191,7 @@ in
     };
   in
     lib.mkOption {
-      description = "Configure filehub instances.";
+      description = "Configure noodleos instances.";
       default = {};
       type = lib.types.attrsOf (lib.types.submodule submodule);
     };
@@ -222,7 +222,7 @@ in
             '' + lib.concatMapStrings mkContextMenuEntry p.contextMenu
                + lib.concatMapStrings mkViewerEntry p.viewer;
           in
-            pkgs.writeText "filehub-plugins.toml"
+            pkgs.writeText "noodleos-plugins.toml"
               (lib.concatMapStrings mkPlugin plugins);
 
         # [[backend_plugin]] tables, and the Google Drive targets.
@@ -233,7 +233,7 @@ in
             list = xs: "[" + lib.concatMapStringsSep ", " str xs + "]";
             plugins = cfg.backendPlugins ++ lib.optional cfg.gdrive.enable {
               type = "gdrive";
-              command = [ "${cfg.gdrive.package}/bin/filehub-gdrive" ];
+              command = [ "${cfg.gdrive.package}/bin/noodleos-gdrive" ];
               env = [];
             };
             mkPlugin = p: ''
@@ -254,13 +254,13 @@ in
                + optionalLine "shared_drive" t.sharedDrive
                + optionalLine "subject" t.subject;
           in
-            pkgs.writeText "filehub-backends.toml"
+            pkgs.writeText "noodleos-backends.toml"
               (lib.concatMapStrings mkPlugin plugins
                + lib.optionalString cfg.gdrive.enable (lib.concatMapStrings mkDriveTarget cfg.gdrive.targets));
 
         mkService = name: cfg:
         let
-          serviceName = "filehub-" + name;
+          serviceName = "noodleos-" + name;
           port = builtins.toString cfg.port;
           pluginsToml = mkPluginsToml cfg.plugins;
           backendsToml = mkBackendsToml cfg;
@@ -284,9 +284,9 @@ in
                 StateDirectory = serviceName;
                 StateDirectoryMode = "0700";
                 ExecStart = lib.escapeShellArgs ([
-                  "${cfg.package}/bin/filehub"
+                  "${cfg.package}/bin/noodleos"
                   "--port" port
-                  "--state" "/var/lib/${serviceName}/filehub.db"
+                  "--state" "/var/lib/${serviceName}/noodleos.db"
                 ]
                 # Unset, the theme is Settings' to choose (dark by default).
                 ++ lib.optionals (cfg.theme != null) [ "--theme" cfg.theme ]

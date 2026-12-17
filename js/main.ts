@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.body.addEventListener('htmx:afterSettle', () => PluginList.render());
   registerModal();
   Client.init();
-  document.body.addEventListener('filehub:sessionExpired', onSessionExpired);
+  document.body.addEventListener('noodleos:sessionExpired', onSessionExpired);
 
   document.addEventListener('click', onActionClick);
 
@@ -111,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#table')?.addEventListener('contextmenu', e => e.preventDefault());
   }
 
-  document.addEventListener('filehub:themeChanged', handleThemeChanged);
+  document.addEventListener('noodleos:themeChanged', handleThemeChanged);
   document.addEventListener('click', openViewerOnClick);
   document.addEventListener('click', e => openEditorOnClick(e, display));
   document.addEventListener('click', openBlankOnClick);
@@ -187,7 +187,7 @@ if ('serviceWorker' in navigator && window.top === window.self) {
 
 window.addEventListener('beforeunload', async () => {
   if (Client.isSessionExpired()) return;
-  await Client.filehubFetch('/init', {
+  await Client.noodleosFetch('/init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ res: window.innerWidth + 'x' + window.innerHeight }),
@@ -230,14 +230,14 @@ async function handleToggleTheme(btn: HTMLElement): Promise<void> {
   if (icon) icon.className = next === 'dark' ? 'bx bxs-sun' : 'bx bxs-moon';
   const t = i18n();
   btn.dataset.tooltip = next === 'dark' ? t.control_panel_light : t.control_panel_dark;
-  await Client.filehubFetch('/theme/toggle');
-  document.dispatchEvent(new Event('filehub:themeChanged'));
+  await Client.noodleosFetch('/theme/toggle');
+  document.dispatchEvent(new Event('noodleos:themeChanged'));
 }
 
 
 function handleToggleSidebar(): void {
   document.getElementById('index')?.classList.toggle('sidebar-collapsed');
-  Client.filehubFetch('/sidebar/toggle');
+  Client.noodleosFetch('/sidebar/toggle');
 }
 
 
@@ -407,7 +407,7 @@ function initTomlEditors() {
 }
 
 type PluginEntryAction = { type: 'url'; value: string } | { type: 'script'; value: string };
-declare var filehubPlugins: { name: string; contextMenu: unknown[]; toolbar: { mime: string; label: string; action: PluginEntryAction }[] }[] | undefined;
+declare var noodleosPlugins: { name: string; contextMenu: unknown[]; toolbar: { mime: string; label: string; action: PluginEntryAction }[] }[] | undefined;
 
 function executeJsPluginToolbarEntry(entry: JsPluginEntry, filePath: string, fileName: string, fileMime: string, pluginName: string): void {
   if (typeof entry.script === 'function') {
@@ -427,7 +427,7 @@ function updatePluginToolbarActions() {
   const container = document.getElementById('plugin-toolbar-actions');
   if (!container) return;
 
-  const plugins = (typeof filehubPlugins !== 'undefined' && filehubPlugins) ? filehubPlugins : [];
+  const plugins = (typeof noodleosPlugins !== 'undefined' && noodleosPlugins) ? noodleosPlugins : [];
   const selected = Array.from(document.querySelectorAll<HTMLElement>('#table .table-item.selected'));
   const files = selected.filter(el => el.dataset.ftype !== 'dir');
 
@@ -457,13 +457,13 @@ function updatePluginToolbarActions() {
         const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
         const downloadUrl = `${window.location.origin}/download?file=${enc}${targetParam}`;
         if (needsShare) {
-          const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}`);
+          const lookupRes = await Client.noodleosFetch(`/share/for-file?file=${enc}`);
           let hash: string;
           if (lookupRes.ok) {
             hash = await lookupRes.text();
           } else {
             if (!confirm(`"${fileName}" is not shared. Create a public share link?`)) return;
-            const createRes = await Client.filehubFetch(`/share/auto?file=${enc}`, { method: 'POST' });
+            const createRes = await Client.noodleosFetch(`/share/auto?file=${enc}`, { method: 'POST' });
             if (!createRes.ok) { alert('Failed to create share link.'); return; }
             hash = await createRes.text();
           }
@@ -489,7 +489,7 @@ function updatePluginToolbarActions() {
     }
   }
 
-  const jsPlugins: JsPluginDef[] = window.filehub?._jsPlugins ?? [];
+  const jsPlugins: JsPluginDef[] = window.noodleos?._jsPlugins ?? [];
   for (const plugin of jsPlugins) {
     for (const entry of (plugin.toolbar ?? [])) {
       if (!fileMime.startsWith(entry.mime)) continue;
@@ -541,7 +541,7 @@ function isCompleteLocation(loc: unknown): loc is ViewerSaveState {
 }
 
 
-// Wrap window.filehub.registerPlugin so node defs are picked up automatically
+// Wrap window.noodleos.registerPlugin so node defs are picked up automatically
 // each time plugins are (re-)registered after an htmx swap. A definition that
 // can't work is reported and left out.
 const checkedPlugins = new WeakSet<object>();
@@ -561,7 +561,7 @@ function acceptPlugin(def: JsPluginDef): boolean {
 }
 
 function patchRegisterPlugin(): void {
-  const fh = window.filehub;
+  const fh = window.noodleos;
   if (!fh) return;
   // Already loaded by the page (before this ran): keep the usable ones.
   fh._jsPlugins = fh._jsPlugins.filter(acceptPlugin);
@@ -639,7 +639,7 @@ function showSessionExpiredNotice(): void {
 
 // EventSource retries by itself on network errors. It gives up (CLOSED) on a
 // non-200 response, and it can't tell us the status. So when it gives up, ask
-// /listen once with fetch: a 401 means the session is gone (filehubFetch flags
+// /listen once with fetch: a 401 means the session is gone (noodleosFetch flags
 // it), anything else means try again later.
 let _sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -649,7 +649,7 @@ function scheduleSSEReconnect(delayMs: number): void {
     _sseReconnectTimer = null;
     const ac = new AbortController();
     try {
-      const res = await Client.filehubFetch('/listen', { signal: ac.signal, headers: { Accept: 'text/event-stream' } });
+      const res = await Client.noodleosFetch('/listen', { signal: ac.signal, headers: { Accept: 'text/event-stream' } });
       if (res.ok) startListenSSE();
       else if (res.status !== 401) scheduleSSEReconnect(Math.min(delayMs * 2, 30000));
     } catch {
@@ -847,7 +847,7 @@ function openDebugWindow(): void {
   const problemsEl = document.createElement('div');
   problemsEl.className = 'debug-sync-log debug-plugin-problems';
   function renderLoaded(): void {
-    const js = window.filehub?._jsPlugins ?? [];
+    const js = window.noodleos?._jsPlugins ?? [];
     const rows = js.map(p => {
       const kinds = [p.node && 'node', p.desktop && 'desktop', p.contextMenu?.length && 'menu', p.toolbar?.length && 'toolbar'].filter(Boolean).join(', ');
       return stateRow(p.name, `${p._file ?? ''}${kinds ? ' · ' + kinds : ''}`);

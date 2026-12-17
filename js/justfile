@@ -4,7 +4,6 @@ build:
     cp ./css/*.css ./dist
     cp ./icons/*.png ./dist
     cp ./icons/*.ico ./dist
-    cp ./icons/*.svg ./dist
     cp ./fonts/* ./dist
 
 

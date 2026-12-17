@@ -122,7 +122,7 @@ interface StateSubscription {
 // State (per tab)
 // ---------------------------------------------------------------------------
 
-const SESSION_WS_KEY = 'filehub-active-ws';
+const SESSION_WS_KEY = 'noodleos-active-ws';
 
 let store: WorkspaceStore | null = null;
 let kinds: WindowKinds | null = null;
@@ -156,19 +156,19 @@ export function init(theStore: WorkspaceStore, theKinds: WindowKinds): void {
   kinds = theKinds;
 
   const taskbar = document.createElement('div');
-  taskbar.id = 'filehub-taskbar';
+  taskbar.id = 'noodleos-taskbar';
 
   workspaceBtnEl = document.createElement('button');
-  workspaceBtnEl.id = 'filehub-workspace-btn';
-  workspaceBtnEl.className = 'filehub-workspace-btn';
+  workspaceBtnEl.id = 'noodleos-workspace-btn';
+  workspaceBtnEl.className = 'noodleos-workspace-btn';
   workspaceBtnEl.addEventListener('click', toggleWsPopup);
 
   chipContainer = document.createElement('div');
-  chipContainer.className = 'filehub-taskbar-chips';
+  chipContainer.className = 'noodleos-taskbar-chips';
 
   // The sidebar's toggle, left of the workspaces (Home has no control panel).
   const sidebarBtn = document.createElement('button');
-  sidebarBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  sidebarBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   sidebarBtn.setAttribute('data-action', 'toggle-sidebar');
   sidebarBtn.setAttribute('data-tooltip', i18n().toggle_sidebar);
   sidebarBtn.innerHTML = '<i class="bx bx-sidebar"></i>';
@@ -177,7 +177,7 @@ export function init(theStore: WorkspaceStore, theKinds: WindowKinds): void {
   taskbar.appendChild(workspaceBtnEl);
   // Who else is here (see "Presence" below), before this tab's own controls.
   presenceEl = document.createElement('div');
-  presenceEl.className = 'filehub-taskbar-presence';
+  presenceEl.className = 'noodleos-taskbar-presence';
 
   taskbar.appendChild(chipContainer);
   taskbar.appendChild(presenceEl);
@@ -269,7 +269,7 @@ function applyToWindow(id: string, open: ManagedWindow, win: Live<WindowFields>)
     root.style.top    = win.geometry.y + 'px';
     root.style.width  = win.geometry.width + 'px';
     root.style.height = win.geometry.height + 'px';
-    root.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+    root.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
   }
   if (open.workspaceId !== win.meta.workspaceId) {
     open.workspaceId = win.meta.workspaceId;
@@ -494,9 +494,9 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   // Moves end with dragend; CSS resizes only with a mouseup. Both write the
   // geometry, which is a no-op unless it changed (a plain click changes nothing).
   const writeGeometry = () => writeWindowField(id, 'geometry', readGeometry(handle.root));
-  handle.root.addEventListener('filehub:windowdragend', writeGeometry);
+  handle.root.addEventListener('noodleos:windowdragend', writeGeometry);
   handle.root.addEventListener('mouseup',               writeGeometry, true);
-  handle.root.addEventListener('filehub:windowshown',   () => { mw.shown = true; writeOpened(id); }, { once: true });
+  handle.root.addEventListener('noodleos:windowshown',   () => { mw.shown = true; writeOpened(id); }, { once: true });
 
   if (workspaceId === activeWorkspaceId) createChip(mw, id);
   return handle;
@@ -638,7 +638,7 @@ function ensureWorkspaceLayer(wsId: string): HTMLElement {
   const existing = workspaceLayers.get(wsId);
   if (existing) return existing;
   const layer = document.createElement('div');
-  layer.className = 'filehub-workspace-layer';
+  layer.className = 'noodleos-workspace-layer';
   document.body.appendChild(layer);
   workspaceLayers.set(wsId, layer);
   return layer;
@@ -747,15 +747,15 @@ function renderPresence(): void {
 
   // Titlebars: those with the window in front.
   for (const [id, mw] of windows) {
-    const titlebar = mw.handle.root.querySelector('.filehub-window-titlebar');
+    const titlebar = mw.handle.root.querySelector('.noodleos-window-titlebar');
     if (!titlebar) continue;
     const there = peers.filter(p => p.window === id);
-    let slot = titlebar.querySelector<HTMLElement>('.filehub-window-presence');
+    let slot = titlebar.querySelector<HTMLElement>('.noodleos-window-presence');
     if (there.length === 0) { slot?.remove(); continue; }
     if (!slot) {
       slot = document.createElement('span');
-      slot.className = 'filehub-window-presence';
-      titlebar.insertBefore(slot, titlebar.querySelector('.filehub-window-controls'));
+      slot.className = 'noodleos-window-presence';
+      titlebar.insertBefore(slot, titlebar.querySelector('.noodleos-window-controls'));
     }
     slot.replaceChildren(...Presence.stack(there, () => 'working in this window'));
   }
@@ -878,20 +878,20 @@ function makeWorkspaceLockOverlay(): HTMLElement {
 
 function makeTaskbarPanel(): HTMLElement {
   const panel = document.createElement('div');
-  panel.id = 'filehub-taskbar-panel';
-  panel.className = 'filehub-taskbar-panel';
+  panel.id = 'noodleos-taskbar-panel';
+  panel.className = 'noodleos-taskbar-panel';
 
   const lockOverlay = makeWorkspaceLockOverlay();
 
   const minAllBtn = document.createElement('button');
-  minAllBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  minAllBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   minAllBtn.setAttribute('data-tooltip', 'Minimize all windows');
   minAllBtn.innerHTML = '<i class="bx bx-windows"></i>';
   minAllBtn.addEventListener('click', () => toggleMinimizeAllWindows());
   panel.appendChild(minAllBtn);
 
   const lockBtn = document.createElement('button');
-  lockBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  lockBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   lockBtn.setAttribute('data-tooltip', 'Lock workspace');
   lockBtn.innerHTML = '<i class="bx bx-lock-open-alt"></i>';
   lockBtn.addEventListener('click', () => {
@@ -907,7 +907,7 @@ function makeTaskbarPanel(): HTMLElement {
   // Light or dark: the icon shows what a click switches to (see handleToggleTheme in main.ts).
   const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
   const themeBtn = document.createElement('button');
-  themeBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  themeBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   themeBtn.setAttribute('data-action', 'toggle-theme');
   themeBtn.dataset.currentTheme = dark ? 'dark' : 'light';
   themeBtn.setAttribute('data-tooltip', dark ? i18n().control_panel_light : i18n().control_panel_dark);
@@ -915,14 +915,14 @@ function makeTaskbarPanel(): HTMLElement {
   panel.appendChild(themeBtn);
 
   const settingsBtn = document.createElement('button');
-  settingsBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  settingsBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   settingsBtn.setAttribute('data-tooltip', 'Settings');
   settingsBtn.setAttribute('data-action', 'settings-window');
   settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
   panel.appendChild(settingsBtn);
 
   const debugBtn = document.createElement('button');
-  debugBtn.className = 'filehub-taskbar-panel-btn tooltip';
+  debugBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   debugBtn.setAttribute('data-tooltip', 'Debug window');
   debugBtn.setAttribute('data-action', 'debug-window');
   debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
@@ -931,7 +931,7 @@ function makeTaskbarPanel(): HTMLElement {
   // Last, and red only on hover: the one way out, from any target (Home too).
   if (!i18n().noLogin) {
     const logoutBtn = document.createElement('button');
-    logoutBtn.className = 'filehub-taskbar-panel-btn filehub-taskbar-logout tooltip';
+    logoutBtn.className = 'noodleos-taskbar-panel-btn noodleos-taskbar-logout tooltip';
     logoutBtn.setAttribute('data-tooltip', 'Log out');
     logoutBtn.setAttribute('hx-post', '/logout');
     logoutBtn.setAttribute('hx-confirm', i18n().confirm_logout);
@@ -952,14 +952,14 @@ function toggleWsPopup(): void {
   if (!workspaceBtnEl || !store) return;
 
   wsPopup = document.createElement('div');
-  wsPopup.className = 'filehub-ws-popup';
+  wsPopup.className = 'noodleos-ws-popup';
 
   const all = Doc.live(store.doc(), 'workspaces');
   for (const ws of all) {
     const row = document.createElement('div');
-    row.className = 'filehub-ws-popup-row';
+    row.className = 'noodleos-ws-popup-row';
     const item = document.createElement('button');
-    item.className = 'filehub-ws-popup-item' + (ws.id === activeWorkspaceId ? ' active' : '');
+    item.className = 'noodleos-ws-popup-item' + (ws.id === activeWorkspaceId ? ' active' : '');
     item.textContent = ws.name;
     item.addEventListener('click', () => switchWorkspace(ws.id));
     row.appendChild(item);
@@ -967,13 +967,13 @@ function toggleWsPopup(): void {
     const there = Presence.peers().filter(p => p.workspace === ws.id);
     if (there.length > 0) {
       const slot = document.createElement('span');
-      slot.className = 'filehub-ws-popup-presence';
+      slot.className = 'noodleos-ws-popup-presence';
       slot.append(...Presence.stack(there, whereabouts));
       row.appendChild(slot);
     }
     if (all.length > 1) {
       const del = document.createElement('button');
-      del.className = 'filehub-ws-popup-delete';
+      del.className = 'noodleos-ws-popup-delete';
       del.title = `Delete "${ws.name}"`;
       del.setAttribute('aria-label', del.title);
       del.innerHTML = '<i class="bx bx-trash"></i>';
@@ -984,11 +984,11 @@ function toggleWsPopup(): void {
   }
 
   const sep = document.createElement('div');
-  sep.className = 'filehub-ws-popup-sep';
+  sep.className = 'noodleos-ws-popup-sep';
   wsPopup.appendChild(sep);
 
   const newBtn = document.createElement('button');
-  newBtn.className = 'filehub-ws-popup-item filehub-ws-popup-new';
+  newBtn.className = 'noodleos-ws-popup-item noodleos-ws-popup-new';
   newBtn.innerHTML = `<i class="bx bx-plus"></i> New workspace`;
   newBtn.addEventListener('click', addWorkspace);
   wsPopup.appendChild(newBtn);
@@ -1018,7 +1018,7 @@ function createChip(mw: ManagedWindow, id: string): void {
   if (!chipContainer) return;
 
   const chip = document.createElement('div');
-  chip.className = 'filehub-taskbar-chip';
+  chip.className = 'noodleos-taskbar-chip';
   chip.dataset.windowId = id;
 
   const icon = document.createElement('i');
@@ -1028,7 +1028,7 @@ function createChip(mw: ManagedWindow, id: string): void {
   label.textContent = mw.title;
 
   const closeBtn = document.createElement('button');
-  closeBtn.className = 'filehub-taskbar-chip-close';
+  closeBtn.className = 'noodleos-taskbar-chip-close';
   closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
   closeBtn.addEventListener('click', (e) => {
@@ -1041,7 +1041,7 @@ function createChip(mw: ManagedWindow, id: string): void {
   chip.appendChild(closeBtn);
 
   chip.addEventListener('click', (e) => {
-    if ((e.target as Element).closest('.filehub-taskbar-chip-close')) return;
+    if ((e.target as Element).closest('.noodleos-taskbar-chip-close')) return;
     if (mw.minimized) {
       restoreWindow(id);
     } else if (focusedWindowId === id) {

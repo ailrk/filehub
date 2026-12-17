@@ -1,8 +1,8 @@
 /*
  * Running plugins, and the plugins' entries as the desktop sees them.
  *
- * Plugins come from two places: TOML config (`filehubPlugins`, sent with the
- * page) and JS files (`window.filehub._jsPlugins`). Each entry says what it
+ * Plugins come from two places: TOML config (`noodleosPlugins`, sent with the
+ * page) and JS files (`window.noodleos._jsPlugins`). Each entry says what it
  * acts on:
  *
  *   - a file entry (mime = "image/", ...): in the menu of a matching file
@@ -22,7 +22,7 @@ export type EntryAction = { type: 'url'; value: string } | { type: 'script'; val
 interface TomlEntry      { mime: string; label: string; action: EntryAction; }
 interface TomlDesktop    { label: string; icon: string; action: EntryAction; }
 export interface TomlPlugin { name: string; contextMenu: TomlEntry[]; toolbar: TomlEntry[]; desktop?: TomlDesktop[]; }
-declare var filehubPlugins: TomlPlugin[] | undefined;
+declare var noodleosPlugins: TomlPlugin[] | undefined;
 
 /** The file an entry runs on; empty for a space entry or a desktop tool. */
 export interface FileParams { filePath: string; fileName: string; mimeType: string }
@@ -35,11 +35,11 @@ export interface PluginEntry { label: string; icon: string; isNode: boolean; run
 export interface DesktopTool { key: string; pluginName: string; label: string; icon: string; run(): void }
 
 export function tomlPlugins(): TomlPlugin[] {
-  return (typeof filehubPlugins !== 'undefined' && filehubPlugins) ? filehubPlugins : [];
+  return (typeof noodleosPlugins !== 'undefined' && noodleosPlugins) ? noodleosPlugins : [];
 }
 
 export function jsPlugins(): JsPluginDef[] {
-  return window.filehub?._jsPlugins ?? [];
+  return window.noodleos?._jsPlugins ?? [];
 }
 
 /**
@@ -113,13 +113,13 @@ function openUrl(template: string, params: FileParams): void {
 
 async function openWithShare(template: string, params: FileParams): Promise<void> {
   const enc = encodeURIComponent(params.filePath);
-  const lookupRes = await Client.filehubFetch(`/share/for-file?file=${enc}`);
+  const lookupRes = await Client.noodleosFetch(`/share/for-file?file=${enc}`);
   let hash: string;
   if (lookupRes.ok) {
     hash = await lookupRes.text();
   } else {
     if (!confirm(`"${params.fileName}" is not shared. Create a public share link to open it in this app?`)) return;
-    const createRes = await Client.filehubFetch(`/share/auto?file=${enc}`, { method: 'POST' });
+    const createRes = await Client.noodleosFetch(`/share/auto?file=${enc}`, { method: 'POST' });
     if (!createRes.ok) { alert('Failed to create share link.'); return; }
     hash = await createRes.text();
   }

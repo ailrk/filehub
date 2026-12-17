@@ -465,11 +465,11 @@ class Viewer {
     this.viewer.classList.add('viewer-container--windowed');
     wh.show();
     wh.body.appendChild(this.viewer);
-    wh.root.addEventListener('filehub:keydown', this._handleWindowKey);
+    wh.root.addEventListener('noodleos:keydown', this._handleWindowKey);
     this._updateScreenIcon();
     wh.addCloseListener(() => {
       if (!this._winHandle) return;
-      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
+      this._winHandle.root.removeEventListener('noodleos:keydown', this._handleWindowKey);
       this._winHandle = undefined;
       this._updateState = undefined;
       this.viewer.classList.remove('viewer-container--windowed');
@@ -488,7 +488,7 @@ class Viewer {
     this.rotation = 0;
     this.state = 'hiding';
     if (this._winHandle) {
-      this._winHandle.root.removeEventListener('filehub:keydown', this._handleWindowKey);
+      this._winHandle.root.removeEventListener('noodleos:keydown', this._handleWindowKey);
       this._winHandle.body.classList.remove('viewer-window-body');
       this._winHandle.close();
       this._winHandle = undefined;

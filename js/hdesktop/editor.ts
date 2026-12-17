@@ -76,7 +76,7 @@ function run(win: PluginWindow, opening: EditorFile | null): void {
     const content = text.get();
     const res = await fetch('/files/update', {
       method: 'POST',
-      headers: { 'X-Filehub-TargetId': file.targetId },
+      headers: { 'X-NoodleOS-TargetId': file.targetId },
       body: new URLSearchParams({ path: file.path, content }),
     });
     if (res.ok) saved.set(hash(content));

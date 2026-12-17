@@ -792,7 +792,7 @@ hr {
 
 /* ── Plugin Windows ───────────────────────────────────────────────────────── */
 
-.filehub-window {
+.noodleos-window {
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -808,10 +808,10 @@ hr {
   animation: zoomIn 60ms var(--ease);
   outline: none;
 }
-.filehub-window:focus {
+.noodleos-window:focus {
   border-color: var(--border-focus, color-mix(in srgb, var(--border) 60%, var(--frontground) 40%));
 }
-.filehub-window-maximized {
+.noodleos-window-maximized {
   inset: 0 !important;
   width:  100vw  !important;
   height: 100dvh !important;
@@ -819,9 +819,9 @@ hr {
   resize: none   !important;
   transform: none !important;
 }
-.filehub-window-closing { animation: zoomOut 90ms var(--ease) forwards; }
+.noodleos-window-closing { animation: zoomOut 90ms var(--ease) forwards; }
 
-.filehub-window-titlebar {
+.noodleos-window-titlebar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -832,7 +832,7 @@ hr {
   user-select: none;
   flex-shrink: 0;
 }
-.filehub-window-badge {
+.noodleos-window-badge {
   display: inline-flex;
   align-items: center;
   margin-right: 6px;
@@ -841,20 +841,20 @@ hr {
   opacity: 0.5;
   cursor: default;
 }
-.filehub-window-badge[hidden] { display: none; }
-.filehub-window-badge[data-tone="warning"] { color: var(--warning); opacity: 1; }
+.noodleos-window-badge[hidden] { display: none; }
+.noodleos-window-badge[data-tone="warning"] { color: var(--warning); opacity: 1; }
 /* Live (CRDT plugin state): a green, pulsing light */
-.filehub-window-badge[data-tone="live"] { color: #22c55e; opacity: 1; }
-.filehub-window-badge[data-tone="live"] i { animation: filehub-live 1.6s ease-in-out infinite; }
-@keyframes filehub-live {
+.noodleos-window-badge[data-tone="live"] { color: #22c55e; opacity: 1; }
+.noodleos-window-badge[data-tone="live"] i { animation: noodleos-live 1.6s ease-in-out infinite; }
+@keyframes noodleos-live {
   0%, 100% { opacity: 1;   filter: drop-shadow(0 0 3px #22c55e); }
   50%      { opacity: 0.4; filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .filehub-window-badge[data-tone="live"] i { animation: none; }
+  .noodleos-window-badge[data-tone="live"] i { animation: none; }
 }
 
-.filehub-window-title {
+.noodleos-window-title {
   flex: 1;
   font-size: 0.85rem;
   font-weight: 500;
@@ -863,12 +863,12 @@ hr {
   white-space: nowrap;
   color: var(--frontground);
 }
-.filehub-window-controls {
+.noodleos-window-controls {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
 }
-.filehub-window-btn {
+.noodleos-window-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -885,12 +885,12 @@ hr {
               color     var(--fast) var(--ease);
   flex-shrink: 0;
 }
-.filehub-window-btn:hover {
+.noodleos-window-btn:hover {
   background: var(--hover);
   color: var(--frontground);
 }
-.filehub-window-controls button { cursor: pointer; }
-.filehub-window-body {
+.noodleos-window-controls button { cursor: pointer; }
+.noodleos-window-body {
   flex: 1;
   overflow: auto;
   min-height: 0;
@@ -2173,7 +2173,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
  * Every file, folder and desktop tool is drawn by this block, wherever it
  * appears: the file grid and list, Home, phones, shared-link pages. The
  * markup only says what the thing is; this block decides how it looks.
- * Builders: fileArt in filehub-templates/Filehub/Template/Common.hs and
+ * Builders: fileArt in noodleos-templates/noodleOS/Template/Common.hs and
  * js/fileArt.ts, which emit the same markup:
  *
  *   <div class="file-art" data-art="folder"><i class="bx bxs-folder"></i></div>

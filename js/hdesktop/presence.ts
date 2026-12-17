@@ -3,7 +3,7 @@
  * (which workspace they're showing, which window they have in front).
  *
  * Each tab tells the server where it is: when that changes, and every 25 s so
- * the server knows it's still there (Filehub.Server.Presence forgets a tab
+ * the server knows it's still there (NoodleOS.Server.Presence forgets a tab
  * after a minute). The server answers with everyone, and pushes the list to
  * the others (the PresenceChanged event, see main.ts). Nothing is stored: a
  * closed tab is simply gone.
@@ -30,7 +30,7 @@ export interface Peer {
 export interface Here { workspace: string | null; window: string | null }
 
 const HEARTBEAT_MS = 25_000;
-const TAB_KEY = 'filehub-presence-tab';
+const TAB_KEY = 'noodleos-presence-tab';
 
 let tabId = '';
 let where: () => Here = () => ({ workspace: null, window: null });
@@ -84,7 +84,7 @@ async function send(onlyIfChanged: boolean): Promise<void> {
   if (onlyIfChanged && key === lastSent) return;
   lastSent = key;
   try {
-    const res = await Client.filehubFetch('/workspace/presence', {
+    const res = await Client.noodleosFetch('/workspace/presence', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tab: tabId, ...here }),

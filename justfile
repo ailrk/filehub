@@ -3,40 +3,40 @@ default:
 
 
 build:
-    cd filehub && cabal2nix . > default.nix
-    cd filehub-sidecar && cabal2nix . > default.nix
+    cd noodleos && cabal2nix . > default.nix
+    cd noodleos-sidecar && cabal2nix . > default.nix
     cd plugins/gdrive && cabal2nix . > default.nix
     nix build
 
 
-# The Google Drive backend plugin (optional: Filehub doesn't need it).
+# The Google Drive backend plugin (optional: noodleOS doesn't need it).
 build_gdrive:
-    nix build .#filehub-gdrive
+    nix build .#noodleos-gdrive
 
 
 buildjs:
     #!/usr/bin/env bash
-    rm -rf filehub/data/filehub
+    rm -rf noodleos/data/noodleos
     pushd js/ && just build_with_external && popd
-    mv -fT js/dist/ filehub/data/filehub
+    mv -fT js/dist/ noodleos/data/noodleos
 
 
 vis:
-    hp2ps -c -M filehub.hp
-    ps2pdf filehub.ps
+    hp2ps -c -M noodleos.hp
+    ps2pdf noodleos.ps
 
 
 clean:
     cabal clean
-    rm -f filehub.hp
-    rm -f filehub.ps
-    rm -f filehub.pdf
-    rm -f filehub.prof
-    rm -f filehub.aux
+    rm -f noodleos.hp
+    rm -f noodleos.ps
+    rm -f noodleos.pdf
+    rm -f noodleos.prof
+    rm -f noodleos.aux
 
 
 watch: buildjs
-  ghcid -c "cabal --flags=debug repl filehub:lib:filehub filehub:lib:filehub-core filehub:lib:filehub-server filehub:lib:filehub-templates filehub:lib:filehub-utils"
+  ghcid -c "cabal --flags=debug repl noodleos:lib:noodleos noodleos:lib:noodleos-core noodleos:lib:noodleos-server noodleos:lib:noodleos-templates noodleos:lib:noodleos-utils"
 
 
 repl: buildjs
@@ -45,15 +45,15 @@ repl: buildjs
 
 run: buildjs
   just buildjs
-  cabal run --flags=DEBUG exe:filehub -- --config _cache/config.toml +RTS -s -RTS
+  cabal run --flags=DEBUG exe:noodleos -- --config _cache/config.toml +RTS -s -RTS
 
 
 test_integration:
-  ghcid -c "cabal repl filehub_test_integration filehub"  -T "Main.main" -W
+  ghcid -c "cabal repl noodleos_test_integration noodleos"  -T "Main.main" -W
 
 
 test_unit:
-  ghcid -c "cabal repl filehub_test_unit filehub"  -T "Main.main" -W
+  ghcid -c "cabal repl noodleos_test_unit noodleos"  -T "Main.main" -W
 
 
 # Frontend tests (no npm dependencies). Type-checks, then runs them with Node's
@@ -73,7 +73,7 @@ release: build
   set -euo pipefail
 
   # Configuration
-  APP_NAME="filehub"
+  APP_NAME="noodleos"
   DIST_DIR="release"
   SOURCE_BIN="result/bin/$APP_NAME"
 

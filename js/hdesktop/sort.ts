@@ -18,7 +18,7 @@ function onSortClick(e: MouseEvent): void {
   table.dataset.sortBy = nextSort;
   updateSortIcons(nextSort);
 
-  Client.filehubFetch(`/table/sort?by=${nextSort}`);
+  Client.noodleosFetch(`/table/sort?by=${nextSort}`);
 }
 
 function nextSortKey(field: string, current: string): string {

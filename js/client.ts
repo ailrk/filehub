@@ -1,6 +1,6 @@
 'use strict';
 
-const SESSION_TARGET_KEY = 'filehub-current-target';
+const SESSION_TARGET_KEY = 'noodleos-current-target';
 
 function readCurrentTargetId(): string | null {
   const el = document.querySelector<HTMLElement>('.target-tab.current-target');
@@ -36,7 +36,7 @@ export function getCurrentTargetId(): string | null {
 //
 // The server answers 401 (not a redirect) to htmx / fetch / EventSource
 // requests once the login is gone. The first 401 flips this flag and fires
-// `filehub:sessionExpired` on document.body exactly once; anything that talks
+// `noodleos:sessionExpired` on document.body exactly once; anything that talks
 // to the server (sync, SSE) should stop when it sees it.
 // ---------------------------------------------------------------------------
 
@@ -47,13 +47,13 @@ export function isSessionExpired(): boolean { return _sessionExpired; }
 export function markSessionExpired(): void {
   if (_sessionExpired) return;
   _sessionExpired = true;
-  document.body.dispatchEvent(new CustomEvent('filehub:sessionExpired'));
+  document.body.dispatchEvent(new CustomEvent('noodleos:sessionExpired'));
 }
 
-export async function filehubFetch(input: string, init?: RequestInit): Promise<Response> {
+export async function noodleosFetch(input: string, init?: RequestInit): Promise<Response> {
   const targetId = getCurrentTargetId();
   const headers = new Headers(init?.headers);
-  if (targetId) headers.set('X-Filehub-TargetId', targetId);
+  if (targetId) headers.set('X-NoodleOS-TargetId', targetId);
   const res = await fetch(input, { ...init, headers });
   if (res.status === 401) markSessionExpired();
   return res;
@@ -62,12 +62,12 @@ export async function filehubFetch(input: string, init?: RequestInit): Promise<R
 export function init(): void {
   syncCurrentTarget();
 
-  document.body.addEventListener('filehub:targetChanged', syncCurrentTarget);
+  document.body.addEventListener('noodleos:targetChanged', syncCurrentTarget);
 
   document.body.addEventListener('htmx:configRequest', (e: any) => {
     const targetId = getCurrentTargetId();
     if (targetId) {
-      e.detail.headers['X-Filehub-TargetId'] = targetId;
+      e.detail.headers['X-NoodleOS-TargetId'] = targetId;
     }
   });
 

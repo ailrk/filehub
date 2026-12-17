@@ -1,0 +1,460 @@
+cabal-version:            3.0
+name:                     noodleos
+version:                  0.1.3.0
+author: Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+data-files:               data/**/*.css
+                          data/**/*.js
+                          data/**/*.png
+                          data/**/*.ico
+
+
+flag debug
+  description:            Enable debug mode
+  default:                False
+  manual:                 True
+
+
+common shared
+  default-extensions:     BlockArguments
+                          DataKinds
+                          DerivingStrategies
+                          GeneralizedNewtypeDeriving
+                          DuplicateRecordFields
+                          FlexibleContexts
+                          ImportQualifiedPost
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+                          QuasiQuotes
+                          ScopedTypeVariables
+                          StrictData
+                          TypeApplications
+                          FlexibleInstances
+
+  -- Force all warnings to be on and selectively disable some
+  ghc-options:            -Weverything
+                          -Wno-all-missed-specialisations
+                          -Wno-ambiguous-fields
+                          -Wno-implicit-prelude
+                          -Wno-missing-deriving-strategies
+                          -Wno-missing-export-lists
+                          -Wno-missing-import-lists
+                          -Wno-missing-kind-signatures
+                          -Wno-missing-local-signatures
+                          -Wno-missing-safe-haskell-mode
+                          -Wno-missing-role-annotations
+                          -Wno-partial-fields
+                          -Wno-monomorphism-restriction
+                          -Wno-safe
+                          -Wno-unsafe
+                          -Wno-unticked-promoted-constructors
+                          -Wno-x-partial
+                          -threaded
+
+  build-depends:          base >=4.16.1.0
+                        , breakpoint
+                        , aeson
+                        , bytestring
+                        , text
+
+  default-language:       Haskell2010
+
+  if flag(debug)
+    cpp-options:          -DDEBUG
+    ghc-options:          -fplugin Debug.Breakpoint
+
+
+library
+  import:                 shared
+  hs-source-dirs:         lib
+  build-depends:          noodleos:noodleos-core,
+                          noodleos:noodleos-prelude,
+                          log-base,
+                          optparse-applicative,
+                          split,
+                          network-uri,
+                          noodleos:noodleos-utils,
+                          noodleos:noodleos-server,
+                          http-client-tls,
+                          warp,
+                          servant-conduit,
+                          directory,
+                          containers,
+                          unliftio
+  exposed-modules:        NoodleOS
+                          NoodleOS.Config
+                          NoodleOS.Config.Options
+                          NoodleOS.Config.Toml
+                          NoodleOS.State
+                          Paths_noodleos
+
+library noodleos-prelude
+  import:                 shared
+  hs-source-dirs:         prelude
+  build-depends:          containers,
+                          unliftio,
+                          stm,
+                          string-interpolate,
+                          text,
+                          bytestring,
+                          base64-bytestring,
+                          time
+  exposed-modules:        NoodleOS.Prelude
+
+
+library noodleos-utils
+  import:                 shared
+  hs-source-dirs:         utils
+  c-sources:              utils/cbits/disk_usage.c
+  build-depends:          hashable,
+                          unliftio,
+                          time,
+                          text,
+                          bytestring,
+                          http-api-data,
+                          mime-types,
+                          case-insensitive,
+                          containers,
+                          http-types,
+                          wai,
+                          wai-extra,
+                          servant-server,
+                          servant,
+                          network-uri,
+                          uuid,
+                          jwt,
+                          psqueues,
+                          vector,
+                          lucid,
+                          uri-encode,
+                          filepath,
+                          conduit,
+                          directory,
+                          zlib
+  exposed-modules:        Data.DiskUsage
+                          Data.Zip
+                          Cache.InMemory
+                          Cache.Key
+                          Control.Handle.Cache
+                          Control.Handle.LockManager
+                          Control.Service.Cache
+                          Control.Service.LockManager
+                          Data.ClientPath
+                          Data.File
+                          Data.Queue
+                          LockManager.Key
+                          LockManager.Local
+                          Lucid.Htmx
+                          Network.Mime.Extended
+                          Network.HTTP.Headers.Extended
+                          Network.Wai.Middleware.Extended
+                          Paths_noodleos
+                          Servant.Extended
+                          System.FilePath.Extended
+                          Text.Debug
+                          Text.Fuzzy
+                          Text.Toml
+
+library noodleos-core
+  import:                 shared
+  hs-source-dirs:         core
+  build-depends:          noodleos:noodleos-prelude,
+                          unix,
+                          sqlite-simple,
+                          noodleos-sidecar,
+                          http-client-tls,
+                          http-conduit,
+                          xml-conduit,
+                          uuid,
+                          hashable,
+                          unliftio,
+                          containers,
+                          noodleos:noodleos-utils,
+                          servant-server,
+                          http-api-data,
+                          file-embed,
+                          time,
+                          log-base,
+                          servant-event-stream,
+                          lucid,
+                          servant,
+                          network-uri,
+                          template-haskell,
+                          cryptohash-sha256,
+                          vector,
+                          filepath,
+                          string-interpolate,
+                          uri-encode,
+                          servant-conduit,
+                          jwt,
+                          amazonka,
+                          amazonka-core,
+                          amazonka-s3,
+                          timers,
+                          http-client,
+                          stm,
+                          cookie,
+                          mtl,
+                          resourcet,
+                          transformers-base,
+                          conduit,
+                          mime-types,
+                          servant-multipart,
+                          conduit-extra,
+                          suspend,
+                          wai,
+                          transformers,
+                          http-types,
+                          bcrypt,
+                          cryptonite,
+                          base64-bytestring,
+                          servant-client,
+                          servant-lucid,
+                          random,
+                          scientific
+  exposed-modules:
+                          NoodleOS.ActiveUser
+                          NoodleOS.Auth.OIDC
+                          NoodleOS.Auth.Simple
+                          NoodleOS.Auth.Types
+                          NoodleOS.Desktop
+                          NoodleOS.Backend
+                          NoodleOS.Backend.Types
+                          NoodleOS.Backend.File
+                          NoodleOS.Backend.S3
+                          NoodleOS.Backend.WebDAV
+                          NoodleOS.Sidecar.Shapes
+                          NoodleOS.Store
+                          NoodleOS.Access
+                          NoodleOS.Access.Types
+                          NoodleOS.Users
+                          NoodleOS.AdminPlugin
+                          NoodleOS.Store.SQLite
+                          NoodleOS.Sidecar.Client
+                          NoodleOS.Backend.Sidecar
+                          NoodleOS.Cookie
+                          NoodleOS.Display
+                          NoodleOS.Env
+                          NoodleOS.Error
+                          NoodleOS.Handler
+                          NoodleOS.History
+                          NoodleOS.Locale
+                          NoodleOS.Log
+                          NoodleOS.Monad
+                          NoodleOS.Notification.Notifier
+                          NoodleOS.Notification.Types
+                          NoodleOS.Plugin
+                          NoodleOS.RateLimit
+                          NoodleOS.QQ
+                          NoodleOS.Routes
+                          NoodleOS.GC
+                          NoodleOS.Session
+                          NoodleOS.Session.Types
+                          NoodleOS.Session.Persist
+                          NoodleOS.SharedLink
+                          NoodleOS.Sort
+                          NoodleOS.Storage
+                          NoodleOS.Storage.File
+                          NoodleOS.Storage.CacheKey
+                          NoodleOS.Storage.S3
+                          NoodleOS.Storage.WebDAV
+                          NoodleOS.Theme
+                          NoodleOS.Types
+                          NoodleOS.WorkspaceDoc
+                          Paths_noodleos
+                          Target.File
+                          Target.S3
+                          Target.WebDAV
+                          Target.Sidecar
+                          Target.Types
+
+library noodleos-server
+  import:                 shared
+  hs-source-dirs:         server
+  build-depends:          noodleos:noodleos-prelude,
+                          time,
+                          uuid,
+                          noodleos:noodleos-core,
+                          noodleos:noodleos-templates,
+                          log-base,
+                          lucid,
+                          http-types,
+                          network-uri,
+                          servant-server,
+                          unliftio,
+                          cookie,
+                          conduit,
+                          containers,
+                          servant-event-stream,
+                          noodleos:noodleos-utils,
+                          file-embed,
+                          mtl,
+                          cryptohash-sha256,
+                          base64-bytestring,
+                          mime-types,
+                          filepath,
+                          stm,
+                          binary,
+                          wai,
+                          servant-multipart,
+                          directory,
+                          random,
+                          uri-encode,
+                          wai-extra,
+                          hashable
+  exposed-modules:        NoodleOS.Server
+                          NoodleOS.Server.File
+                          NoodleOS.Server.File.Paste
+                          NoodleOS.Server.File.Delete
+                          NoodleOS.Server.History
+                          NoodleOS.Server.Login
+                          NoodleOS.Server.Notification
+                          NoodleOS.Server.Search
+                          NoodleOS.Server.SharedLink
+                          NoodleOS.Server.Static
+                          NoodleOS.Server.Static.QQ
+                          NoodleOS.Server.UI
+                          NoodleOS.Server.UI.Render
+                          NoodleOS.Server.UI.Action
+                          NoodleOS.Server.UI.Platform.Common
+                          NoodleOS.Server.UI.Platform.Desktop
+                          NoodleOS.Server.UI.Platform.Mobile
+                          NoodleOS.Server.Util
+                          NoodleOS.Server.Settings
+                          NoodleOS.Server.Profile
+                          NoodleOS.Server.Workspace
+                          NoodleOS.Server.Presence
+                          NoodleOS.Server.Admin
+
+
+library noodleos-templates
+  import:                 shared
+  hs-source-dirs:         templates
+  build-depends:          noodleos:noodleos-prelude,
+                          mtl,
+                          noodleos:noodleos-utils,
+                          noodleos:noodleos-core,
+                          lucid,
+                          servant-server,
+                          http-api-data,
+                          containers,
+                          string-interpolate,
+                          filepath
+  exposed-modules:        NoodleOS.Template
+                          NoodleOS.Template.Desktop
+                          NoodleOS.Template.History
+                          NoodleOS.Template.Htmx
+                          NoodleOS.Template.Login
+                          NoodleOS.Template.Mobile
+                          NoodleOS.Template.Settings
+                          NoodleOS.Template.Profile
+                          NoodleOS.Template.Common
+                          NoodleOS.Template.SharedView
+
+
+executable noodleos
+  import:                 shared
+  main-is:                Main.hs
+  hs-source-dirs:         app
+  build-depends:          noodleos,
+                          noodleos:noodleos-prelude
+
+
+test-suite noodleos_test_integration
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test/integration
+  main-is:                Main.hs
+  other-modules:          Test.Middleware
+                          Test.Cache
+                          Test.SharedLink
+                          Test.RateLimit
+                          Test.Api.Login
+                          Test.Api.Setup
+                          Test.Api.File
+                          Test.Api.Workspace
+                          Test.Api.Settings
+                          Test.Api.Storage
+                          Test.Sidecar
+                          Test.State
+                          Test.Access
+                          Util.Env
+  build-depends:          lucid
+                        , conduit
+                        , bytestring
+                        , containers
+                        , directory
+                        , noodleos
+                        , filepath
+                        , hspec
+                        , hspec-wai
+                        , http-api-data
+                        , http-types
+                        , http-client-tls
+                        , log-base
+                        , time
+                        , uuid
+                        , unliftio
+                        , wai-extra
+                        , noodleos:noodleos-utils
+                        , noodleos:noodleos-core
+                        , noodleos:noodleos-server
+                        , noodleos:noodleos-prelude
+
+
+test-suite noodleos_test_unit
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test/unit
+  main-is:                Spec.hs
+  other-modules:          Data.ClientPathSpec
+                          SortSpec
+                          NotifierSpec
+                          WorkspaceDocSpec
+                          TomlSpec
+                          SidecarProtocolSpec
+                          StoreSpec
+                          OidcSignInSpec
+                          BackendSpec
+                          WebDAVSpec
+  build-depends:          QuickCheck
+                        , jwt
+                        , network-uri
+                        , noodleos
+                        , noodleos-utils
+                        , noodleos-sidecar
+                        , sqlite-simple
+                        , uuid
+                        , directory
+                        , log-base
+                        , filepath
+                        , hspec
+                        , http-api-data
+                        , text
+                        , time
+                        , uri-encode
+                        , noodleos:noodleos-core
+                        , noodleos:noodleos-prelude
+
+
+benchmark noodleos_bench
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         benchmark
+  main-is:                Main.hs
+  other-modules:          Gen
+  build-depends:          noodleos:noodleos-core
+                        , noodleos:noodleos-utils
+                        , noodleos:noodleos-templates
+                        , noodleos:noodleos-prelude
+                        , criterion >=1.6
+                        , unliftio
+                        , text
+                        , bytestring
+                        , containers
+                        , lucid
+                        , time
+                        , uuid
+                        , deepseq

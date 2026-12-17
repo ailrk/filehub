@@ -1,5 +1,5 @@
 {
-  description = "filehub";
+  description = "noodleos";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/48652e9d5aea46e555b3df87354280d4f29cd3a3";
@@ -12,21 +12,21 @@
         haskell = prev.haskell // {
           packageOverrides = hfinal: hprev:
             prev.haskell.packageOverrides hfinal hprev // {
-              # The backend plugin protocol: Filehub's side and plugins' share it.
-              filehub-sidecar = hfinal.callPackage ./filehub-sidecar/default.nix {};
+              # The backend plugin protocol: noodleOS's side and plugins' share it.
+              noodleos-sidecar = hfinal.callPackage ./noodleos-sidecar/default.nix {};
 
               # Optional: Google Drive as a backend plugin, a program of its own.
-              # Filehub never links it; build it only to serve Drive.
-              filehub-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
+              # noodleOS never links it; build it only to serve Drive.
+              noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
                 (hfinal.callPackage ./plugins/gdrive/default.nix {});
 
               # The backend plugin tests run the example plugin, in Python.
-              filehub = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
-                (hfinal.callPackage ./filehub/default.nix {})).overrideAttrs (old: {
-                # The whole repository, built from filehub/: the tests reach the
+              noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
+                (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
+                # The whole repository, built from noodleos/: the tests reach the
                 # example plugin (../examples) and the JS fixtures (../js).
-                src = builtins.path { path = ./.; name = "filehub-src"; };
-                sourceRoot = "filehub-src/filehub";
+                src = builtins.path { path = ./.; name = "noodleos-src"; };
+                sourceRoot = "noodleos-src/noodleos";
 
                 nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.upx ];
 
@@ -34,14 +34,14 @@
 
                 # Run upx after install
                 postInstall = ''
-                  echo "Running UPX on: $out/bin/filehub"
-                  upx --best --lzma $out/bin/filehub || true
+                  echo "Running UPX on: $out/bin/noodleos"
+                  upx --best --lzma $out/bin/noodleos || true
                 '';
               });
             };
         };
 
-        filehub =
+        noodleos =
           with final.haskell.lib.compose;
           overrideCabal (drv: {
             disallowGhcReference = false;
@@ -53,10 +53,10 @@
               "--ghc-options=-split-sections"
               "--ghc-options=-fomit-interface-pragmas"
             ];
-          }) (justStaticExecutables final.haskellPackages.filehub);
+          }) (justStaticExecutables final.haskellPackages.noodleos);
 
-        filehub-gdrive =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.filehub-gdrive;
+        noodleos-gdrive =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gdrive;
         };
 
       perSystem = system:
@@ -73,19 +73,19 @@
         in
         {
           nixosModules = rec {
-            filehub = import ./nix/modules self;
-            default = filehub;
+            noodleos = import ./nix/modules self;
+            default = noodleos;
           };
 
           devShells = rec {
-            default = filehub-shell;
-            filehub-shell = pkgs.callPackage ./shell.nix { hspkgs = hspkgs; };
+            default = noodleos-shell;
+            noodleos-shell = pkgs.callPackage ./shell.nix { hspkgs = hspkgs; };
           };
 
           packages = rec {
-            default = filehub;
-            filehub = pkgs.filehub;
-            filehub-gdrive = pkgs.filehub-gdrive;
+            default = noodleos;
+            noodleos = pkgs.noodleos;
+            noodleos-gdrive = pkgs.noodleos-gdrive;
           };
         };
     in

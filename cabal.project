@@ -1,4 +1,4 @@
 multi-repl: True
-packages: filehub
-          filehub-sidecar
+packages: noodleos
+          noodleos-sidecar
           plugins/gdrive

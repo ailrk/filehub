@@ -98,7 +98,7 @@ textarea:focus {
   transition: box-shadow 0.5s var(--ease);
 }
 
-#filehub-plugins { display: none; }
+#noodleos-plugins { display: none; }
 
 #tool-bar #path-breadcrumb {
   flex: 1;
@@ -313,7 +313,7 @@ textarea:focus {
   min-width: 30px;
 }
 
-/* The control panel's buttons look like the taskbar's (.filehub-taskbar-panel-btn) */
+/* The control panel's buttons look like the taskbar's (.noodleos-taskbar-panel-btn) */
 #control-panel .btn-control { color: var(--muted); }
 #control-panel .btn-control:hover { color: var(--frontground); background: var(--hover); }
 
@@ -410,7 +410,7 @@ textarea:focus {
 #rename-modal     { width: 420px; }
 /* ---------- Text editor window (hdesktop/editor.ts) ---------- */
 
-.filehub-window-body.editor {
+.noodleos-window-body.editor {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -485,12 +485,12 @@ body.has-taskbar #index {
   height: calc(100vh - var(--taskbar-h));
 }
 
-.filehub-workspace-layer {
+.noodleos-workspace-layer {
   /* Grouping container for position:fixed windows — contributes no layout. */
   display: contents;
 }
 
-#filehub-taskbar {
+#noodleos-taskbar {
   position: fixed;
   bottom: 0;
   left: 0;
@@ -506,7 +506,7 @@ body.has-taskbar #index {
   overflow: hidden;
 }
 
-.filehub-workspace-btn {
+.noodleos-workspace-btn {
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -525,12 +525,12 @@ body.has-taskbar #index {
   transition: background var(--fast) var(--ease);
 }
 
-.filehub-workspace-btn:hover {
+.noodleos-workspace-btn:hover {
   background: var(--hover);
   color: var(--frontground);
 }
 
-.filehub-workspace-btn::after {
+.noodleos-workspace-btn::after {
   content: "\ea57";   /* boxicons bx-chevron-up: it opens a list above */
   font-family: 'boxicons';
   font-weight: normal;
@@ -538,12 +538,12 @@ body.has-taskbar #index {
 }
 
 /* Between the workspace and its windows */
-.filehub-workspace-btn + .filehub-taskbar-chips {
+.noodleos-workspace-btn + .noodleos-taskbar-chips {
   padding-left: 8px;
   border-left: 1px solid var(--border);
 }
 
-.filehub-taskbar-chips {
+.noodleos-taskbar-chips {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -552,7 +552,7 @@ body.has-taskbar #index {
   overflow: hidden;
 }
 
-.filehub-taskbar-chip {
+.noodleos-taskbar-chip {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -573,13 +573,13 @@ body.has-taskbar #index {
               border-color var(--fast) var(--ease);
 }
 
-.filehub-taskbar-chip:hover {
+.noodleos-taskbar-chip:hover {
   color: var(--frontground);
   background: var(--hover);
 }
 
 /* Focused / active window */
-.filehub-taskbar-chip.chip-active {
+.noodleos-taskbar-chip.chip-active {
   color: var(--frontground);
   background: var(--background1);
   border-color: var(--border);
@@ -587,28 +587,28 @@ body.has-taskbar #index {
 }
 
 /* Minimized window — slightly dimmed */
-.filehub-taskbar-chip.chip-minimized {
+.noodleos-taskbar-chip.chip-minimized {
   color: var(--muted);
   opacity: 0.65;
 }
 
-.filehub-taskbar-chip.chip-minimized.chip-active {
+.noodleos-taskbar-chip.chip-minimized.chip-active {
   opacity: 1;
 }
 
-.filehub-taskbar-chip > i {
+.noodleos-taskbar-chip > i {
   font-size: 0.9rem;
   flex-shrink: 0;
 }
 
-.filehub-taskbar-chip > span {
+.noodleos-taskbar-chip > span {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.filehub-taskbar-chip-close {
+.noodleos-taskbar-chip-close {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -625,15 +625,15 @@ body.has-taskbar #index {
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
-.filehub-taskbar-chip-close:hover {
+.noodleos-taskbar-chip-close:hover {
   background: var(--danger, #e53e3e);
   color: #fff;
 }
 
-.filehub-taskbar-chip-close i { font-size: 0.8rem; }
+.noodleos-taskbar-chip-close i { font-size: 0.8rem; }
 
 /* Taskbar control panel */
-#filehub-taskbar-panel {
+#noodleos-taskbar-panel {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -641,7 +641,7 @@ body.has-taskbar #index {
   flex-shrink: 0;
 }
 
-.filehub-taskbar-panel-btn {
+.noodleos-taskbar-panel-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -656,17 +656,17 @@ body.has-taskbar #index {
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
-.filehub-taskbar-panel-btn:hover {
+.noodleos-taskbar-panel-btn:hover {
   background: var(--hover);
   color: var(--frontground);
 }
 
-.filehub-taskbar-logout:hover {
+.noodleos-taskbar-logout:hover {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.filehub-taskbar-panel-btn.tooltip::after {
+.noodleos-taskbar-panel-btn.tooltip::after {
   translate: -5px -38px;
 }
 
@@ -694,26 +694,26 @@ body.has-taskbar #index {
 .presence-more { color: var(--muted); background: var(--background3); font-size: calc(var(--presence-size, 22px) * 0.42); }
 
 /* The taskbar: everyone else; a click goes to where they are */
-.filehub-taskbar-presence {
+.noodleos-taskbar-presence {
   flex: none;
   display: flex;
   align-items: center;
   margin-left: auto;
   padding: 0 6px;
 }
-.filehub-taskbar-presence:empty { display: none; }
-.filehub-taskbar-presence .presence-avatar {
+.noodleos-taskbar-presence:empty { display: none; }
+.noodleos-taskbar-presence .presence-avatar {
   cursor: pointer;
   transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease), filter var(--fast) var(--ease);
 }
-.filehub-taskbar-presence .presence-avatar:hover { transform: translateY(-2px); opacity: 1; filter: none; }
+.noodleos-taskbar-presence .presence-avatar:hover { transform: translateY(-2px); opacity: 1; filter: none; }
 /* In another workspace than the one shown here */
 .presence-elsewhere { opacity: 0.55; filter: saturate(0.5); }
 /* With the avatars there, they take the space the panel would push away */
-.filehub-taskbar-presence:not(:empty) + #filehub-taskbar-panel { margin-left: 0; }
+.noodleos-taskbar-presence:not(:empty) + #noodleos-taskbar-panel { margin-left: 0; }
 
 /* A window's titlebar: those who have it in front */
-.filehub-window-presence {
+.noodleos-window-presence {
   --presence-size: 18px;
   --presence-ring: var(--background2);
   flex: none;
@@ -723,7 +723,7 @@ body.has-taskbar #index {
 }
 
 /* The workspace list: those showing each workspace */
-.filehub-ws-popup-presence {
+.noodleos-ws-popup-presence {
   --presence-size: 18px;
   flex: none;
   display: flex;
@@ -732,7 +732,7 @@ body.has-taskbar #index {
 }
 
 /* Workspace switcher popup */
-.filehub-ws-popup {
+.noodleos-ws-popup {
   position: fixed;
   min-width: 160px;
   background: var(--background2);
@@ -744,7 +744,7 @@ body.has-taskbar #index {
   animation: popIn 120ms var(--ease);
 }
 
-.filehub-ws-popup-item {
+.noodleos-ws-popup-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -759,13 +759,13 @@ body.has-taskbar #index {
   transition: background var(--fast) var(--ease);
 }
 
-.filehub-ws-popup-item:hover { background: var(--background3); }
+.noodleos-ws-popup-item:hover { background: var(--background3); }
 
 /* A workspace row: its name, and a delete button that shows on hover */
-.filehub-ws-popup-row { display: flex; align-items: center; }
-.filehub-ws-popup-row:hover { background: var(--background3); }
-.filehub-ws-popup-row .filehub-ws-popup-item:hover { background: none; }
-.filehub-ws-popup-delete {
+.noodleos-ws-popup-row { display: flex; align-items: center; }
+.noodleos-ws-popup-row:hover { background: var(--background3); }
+.noodleos-ws-popup-row .noodleos-ws-popup-item:hover { background: none; }
+.noodleos-ws-popup-delete {
   flex: none;
   display: grid;
   place-items: center;
@@ -780,22 +780,22 @@ body.has-taskbar #index {
   opacity: 0;
   transition: opacity var(--fast) var(--ease), color var(--fast) var(--ease), background var(--fast) var(--ease);
 }
-.filehub-ws-popup-row:hover .filehub-ws-popup-delete,
-.filehub-ws-popup-delete:focus-visible { opacity: 1; }
-.filehub-ws-popup-delete:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.noodleos-ws-popup-row:hover .noodleos-ws-popup-delete,
+.noodleos-ws-popup-delete:focus-visible { opacity: 1; }
+.noodleos-ws-popup-delete:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
-.filehub-ws-popup-item.active {
+.noodleos-ws-popup-item.active {
   color: var(--primary);
   font-weight: 600;
 }
 
-.filehub-ws-popup-sep {
+.noodleos-ws-popup-sep {
   height: 1px;
   background: var(--border);
   margin: 4px 0;
 }
 
-.filehub-ws-popup-new { color: var(--muted); }
+.noodleos-ws-popup-new { color: var(--muted); }
 
 
 /* -------------------------------------------------------------------------
@@ -1017,6 +1017,6 @@ body.workspace-locked #workspace-lock-overlay {
   display: block;
 }
 
-body.workspace-locked .filehub-taskbar-panel-btn[data-tooltip="Unlock workspace"] {
+body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace"] {
   color: var(--primary);
 }

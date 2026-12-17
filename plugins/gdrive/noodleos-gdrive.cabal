@@ -1,0 +1,87 @@
+cabal-version:            3.0
+name:                     noodleos-gdrive
+version:                  0.1.0.0
+synopsis:                 Google Drive for noodleOS, as a backend plugin
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          MultiWayIf
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.GDrive.Auth
+                          NoodleOS.GDrive.Files
+                          NoodleOS.GDrive.Http
+                          NoodleOS.GDrive.Login
+                          NoodleOS.GDrive.Plugin
+                          NoodleOS.GDrive.Target
+                          NoodleOS.GDrive.Upload
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , containers
+                        , cryptonite
+                        , noodleos-sidecar
+                        , http-client
+                        , http-types
+                        , jwt
+                        , memory
+                        , mime-types
+                        , network
+                        , stm
+                        , text
+                        , time
+                        , unix
+
+
+executable noodleos-gdrive
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded -rtsopts
+  build-depends:          base
+                        , noodleos-gdrive
+                        , noodleos-sidecar
+                        , http-client-tls
+
+
+test-suite noodleos-gdrive-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  other-modules:          FakeDrive
+  ghc-options:            -threaded
+  build-tool-depends:     noodleos-gdrive:noodleos-gdrive
+  build-depends:          base
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , containers
+                        , directory
+                        , noodleos-gdrive
+                        , noodleos-sidecar
+                        , filepath
+                        , hspec
+                        , http-client
+                        , http-types
+                        , process
+                        , stm
+                        , text
+                        , time
+                        , wai
+                        , warp

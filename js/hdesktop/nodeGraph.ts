@@ -235,7 +235,7 @@ function portRegisterWindow(
 
   const ro = new ResizeObserver(() => { placeAll(windowId); onMoved() })
   ro.observe(winEl)
-  winEl.addEventListener('filehub:windowmoved', () => { placeAll(windowId); onMoved() })
+  winEl.addEventListener('noodleos:windowmoved', () => { placeAll(windowId); onMoved() })
 }
 
 function portUnregisterWindow(windowId: string): void {

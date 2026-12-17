@@ -1,31 +1,31 @@
 cradle:
   cabal:
-    - path: "filehub/lib"
-      component: "lib:filehub"
+    - path: "noodleos/lib"
+      component: "lib:noodleos"
 
-    - path: "filehub/prelude"
-      component: "lib:filehub-prelude"
+    - path: "noodleos/prelude"
+      component: "lib:noodleos-prelude"
 
-    - path: "filehub/utils"
-      component: "lib:filehub-utils"
+    - path: "noodleos/utils"
+      component: "lib:noodleos-utils"
 
-    - path: "filehub/core"
-      component: "lib:filehub-core"
+    - path: "noodleos/core"
+      component: "lib:noodleos-core"
 
-    - path: "filehub/server"
-      component: "lib:filehub-server"
+    - path: "noodleos/server"
+      component: "lib:noodleos-server"
 
-    - path: "filehub/templates"
-      component: "lib:filehub-templates"
+    - path: "noodleos/templates"
+      component: "lib:noodleos-templates"
 
-    - path: "filehub/app"
-      component: "exe:filehub"
+    - path: "noodleos/app"
+      component: "exe:noodleos"
 
-    - path: "filehub/test/unit"
-      component: "test-suite:filehub_test_unit"
+    - path: "noodleos/test/unit"
+      component: "test-suite:noodleos_test_unit"
 
-    - path: "filehub/test/integration"
-      component: "test-suite:filehub_test_integration"
+    - path: "noodleos/test/integration"
+      component: "test-suite:noodleos_test_integration"
 
-    - path: "filehub/benchmark"
-      component: "benchmark:filehub_bench"
+    - path: "noodleos/benchmark"
+      component: "benchmark:noodleos_bench"

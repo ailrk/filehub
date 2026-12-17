@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A Filehub backend plugin: a folder on disk, as target type "folder".
+"""A noodleOS backend plugin: a folder on disk, as target type "folder".
 
-The simplest complete plugin, and the protocol's example (Filehub's side is
-filehub-sidecar/Filehub/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
+The simplest complete plugin, and the protocol's example (noodleOS's side is
+noodleos-sidecar/noodleOS/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
 answers one request at a time, uses only Python's standard library, and is
 what the tests run against.
 
@@ -30,7 +30,7 @@ roots = {}  # target id -> its folder
 # --- Frames: headers, a blank line, a body ----------------------------------
 
 def read_frame():
-    """('json', message) or ('data', stream, bytes). Exits when Filehub closes stdin."""
+    """('json', message) or ('data', stream, bytes). Exits when noodleOS closes stdin."""
     headers = {}
     while True:
         line = IN.readline()
@@ -65,7 +65,7 @@ def reply(id, result=None, error=None):
 
 
 class Fail(Exception):
-    """An error Filehub shows: kind is not_found, exists, invalid_path, denied, unsupported, internal."""
+    """An error noodleOS shows: kind is not_found, exists, invalid_path, denied, unsupported, internal."""
     def __init__(self, kind, message):
         super().__init__(message)
         self.kind = kind
@@ -130,7 +130,7 @@ def read(p):
 def write(p):
     """The bytes follow the request as frames of stream p["stream"], ending with an empty one."""
     _, path = real(p)
-    tmp = path + ".filehub-part"
+    tmp = path + ".noodleos-part"
     with open(tmp, "wb") as f:
         while True:
             frame = read_frame()
@@ -234,7 +234,7 @@ def main():
             result = method(msg.get("params") or {})
             if "id" in msg:
                 reply(msg["id"], result)
-        except Exception as e:  # report it to Filehub, and keep going
+        except Exception as e:  # report it to noodleOS, and keep going
             kind = e.kind if isinstance(e, Fail) else ERRORS.get(type(e), "internal")
             if "id" in msg:
                 reply(msg["id"], error={"code": -32000, "message": str(e), "data": {"kind": kind}})

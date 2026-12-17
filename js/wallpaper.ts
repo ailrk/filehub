@@ -12,7 +12,7 @@
 
 import { pushBalloon } from './widget.js';
 
-const DB_NAME = 'filehub-wallpaper';
+const DB_NAME = 'noodleos-wallpaper';
 const STORE = 'images';
 const KEY = 'home';
 const MAX_BYTES = 25 * 1024 * 1024;

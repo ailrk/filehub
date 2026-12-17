@@ -1,9 +1,9 @@
 /*
  * The JavaScript section of Settings → Plugins. JS plugins only exist once
  * the browser has run their files, so this part of the list is drawn here,
- * from the registry (window.filehub._jsPlugins) and the plugin log; the rest
+ * from the registry (window.noodleos._jsPlugins) and the plugin log; the rest
  * of the tab comes from the server. Cards look like the server's
- * (pluginChips in Filehub/Template/Settings.hs).
+ * (pluginChips in noodleOS/Template/Settings.hs).
  */
 
 import * as PluginLog from '../pluginLog.js';
@@ -13,11 +13,11 @@ import * as Workspace from './workspace.js';
 /** The window badge (titlebar) for how this plugin's windows sync. */
 function syncBadge(pluginName: string): string {
   const b = Workspace.syncLevelBadge(Workspace.pluginSync(pluginName));
-  return `<span class="filehub-window-badge plugin-sync" data-tone="${b.tone ?? 'normal'}" title="${esc(b.label)}" aria-label="${esc(b.label)}"><i class="bx ${b.icon}"></i></span>`;
+  return `<span class="noodleos-window-badge plugin-sync" data-tone="${b.tone ?? 'normal'}" title="${esc(b.label)}" aria-label="${esc(b.label)}"><i class="bx ${b.icon}"></i></span>`;
 }
 
 const CONTAINER = 'settings-js-plugins';
-/** Plugins added in Settings load as "added/<name>" (addedJsKey in Filehub/Plugin.hs). */
+/** Plugins added in Settings load as "added/<name>" (addedJsKey in noodleOS/Plugin.hs). */
 const ADDED_PREFIX = 'added/';
 
 /**
@@ -51,7 +51,7 @@ export function render(): void {
   const box = document.getElementById(CONTAINER);
   if (!box) return;
   const files = (box.dataset.files ?? '').split('\n').filter(Boolean);
-  const plugins = window.filehub?._jsPlugins ?? [];
+  const plugins = window.noodleos?._jsPlugins ?? [];
   const problems = PluginLog.getProblems();
 
   if (files.length === 0 && plugins.every(p => p._file?.startsWith(ADDED_PREFIX))) {
@@ -87,7 +87,7 @@ function fileBlock(file: string, defs: JsPluginDef[], problems: readonly PluginL
   return `<div class="plugin-file-block">${head}${error}${cards}${bad}</div>`;
 }
 
-/** What a plugin adds, as chips (like pluginChips in Filehub/Template/Settings.hs). */
+/** What a plugin adds, as chips (like pluginChips in noodleOS/Template/Settings.hs). */
 function chipsOf(d: JsPluginDef): string {
   const chips: string[] = [];
   const chip = (icon: string, label: string, tip: string) =>

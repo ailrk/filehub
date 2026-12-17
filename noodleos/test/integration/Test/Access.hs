@@ -1,0 +1,390 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE NamedFieldPuns #-}
+-- | Grants, enforced at a session's storage (NoodleOS.Access).
+module Test.Access (spec) where
+
+import NoodleOS.Prelude
+import Data.ByteString qualified as B
+import Data.ByteString.Lazy qualified as LB
+import Data.ClientPath (AbsPath(..), ClientPath(..))
+import NoodleOS.Handler (ConfirmLogin(..))
+import NoodleOS.History (Operation(..), recordHistory)
+import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Foldable (toList)
+import Data.List (sort)
+import NoodleOS.Server.Admin qualified as Admin
+import Data.Aeson.Key qualified as Key
+import NoodleOS.Auth.Simple qualified as Auth.Simple
+import NoodleOS.Desktop qualified as Desktop
+import NoodleOS.Types (LoginForm(..))
+import NoodleOS.Server.Presence qualified as Presence
+import NoodleOS.Server.Workspace qualified as Workspace
+import NoodleOS.Server.History qualified as History
+import NoodleOS.Server.SharedLink (linkStorage)
+import NoodleOS.SharedLink (SharedLink(..), SharedLinkType(..), createSharedLink)
+import Lucid (renderBS)
+import Data.File (File(..), FileContent(..), defaultFileWithContent)
+import Data.Set qualified as Set
+import NoodleOS.Access (Access(..), Grant(..), Right(..), User(..), allows, visible, within)
+import NoodleOS.Auth.Types (AuthId, PasswordHash(..), authIdKey)
+import NoodleOS.Error (NoodleOSError(..), Error'(..))
+import NoodleOS.Monad (NoodleOS, runNoodleOS)
+import NoodleOS.Session qualified as Session
+import NoodleOS.Session.Types (Session(..), SessionId)
+import NoodleOS.Storage (Storage(..))
+import NoodleOS.Types (Env(..))
+import NoodleOS.Users qualified as Users
+import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
+import Test.Hspec
+import Util.Env (defaultEnv, root, tid)
+
+
+run :: Env -> NoodleOS a -> IO a
+run env act = runNoodleOS env act >>= either (fail . show) pure
+
+deniedIn :: Env -> NoodleOS a -> IO Bool
+deniedIn env act = runNoodleOS env act <&> \case
+  Left (NoodleOSError PermissionDenied _) -> True
+  _ -> False
+
+
+-- | An Env that asks for logins (with one admin, "root"), and a folder to work in:
+-- docs/a.txt, private/secret.txt.
+setup :: IO (Env, AuthId)
+setup = do
+  env0 <- defaultEnv
+  removePathForcibly root
+  createDirectoryIfMissing True (root <> "docs")
+  createDirectoryIfMissing True (root <> "private")
+  writeFile (root <> "docs/a.txt") "a"
+  writeFile (root <> "private/secret.txt") "s"
+  let admin = Users.passwordUserId "root"
+  -- An admin exists: noodleOS asks who you are (without users or a secret, everyone may do everything).
+  atomically (writeTVar env0.users (map_fromList
+    [(admin, User { name = "root", email = Nothing, provider = Nothing, password = Nothing, admin = True, grants = [] })]))
+  pure (env0 { loginRequired = True, setupSecret = Just "test-setup-secret" }, admin)
+
+
+-- | A session logged in as a user with these grants on the test target.
+sessionOf :: Env -> Text -> [(FilePath, [Right])] -> IO SessionId
+sessionOf env name grants = run env do
+  let aid = Users.passwordUserId name
+  Users.putUser aid User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False
+                         , grants = [ Grant { target = tid, path, rights = Set.fromList rs } | (path, rs) <- grants ] }
+  s <- Session.newSession
+  Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just aid }
+  pure s.sessionId
+
+
+storageOf :: Env -> SessionId -> IO (Storage NoodleOS)
+storageOf env sid = run env (Session.makeStorageForTargetId sid tid)
+
+
+spec :: Spec
+spec = describe "Access" do
+  it "a folder is itself and what's in it, not its namesakes" do
+    within (AbsPath "/a/docs") (AbsPath "/a/docs/x") `shouldBe` True
+    within (AbsPath "/a/docs") (AbsPath "/a/docs") `shouldBe` True
+    within (AbsPath "/a/docs") (AbsPath "/a/docs2/x") `shouldBe` False
+    let a = Only [(AbsPath "/a/docs", Set.fromList [List, Read])]
+    (allows a Read (AbsPath "/a/docs/x"), allows a Write (AbsPath "/a/docs/x"), allows a Read (AbsPath "/a/other")) `shouldBe` (True, False, False)
+    (visible a (AbsPath "/a"), visible a (AbsPath "/b")) `shouldBe` (True, False)   -- the way down, nothing beside it
+
+  it "a user with no grant sees no target; an admin sees all of it" do
+    (env, admin) <- setup
+    nobody <- sessionOf env "nobody" []
+    views <- run env (Session.withSession nobody (Session.getTargetViews env))
+    length views `shouldBe` 0
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    st <- storageOf env adminSession
+    names <- run env (map (.path) <$> st.ls (AbsPath root))
+    length names `shouldBe` 2
+
+  it "list and read in a folder: that folder only, and nothing else there" do
+    (env, _) <- setup
+    sid <- sessionOf env "reader" [("docs", [List, Read])]
+    st <- storageOf env sid
+    -- The root shows only the way down to what's granted.
+    top <- run env (map (.path) <$> st.ls (AbsPath root))
+    top `shouldBe` [AbsPath (root <> "docs")]
+    inside <- run env (map (.path) <$> st.ls (AbsPath (root <> "docs")))
+    inside `shouldBe` [AbsPath (root <> "docs/a.txt")]
+    deniedIn env (st.ls (AbsPath (root <> "private"))) `shouldReturn` True
+    deniedIn env (st.get (AbsPath (root <> "private/secret.txt"))) `shouldReturn` True
+    run env (st.doesExist (AbsPath (root <> "private/secret.txt"))) `shouldReturn` False
+    f <- run env (st.get (AbsPath (root <> "docs/a.txt")))
+    deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+    -- No write, delete, or moving out.
+    deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "docs/new.txt"), content = FileContentRaw "x" }) `shouldReturn` True
+    deniedIn env (st.delete (AbsPath (root <> "docs/a.txt"))) `shouldReturn` True
+    deniedIn env (st.rename (AbsPath (root <> "docs/a.txt")) "b.txt") `shouldReturn` True
+
+  it "write lets in, delete lets out: a move needs both, at both ends" do
+    (env, _) <- setup
+    sid <- sessionOf env "writer" [("docs", [List, Read, Write])]
+    st <- storageOf env sid
+    run env (st.write defaultFileWithContent { path = AbsPath (root <> "docs/new.txt"), content = FileContentRaw "x" })
+    deniedIn env (st.delete (AbsPath (root <> "docs/new.txt"))) `shouldReturn` True
+    deniedIn env (st.mv [(AbsPath (root <> "docs/new.txt"), AbsPath (root <> "private/new.txt"))]) `shouldReturn` True
+    deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "private/x"), content = FileContentRaw "x" }) `shouldReturn` True
+    -- Write adds; replacing what's there destroys it, which takes delete too.
+    deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "docs/a.txt"), content = FileContentRaw "gone" }) `shouldReturn` True
+    readFile (root <> "docs/a.txt") `shouldReturn` "a"
+    editor <- sessionOf env "editor" [("docs", [List, Read, Write, Delete])]
+    stE <- storageOf env editor
+    deniedIn env (stE.write defaultFileWithContent { path = AbsPath (root <> "docs/a.txt"), content = FileContentRaw "new" }) `shouldReturn` False
+
+  it "a symlink in a granted folder doesn't lead out of the grant" do
+    (env, _) <- setup
+    createFileLink (root <> "private/secret.txt") (root <> "docs/shortcut.txt")
+    createDirectoryLink (root <> "private") (root <> "docs/way-out")
+    sid <- sessionOf env "reader" [("docs", [List, Read])]
+    st <- storageOf env sid
+    -- The links are there to see, but not to follow.
+    names <- run env (map (.path) <$> st.ls (AbsPath (root <> "docs")))
+    length names `shouldBe` 3
+    link <- run env (st.get (AbsPath (root <> "docs/shortcut.txt")))
+    deniedIn env (st.readStream link Nothing Nothing) `shouldReturn` True
+    deniedIn env (st.download (AbsPath (root <> "docs/shortcut.txt"))) `shouldReturn` True
+    deniedIn env (st.ls (AbsPath (root <> "docs/way-out"))) `shouldReturn` True
+    run env (st.isDirectory (AbsPath (root <> "docs/way-out"))) `shouldReturn` False
+    -- A file that's really in the grant still reads.
+    f <- run env (st.get (AbsPath (root <> "docs/a.txt")))
+    deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+    -- Deleting a link deletes the link, wherever it points: allowed with the
+    -- right in its own folder, and what it pointed to is untouched.
+    cleaner <- sessionOf env "cleaner" [("docs", [List, Delete])]
+    stC <- storageOf env cleaner
+    deniedIn env (stC.delete (AbsPath (root <> "docs/shortcut.txt"))) `shouldReturn` False
+    deniedIn env (stC.delete (AbsPath (root <> "docs/way-out"))) `shouldReturn` False
+    readFile (root <> "private/secret.txt") `shouldReturn` "s"
+
+  it "a grant on a folder that is a symlink covers what it leads to" do
+    (env, _) <- setup
+    createDirectoryLink (root <> "private") (root <> "alias")
+    sid <- sessionOf env "viaLink" [("alias", [List, Read])]
+    st <- storageOf env sid
+    inside <- run env (map (.path) <$> st.ls (AbsPath (root <> "alias")))
+    inside `shouldBe` [AbsPath (root <> "alias/secret.txt")]
+    f <- run env (st.get (AbsPath (root <> "alias/secret.txt")))
+    deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+
+  it "a share link can do no more than its maker, and goes with their right" do
+    (env, _) <- setup
+    writeFile (root <> "docs/b.txt") "b"
+    createFileLink (root <> "private/secret.txt") (root <> "docs/shortcut.txt")
+    sharer <- sessionOf env "sharer" [("docs", [List, Read, Share])]
+    Just target <- lookup tid <$> readTVarIO env.targets
+    let maker = Users.passwordUserId "sharer"
+        linkTo path = do
+          st   <- storageOf env sharer
+          file <- run env (st.get (AbsPath path))
+          (\l -> (l :: SharedLink) { creator = Just maker }) <$> createSharedLink file tid Indefinite True Nothing
+    link <- linkTo (root <> "docs")
+    st   <- run env (linkStorage link target)
+    -- The folder, and what's in it: nothing beside it, nothing a symlink leads to.
+    inside <- run env (map (.path) <$> st.ls (AbsPath (root <> "docs")))
+    length inside `shouldBe` 3
+    deniedIn env (st.ls (AbsPath root)) `shouldReturn` False        -- the way down only…
+    run env (map (.path) <$> st.ls (AbsPath root)) `shouldReturn` [AbsPath (root <> "docs")]
+    deniedIn env (st.get (AbsPath (root <> "private/secret.txt"))) `shouldReturn` True
+    shortcut <- run env (st.get (AbsPath (root <> "docs/shortcut.txt")))
+    deniedIn env (st.readStream shortcut Nothing Nothing) `shouldReturn` True
+    -- Read only, whatever its maker may do.
+    deniedIn env (st.delete (AbsPath (root <> "docs/b.txt"))) `shouldReturn` True
+    -- A link to one file is that file.
+    one <- linkTo (root <> "docs/a.txt")
+    stOne <- run env (linkStorage one target)
+    deniedIn env (stOne.get (AbsPath (root <> "docs/b.txt"))) `shouldReturn` True
+    -- The right taken away: the link stops working. Given back: it works again.
+    let refused l = runNoodleOS env (linkStorage l target) <&> \case { Left (HTTPError _) -> True; _ -> False }
+    _ <- sessionOf env "sharer" [("docs", [List, Read])]
+    refused link `shouldReturn` True
+    _ <- sessionOf env "sharer" [("docs", [List, Read, Share])]
+    refused link `shouldReturn` False
+    -- Its maker removed: gone for good.
+    run env (Users.removeUser maker)
+    refused link `shouldReturn` True
+    -- A link without a maker (made without logins, or before makers): as before.
+    refused link { creator = Nothing } `shouldReturn` False
+
+  it "history: a user sees their own operations, an admin everyone's and whose" do
+    (env, admin) <- setup
+    alice <- sessionOf env "alice" [("docs", [List, Read, Write])]
+    bob   <- sessionOf env "bob"   [("docs", [List, Read, Write])]
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    run env do
+      recordHistory alice (OpNewFile tid (ClientPath "docs%2Falices.txt")) True
+      recordHistory bob   (OpNewFile tid (ClientPath "docs%2Fbobs.txt")) True
+    let shown sid = LB.toStrict . renderBS <$> run env (History.history sid ConfirmLogin)
+        has needle page = needle `B.isInfixOf` page
+    a <- shown alice
+    (has "alices.txt" a, has "bobs.txt" a) `shouldBe` (True, False)
+    b <- shown bob
+    (has "alices.txt" b, has "bobs.txt" b) `shouldBe` (False, True)
+    all' <- shown adminSession
+    (has "alices.txt" all', has "bobs.txt" all', has ">alice<" all', has ">bob<" all') `shouldBe` (True, True, True, True)
+
+  it "an admin sees where a user is signed in, and can log them out everywhere" do
+    (env, admin) <- setup
+    carol <- sessionOf env "carol" [("docs", [List])]
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    let key = authIdKey (Users.passwordUserId "carol")
+        sessionsIn state = LB.toStrict (Aeson.encode state)
+    signedIn <- run env (Admin.adminState adminSession ConfirmLogin)
+    ("\"sessions\":[{" `B.isInfixOf` sessionsIn signedIn) `shouldBe` True
+    -- Not for anyone but an admin.
+    deniedIn env (Admin.adminLogoutUser key carol ConfirmLogin) `shouldReturn` True
+    signedOut <- run env (Admin.adminLogoutUser key adminSession ConfirmLogin)
+    ("\"sessions\":[]" `B.isInfixOf` sessionsIn signedOut) `shouldBe` True
+    -- Their name is what they log in with: it can't be changed under them.
+    let renamed = Aeson.object [ "id" Aeson..= key, "name" Aeson..= ("caroline" :: Text), "admin" Aeson..= False ]
+    runNoodleOS env (Admin.adminPutUser adminSession ConfirmLogin renamed) >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("renaming went through: " <> either show (const "accepted") other)
+    -- Logged out, but still a user with their grants.
+    gone <- runNoodleOS env (Session.makeStorageForTargetId carol tid)
+    either (const True) (const False) gone `shouldBe` True
+    users <- readTVarIO env.users
+    map_member (Users.passwordUserId "carol") users `shouldBe` True
+
+  it "presence: tabs on the same document see where each other is; others don't" do
+    (env, _) <- setup
+    one   <- sessionOf env "dana" [("docs", [List])]
+    two   <- run env do   -- the same user, in another browser
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just (Users.passwordUserId "dana") }
+      pure s.sessionId
+    other <- sessionOf env "eve" [("docs", [List])]
+    let at sid tab ws win = run env (Presence.putPresence sid ConfirmLogin (Aeson.object
+          [ "tab" Aeson..= (tab :: Text), "workspace" Aeson..= (ws :: Text), "window" Aeson..= (win :: Maybe Text) ]))
+        tabsIn v = sort [ t | Aeson.Object o <- peersOf v, Just (Aeson.String t) <- [KeyMap.lookup "tab" o] ]
+        peersOf v = case v of { Aeson.Object o | Just (Aeson.Array ps) <- KeyMap.lookup "peers" o -> toList ps; _ -> [] }
+    _ <- at one "tab-1" "default" (Just "w1")
+    both <- at two "tab-2" "other" Nothing
+    tabsIn both `shouldBe` ["tab-1", "tab-2"]
+    -- Where the first one is, as the second hears it.
+    (LB.toStrict (Aeson.encode both) & B.isInfixOf "\"window\":\"w1\"") `shouldBe` True
+    -- Another user's document is another room.
+    alone <- at other "tab-3" "default" Nothing
+    tabsIn alone `shouldBe` ["tab-3"]
+    -- Leaving is at once.
+    left <- run env (Presence.putPresence one ConfirmLogin (Aeson.object [ "tab" Aeson..= ("tab-1" :: Text), "leave" Aeson..= True ]))
+    tabsIn left `shouldBe` ["tab-2"]
+
+  it "a shared desktop: one document for everyone on it, and they see each other" do
+    (env, _) <- setup
+    ann  <- sessionOf env "ann"  [("docs", [List])]
+    ben  <- sessionOf env "ben"  [("docs", [List])]
+    cleo <- sessionOf env "cleo" [("docs", [List])]
+    let idOf = Users.passwordUserId
+        docOf v = case v of { Aeson.Object o -> KeyMap.lookup "doc" o; _ -> Nothing }
+        workspacesOf v = sort [ Key.toText k | Aeson.Object o <- [v], Just (Aeson.Object st) <- [KeyMap.lookup "state" o]
+                              , Just (Aeson.Object ws) <- [KeyMap.lookup "workspaces" st], k <- KeyMap.keys ws ]
+        aDoc name = Aeson.object [ "version" Aeson..= (2 :: Int), "workspaces" Aeson..= Aeson.object
+          [ Key.fromText name Aeson..= Aeson.object
+              [ "alive" Aeson..= reg (Aeson.Bool True), "name" Aeson..= reg (Aeson.String name) ] ] ]
+        reg v = Aeson.object [ "value" Aeson..= v, "stamp" Aeson..= Aeson.object
+          [ "wall" Aeson..= (1 :: Int), "counter" Aeson..= (0 :: Int), "replica" Aeson..= ("r" :: Text) ] ]
+        get sid = run env (Workspace.getWorkspaceState sid ConfirmLogin)
+        put sid doc v = runNoodleOS env (Workspace.putWorkspaceState sid ConfirmLogin doc v)
+    -- On their own, each has their own document.
+    Right _ <- put ann Nothing (aDoc "anns")
+    workspacesOf <$> get ben `shouldReturn` []
+    own <- docOf <$> get ann
+    -- Ann and Ben on one shared desktop: the same document, another than either's own.
+    run env (Desktop.setDesktop (idOf "ann") (Just "family") >> Desktop.setDesktop (idOf "ben") (Just "family"))
+    shared <- docOf <$> get ann
+    (shared == own, shared) `shouldBe` (False, shared)
+    docOf <$> get ben `shouldReturn` shared
+    Right _ <- put ann Nothing (aDoc "plans")
+    workspacesOf <$> get ben `shouldReturn` ["plans"]
+    -- Ann's own desktop didn't come along, and nobody else has the shared one.
+    workspacesOf <$> get cleo `shouldReturn` []
+    -- A page still on Ann's own document can't push into the shared one.
+    Just (Aeson.String ownId) <- pure own
+    put ann (Just ownId) (aDoc "stale") >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("a push to the wrong document went through: " <> either show (const "accepted") other)
+    workspacesOf <$> get ben `shouldReturn` ["plans"]
+    -- They see each other; Cleo, elsewhere, sees neither.
+    let at sid tab = run env (Presence.putPresence sid ConfirmLogin (Aeson.object [ "tab" Aeson..= (tab :: Text), "workspace" Aeson..= ("plans" :: Text) ]))
+        namesIn v = sort [ n | Aeson.Object o <- [v], Just (Aeson.Array ps) <- [KeyMap.lookup "peers" o]
+                             , Aeson.Object q <- toList ps, Just (Aeson.String n) <- [KeyMap.lookup "name" q] ]
+    _ <- at ann "t-ann"
+    namesIn <$> at ben "t-ben" `shouldReturn` ["Signed-in user", "Signed-in user"]
+    length . namesIn <$> at cleo "t-cleo" `shouldReturn` 1
+    -- Taken off it: back on her own, as she left it.
+    run env (Desktop.setDesktop (idOf "ann") Nothing)
+    workspacesOf <$> get ann `shouldReturn` ["anns"]
+
+  it "one name, one person: a new user can't take a name someone has" do
+    (env, admin) <- setup
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    visitor <- run env ((.sessionId) <$> Session.newSession)
+    zedHash <- Users.hashPassword "zed-password"
+    run env (Users.putUser (Users.passwordUserId "zed") User
+      { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, grants = [] })
+    isJust <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "zed" "zed-password")) `shouldReturn` True
+    -- A new user can't take a name someone has, whatever they sign in with, in any case.
+    let adding v = runNoodleOS env (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object v)) <&> \case
+          Left (HTTPError _) -> "refused" :: String
+          Left e             -> show e
+          Right _            -> "added"
+    adding [ "name" Aeson..= ("Root" :: Text), "email" Aeson..= ("someone@example.com" :: Text) ] `shouldReturn` "refused"
+    adding [ "name" Aeson..= (" ZED" :: Text), "password" Aeson..= ("x" :: Text) ] `shouldReturn` "refused"
+    adding [ "name" Aeson..= ("yan" :: Text), "email" Aeson..= ("yan@example.com" :: Text) ] `shouldReturn` "added"
+
+  it "the last admin stays; --recover lets the secret make one more; no users without logins" do
+    (env, admin) <- setup
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    let refusedHttp act = runNoodleOS env act <&> \case { Left (HTTPError _) -> True; _ -> False }
+        someone name = User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, grants = [] }
+        withSecret secret u = either id (const "made") <$> run env (Users.setUp secret u)
+    -- The only admin can't be removed, nor made an ordinary user.
+    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` True
+    refusedHttp (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object
+      [ "id" Aeson..= authIdKey admin, "name" Aeson..= ("root" :: Text), "admin" Aeson..= False ])) `shouldReturn` True
+    -- There is an admin: the secret does nothing…
+    withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "noodleOS is already set up"
+    -- …unless noodleOS was started to recover: then it makes one more admin
+    -- (not someone who's there already), once.
+    atomically (writeTVar env.recovering True)
+    withSecret "wrong" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "That isn't the setup secret"
+    withSecret "test-setup-secret" (someone "root") { password = Just (PasswordHash "-") } `shouldReturn` "Someone already has that name"
+    withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "made"
+    (fmap (.admin) . map_lookup (Users.passwordUserId "rescue") <$> readTVarIO env.users) `shouldReturn` Just True
+    withSecret "test-setup-secret" (someone "another") { password = Just (PasswordHash "-") } `shouldReturn` "noodleOS is already set up"
+    -- With two admins, the first can go.
+    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` False
+    -- Without logins everyone is an admin, but can't make users: they'd lock everyone out.
+    open <- defaultEnv
+    anyone <- runNoodleOS open ((.sessionId) <$> Session.newSession) >>= either (fail . show) pure
+    (runNoodleOS open (Admin.adminPutUser anyone ConfirmLogin (Aeson.object
+      [ "name" Aeson..= ("x" :: Text), "password" Aeson..= ("y" :: Text) ])) <&> \case { Left (HTTPError _) -> True; _ -> False }) `shouldReturn` True
+
+  it "a grant changed, or a user removed, takes effect at once" do
+    (env, _) <- setup
+    sid <- sessionOf env "temp" [("docs", [List])]
+    st1 <- storageOf env sid
+    deniedIn env (st1.ls (AbsPath (root <> "docs"))) `shouldReturn` False
+    run env (Users.removeUser (Users.passwordUserId "temp"))
+    -- Removed: logged out everywhere.
+    r <- runNoodleOS env (Session.makeStorageForTargetId sid tid)
+    either (const True) (const False) r `shouldBe` True

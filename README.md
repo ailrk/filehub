@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="./doc/filehub-chan.png" alt="filehub chan" width="200" />
+  <img src="./doc/noodleos-chan.png" alt="noodleos chan" width="200" />
 </p>
 
-# Filehub
+# noodleOS
 
-Filehub is a self-hosted file browser that runs in your web browser. Point it at local
+noodleOS is a self-hosted file browser that runs in your web browser. Point it at local
 folders, S3 buckets and WebDAV servers, and it shows them side by side in one interface. You can browse,
 preview, upload, move and share files, and copy files from one place to another, for
 example from a local folder into a bucket.
@@ -15,7 +15,7 @@ It's a single binary with no database. Configure it with command line flags or a
 
 - **Local folders, S3 buckets, WebDAV servers and Google Drive in one place.** Each one
   shows up as a tab in the sidebar. S3 buckets are browsed by folder, like a normal disk.
-- **Backend plugins** for any other storage: a program in any language that Filehub
+- **Backend plugins** for any other storage: a program in any language that noodleOS
   starts and talks to over stdin and stdout.
 - **The usual file operations:** upload (button or drag and drop), new file or folder,
   rename, delete, copy, cut and paste, drag files into folders. Copy and paste works
@@ -37,19 +37,19 @@ It's a single binary with no database. Configure it with command line flags or a
 ## Install
 
 **Binary.** Download a build for your platform from the
-[releases page](https://github.com/ailrk/filehub/releases) and put `filehub` somewhere
+[releases page](https://github.com/ailrk/filehub/releases) and put `noodleos` somewhere
 on your `PATH`.
 
 **Nix.** The flake provides the package (`packages.default`) and a NixOS module
 (`nixosModules.default`). See [Nix](#nix) below.
 
-**Docker.** The repository has a `Dockerfile`. Build it with `docker build -t filehub .`
-and pass Filehub's options after the image name.
+**Docker.** The repository has a `Dockerfile`. Build it with `docker build -t noodleos .`
+and pass noodleOS's options after the image name.
 
 ## Quick start
 
 ```sh
-filehub --port 8080 --fs ~/Documents --fs ~/Pictures
+noodleos --port 8080 --fs ~/Documents --fs ~/Pictures
 ```
 
 Then open <http://localhost:8080>. Each `--fs` adds a folder, each `--s3 <bucket>` a
@@ -65,8 +65,8 @@ Other useful flags:
 | `--recover` | Let the setup secret make one more admin (a forgotten password) |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
-| `--trust-proxy` | Filehub is behind a reverse proxy: take clients' addresses from `X-Forwarded-For` (or `trust_proxy = true`). Without it the header is ignored, so rate limits can't be dodged with it |
-| `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Or `state = "<file>"` in the config file; default `~/.local/state/filehub/filehub.db`; `:memory:` keeps nothing |
+| `--trust-proxy` | noodleOS is behind a reverse proxy: take clients' addresses from `X-Forwarded-For` (or `trust_proxy = true`). Without it the header is ignored, so rate limits can't be dodged with it |
+| `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Or `state = "<file>"` in the config file; default `~/.local/state/noodleos/noodleos.db`; `:memory:` keeps nothing |
 | `-v`, `-vv`, `-vvv` | More logging |
 
 ## Config file
@@ -81,7 +81,7 @@ readonly  = false
 verbosity = "info"         # "attention", "info" or "trace"
 
 # Load JavaScript plugins
-plugin_js = ["/etc/filehub/plugins/word-count.js"]
+plugin_js = ["/etc/noodleos/plugins/word-count.js"]
 
 [[target]]
 type = "fs"
@@ -95,14 +95,14 @@ bucket = "photos"
 type         = "webdav"
 url          = "https://cloud.example.com/remote.php/dav/files/alice"
 username     = "alice"
-password_env = "FILEHUB_DAV_PASS"   # the environment variable holding the password
+password_env = "NOODLEOS_DAV_PASS"   # the environment variable holding the password
 
 # Ask for logins: whoever has this makes the first admin, in the browser (see Login)
 setup_secret = "a long random string"
 ```
 
 ```sh
-filehub --config filehub.toml
+noodleos --config noodleos.toml
 ```
 
 You can pass `--config` more than once. Later files override single values and add to
@@ -110,16 +110,16 @@ lists (targets, logins, plugins). Command line flags override the files.
 
 ### S3
 
-Filehub finds AWS credentials the standard way (`AWS_ACCESS_KEY_ID`,
+noodleOS finds AWS credentials the standard way (`AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, or your AWS config files). For other
 S3-compatible services such as Cloudflare R2, MinIO or SeaweedFS, also set
 `AWS_ENDPOINT_URL`:
 
 ```sh
-AWS_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com filehub --port 8080 --s3 backups
+AWS_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com noodleos --port 8080 --s3 backups
 ```
 
-S3 has no real folders. Filehub treats `/` in object keys as folder separators, so a
+S3 has no real folders. noodleOS treats `/` in object keys as folder separators, so a
 bucket looks and behaves like a disk: open folders, move files between them, download a
 folder as a zip, and so on. The one thing you can't make is an empty folder. Listing a
 folder only asks S3 for that folder's contents, so large buckets stay fast.
@@ -132,15 +132,15 @@ Fastmail, and anything [rclone](https://rclone.org) can reach, through
 
 ```sh
 rclone serve webdav gdrive: --addr 127.0.0.1:8090 --user me --pass "$PASS"
-FILEHUB_DAV_PASS="$PASS" filehub --config filehub.toml   # with a [[target]] like the one above
+NOODLEOS_DAV_PASS="$PASS" noodleos --config noodleos.toml   # with a [[target]] like the one above
 ```
 
 The password never goes in the config file: `password_env` names the environment
-variable that holds it (`FILEHUB_WEBDAV_PASSWORD` if you don't name one). On the command
+variable that holds it (`NOODLEOS_WEBDAV_PASSWORD` if you don't name one). On the command
 line, put the username in the URL:
 
 ```sh
-FILEHUB_WEBDAV_PASSWORD=... filehub --port 8080 --webdav https://alice@cloud.example.com/remote.php/dav/files/alice
+NOODLEOS_WEBDAV_PASSWORD=... noodleos --port 8080 --webdav https://alice@cloud.example.com/remote.php/dav/files/alice
 ```
 
 Settings → Targets asks for the URL, the username and the name of the password
@@ -149,8 +149,8 @@ reported right away. Usage shows in the sidebar if the server reports a quota.
 
 ### Backend plugins
 
-For storage Filehub doesn't support natively, a **backend plugin** (a *sidecar*, in the
-code: `Filehub.Sidecar.*`) adds a target type: a program Filehub starts and talks to over
+For storage noodleOS doesn't support natively, a **backend plugin** (a *sidecar*, in the
+code: `NoodleOS.Sidecar.*`) adds a target type: a program noodleOS starts and talks to over
 its stdin and stdout. It can be written in any
 language. [`examples/backend-plugin/folder.py`](examples/backend-plugin/folder.py) is a
 complete one in about 250 lines of standard-library Python.
@@ -166,7 +166,7 @@ type = "folder"            # every key but `type` is passed to the plugin as is
 root = "/srv/photos"
 ```
 
-Plugins are started by Filehub, so it controls their lifetime and resources. They're only
+Plugins are started by noodleOS, so it controls their lifetime and resources. They're only
 listed in config files: Settings can add targets of a plugin's type, never a plugin. A
 plugin that crashes is started again, and its targets reopened.
 
@@ -181,7 +181,7 @@ Content-Type: application/json
 
 JSON bodies are [JSON-RPC 2.0](https://www.jsonrpc.org/specification). File contents
 travel in binary frames (`Content-Type: application/octet-stream`, with a `Stream: n`
-header), ending with an empty one. Filehub may send several requests without waiting; a
+header), ending with an empty one. noodleOS may send several requests without waiting; a
 plugin may answer in any order, or one at a time.
 
 1. `initialize {protocol: 1}`: the plugin answers with its `label`, an `icon` (a
@@ -198,14 +198,14 @@ plugin may answer in any order, or one at a time.
 | `stat`      | `path`                        | a file                          |
 | `list`      | `path`                        | the files in a folder           |
 | `read`      | `path`, `offset?`, `length?`, `stream` | data frames of `stream`, an empty one, then the answer |
-| `write`     | `path`, `stream`              | Filehub sends the data frames right after the request, then an empty one |
+| `write`     | `path`, `stream`              | noodleOS sends the data frames right after the request, then an empty one |
 | `move`      | `moves: [[from, to]]`         |                                 |
 | `rename`    | `path`, `name`                |                                 |
 | `delete`    | `path`                        |                                 |
 | `newFile`   | `path`                        | the file                        |
 | `newFolder` | `path`                        | the folder (if `folders`)       |
 | `copyLink`  | `from`, `to`                  | (if `symlinks`)                 |
-| `zip`       | `path`, `stream`              | a folder as a zip (if `zip`; otherwise Filehub zips it) |
+| `zip`       | `path`, `stream`              | a folder as a zip (if `zip`; otherwise noodleOS zips it) |
 | `usage`     |                               | `{used, total?}` (if `usage`)   |
 
 Every request but `initialize` has `target`. A file is
@@ -215,29 +215,29 @@ Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_
 message a plugin may send unasked is a `log` notification. A plugin exits when its stdin
 closes.
 
-Filehub checks every answer: a path outside the folder asked about, a name that isn't
+noodleOS checks every answer: a path outside the folder asked about, a name that isn't
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
-The plugins Filehub ships are in [`plugins/`](plugins): Google Drive, below.
-In Haskell, the [`filehub-sidecar`](filehub-sidecar) library has the protocol and a
-runtime (`Filehub.Sidecar.Plugin`): give it the handshake answer and a handler, and it
+The plugins noodleOS ships are in [`plugins/`](plugins): Google Drive, below.
+In Haskell, the [`noodleos-sidecar`](noodleos-sidecar) library has the protocol and a
+runtime (`NoodleOS.Sidecar.Plugin`): give it the handshake answer and a handler, and it
 does the framing, concurrency and streaming.
 
 ### Google Drive
 
-Google Drive is a backend plugin, [`filehub-gdrive`](plugins/gdrive): a separate program,
-so Filehub doesn't link Google's code and doesn't need it to build. Build it with
-`nix build .#filehub-gdrive` (or `cabal build exe:filehub-gdrive`).
+Google Drive is a backend plugin, [`noodleos-gdrive`](plugins/gdrive): a separate program,
+so noodleOS doesn't link Google's code and doesn't need it to build. Build it with
+`nix build .#noodleos-gdrive` (or `cabal build exe:noodleos-gdrive`).
 
 ```toml
 [[backend_plugin]]
 type    = "gdrive"
-command = ["/path/to/filehub-gdrive"]
+command = ["/path/to/noodleos-gdrive"]
 
 [[target]]
 type        = "gdrive"
-credentials = "/var/lib/filehub/gdrive.json"
+credentials = "/var/lib/noodleos/gdrive.json"
 # folder       = "https://drive.google.com/drive/folders/…"   # a folder, not all of My Drive
 # shared_drive = "0AB…"                                       # a shared drive (its link or id)
 # trash        = false                                        # delete for good, not to the trash
@@ -247,7 +247,7 @@ credentials = "/var/lib/filehub/gdrive.json"
 
 - **Your own Drive:** in the [Cloud console](https://console.cloud.google.com), enable the
   Drive API, make an OAuth client of type *Desktop app* and download its JSON, then run
-  `filehub-gdrive login client.json gdrive.json`. It prints a link to sign in with (on a
+  `noodleos-gdrive login client.json gdrive.json`. It prints a link to sign in with (on a
   server, forward the port it names over ssh), and saves your refresh token to
   `gdrive.json`.
 - **A service account:** its JSON key. It sees what's shared with it; in a Workspace
@@ -270,27 +270,27 @@ How Drive appears as files:
 On NixOS:
 
 ```nix
-services.filehub.main = {
+services.noodleos.main = {
   enable = true;
   gdrive.enable = true;
-  gdrive.targets = [ { credentials = "/var/lib/filehub/gdrive.json"; } ];
+  gdrive.targets = [ { credentials = "/var/lib/noodleos/gdrive.json"; } ];
 };
 ```
 
 ### Login
 
 Out of the box, anyone who can reach the server can use it. To have people log in, give
-Filehub a **setup secret**: `setup_secret = "…"` in the config file, or the
-`FILEHUB_SETUP_SECRET` environment variable (not a flag: those show in process lists).
+noodleOS a **setup secret**: `setup_secret = "…"` in the config file, or the
+`NOODLEOS_SETUP_SECRET` environment variable (not a flag: those show in process lists).
 
-The first time you open Filehub after that, the login page is a setup page. Enter the
+The first time you open noodleOS after that, the login page is a setup page. Enter the
 secret, a name and a password, and you're the admin. From then on the secret does
 nothing, and everyone else is added by an admin, in the Users tool (see below). No one's
 password is in the config file.
 
 - **The last admin can't be removed** or made an ordinary user: make someone else an admin first.
-- **Forgot the password?** Stop Filehub and start it once with `--recover`: the setup page
-  is back, and the secret makes one more admin. Only someone who can run Filehub and knows
+- **Forgot the password?** Stop noodleOS and start it once with `--recover`: the setup page
+  is back, and the secret makes one more admin. Only someone who can run noodleOS and knows
   the secret can do this.
 
 People can also sign in through an OpenID Connect provider:
@@ -299,7 +299,7 @@ People can also sign in through an OpenID Connect provider:
 [[oidc]]
 name          = "Authelia"
 issuer        = "https://auth.example.com"
-client_id     = "filehub"
+client_id     = "noodleos"
 client_secret = "..."
 grant_type    = "authorization_code"
 redirect_uri  = "https://files.example.com/login/auth/oidc/callback"
@@ -307,7 +307,7 @@ allowed_users = ["alice", "bob"]
 # require_verified_email = false     # only for a provider that checks emails but doesn't say so
 ```
 
-Who someone is, to Filehub, is the **email** their provider reports, so it has to be one
+Who someone is, to noodleOS, is the **email** their provider reports, so it has to be one
 the provider checked: a sign-in is taken only if it says `email_verified: true`. Some
 providers never send that claim. If yours verifies its users' emails anyway, set
 `require_verified_email = false` for it; an explicit "not verified" is refused either way.
@@ -351,7 +351,7 @@ first admin through OIDC, give your email instead of a password on the setup pag
 user's name can't be changed once made: it's what they log in with, and no two people
 have the same one.
 
-Without a setup secret, users or `[[oidc]]`, Filehub asks no one who they are, and everyone
+Without a setup secret, users or `[[oidc]]`, noodleOS asks no one who they are, and everyone
 may do everything.
 
 ### Changing settings from the UI
@@ -385,12 +385,12 @@ All nine colors are needed, as `#rrggbb`.
 
 ## The desktop
 
-On a computer, Filehub works like a small desktop. Files and plugins open in windows with
+On a computer, noodleOS works like a small desktop. Files and plugins open in windows with
 a taskbar at the bottom. The **Home** tab in the sidebar is the desktop itself: pin any
 file or folder there with **Add to Home** in its menu, and arrange the icons however you
 like. Workspaces (bottom left) let you keep separate sets of windows.
 
-Windows, Home icons and workspaces are synced. Open Filehub in a second tab and you see
+Windows, Home icons and workspaces are synced. Open noodleOS in a second tab and you see
 the same desktop; when login is configured, it also follows you to other devices. Each
 window's title bar has a small badge saying whether it's local to the tab, synced, or
 offline and catching up.
@@ -410,7 +410,7 @@ live only: nothing about it is stored.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/workspace/` and `filehub/core/Filehub/WorkspaceDoc.hs`, if you're curious.
+is in `js/workspace/` and `noodleos/core/noodleOS/WorkspaceDoc.hs`, if you're curious.
 
 ## Plugins
 
@@ -446,7 +446,7 @@ script = "function run(_, ui) { const w = ui.window({ title: 'Hello' }); w.body.
 `mime` matches by prefix (`image` matches `image/png`). An empty `mime` puts the entry in
 the menu you get by right-clicking empty space. URLs can use `{file_path}`, `{file_name}`,
 `{mime_type}` and `{share_url}`. `{share_url}` is a public share link to the file, so the
-other site can download it; Filehub reuses an existing link, or asks you before creating
+other site can download it; noodleOS reuses an existing link, or asks you before creating
 one. `[[plugin.viewer]]` opens matching files with your URL or script instead of the
 built-in viewer. Icons are [Boxicons](https://boxicons.com) class names.
 
@@ -459,7 +459,7 @@ state file). A plugin registers itself, and can add menu entries, a desktop tool
 a cable between them, for example a text box feeding a word counter.
 
 ```js
-window.filehub.registerPlugin({
+window.noodleos.registerPlugin({
   name: 'Shout',
   description: 'Sends its input back in capitals.',   // shown in Settings → Plugins
   node: {
@@ -498,7 +498,7 @@ The `ui` object gives a plugin:
 | `win.state(key, initial)` | A value saved with the window and synced across tabs and devices: `get()`, `set(v)`, `subscribe(cb)` |
 | `win.text(key)` | Synced text that several people can edit at once without overwriting each other |
 | `ui.notify(message, 'info' \| 'error')` | A notification |
-| `ui.fetch(path, options)` | `fetch` against the Filehub server |
+| `ui.fetch(path, options)` | `fetch` against the noodleOS server |
 | `ui.selectedFiles()` | Paths of the selected files |
 | `ui.refresh()` | Reload the file list |
 
@@ -517,30 +517,30 @@ text.subscribe((value, moveIndex) => {
 });
 ```
 
-If a plugin fails to load or throws, Filehub shows the error instead of failing silently.
+If a plugin fails to load or throws, noodleOS shows the error instead of failing silently.
 
 ## Nix
 
-The NixOS module runs one systemd service per entry in `services.filehub`:
+The NixOS module runs one systemd service per entry in `services.noodleos`:
 
 ```nix
 {
-  inputs.filehub.url = "github:ailrk/filehub";
+  inputs.noodleos.url = "github:ailrk/filehub";
 
-  outputs = { nixpkgs, filehub, ... }: {
+  outputs = { nixpkgs, noodleos, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
       modules = [
-        filehub.nixosModules.default
+        noodleos.nixosModules.default
         {
-          services.filehub.home = {
+          services.noodleos.home = {
             enable      = true;
             port        = 8080;
             fs          = [ "/srv/files" ];
             s3          = [ "backups" ];
             theme       = "dark";
             readonly    = false;
-            environment = "/run/secrets/filehub.env";   # AWS keys, AWS_ENDPOINT_URL, ...
-            configFile  = ./filehub.toml;               # optional
+            environment = "/run/secrets/noodleos.env";   # AWS keys, AWS_ENDPOINT_URL, ...
+            configFile  = ./noodleos.toml;               # optional
           };
         }
       ];
@@ -551,33 +551,33 @@ The NixOS module runs one systemd service per entry in `services.filehub`:
 
 `extraConfigs` adds more TOML files, and `plugins` declares TOML plugins in Nix.
 `backendPlugins` declares [backend plugins](#backend-plugins), and `gdrive.enable` with
-`gdrive.targets` adds [Google Drive](#google-drive). `nix build .#filehub-gdrive` builds the
+`gdrive.targets` adds [Google Drive](#google-drive). `nix build .#noodleos-gdrive` builds the
 Drive plugin on its own.
 
 ## Development
 
-Filehub is written in Haskell (server, HTML rendering with htmx) and TypeScript (the
+noodleOS is written in Haskell (server, HTML rendering with htmx) and TypeScript (the
 desktop). `nix develop` gives you GHC, cabal and TypeScript. You also need
 [just](https://github.com/casey/just), and Node.js for the frontend tests.
 
 ```sh
-just buildjs                 # compile the TypeScript into data/filehub
+just buildjs                 # compile the TypeScript into data/noodleos
 just run                     # build and run with _cache/config.toml
 cabal test all               # Haskell unit and integration tests
 just test_js                 # frontend tests
 ```
 
-The built JavaScript in `filehub/data/filehub` is checked in, because the server embeds it at
+The built JavaScript in `noodleos/data/noodleos` is checked in, because the server embeds it at
 compile time. Run `just buildjs` after changing anything in `js/`.
 
-The server is the `filehub` package, in `filehub/`, split into libraries by folder:
+The server is the `noodleos` package, in `noodleos/`, split into libraries by folder:
 `core` (storage backends, sessions, auth, the state file, routes), `server` (request
 handlers), `templates` (HTML), `utils`, `prelude`, and `lib` (configuration and startup);
 `app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside
-them. Next to the package: `filehub-sidecar` (the backend plugin protocol), `plugins/`
+them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
 (official backend plugins), `examples/`, and the frontend in `js/`.
 
-In GHCi (`cabal repl`), Filehub runs from `filehub/`: give paths from there, e.g.
+In GHCi (`cabal repl`), noodleOS runs from `noodleos/`: give paths from there, e.g.
 `mainDev "--config=../_cache/config.toml"`.
 
 ## License

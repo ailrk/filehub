@@ -22,7 +22,7 @@ import * as Client from '../client.js';
 import * as Debug from '../debug.js';
 import { uid } from '../uid.js';
 
-const CHANNEL_NAME = 'filehub-workspace';
+const CHANNEL_NAME = 'noodleos-workspace';
 
 export interface WorkspaceStore {
   /** The current doc. */
@@ -48,7 +48,7 @@ export interface WorkspaceStore {
 /**
  * `docId` names the workspace document this page is on (the user's own
  * desktop, or a shared desktop's: the server says which, see
- * Filehub/Desktop.hs). Each is kept apart, here and between tabs: one
+ * noodleOS/Desktop.hs). Each is kept apart, here and between tabs: one
  * desktop's windows never merge into another's, e.g. after logging in as
  * someone else, or being put on a shared desktop. Empty without a login.
  */
@@ -87,7 +87,7 @@ export function start(docId = ''): WorkspaceStore {
     let ok = false;
     let merged: unknown = undefined;
     try {
-      const res = await Client.filehubFetch(stateUrl, {
+      const res = await Client.noodleosFetch(stateUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(doc),
@@ -109,7 +109,7 @@ export function start(docId = ''): WorkspaceStore {
 
   async function pull(): Promise<void> {
     try {
-      const res = await Client.filehubFetch('/workspace/state');
+      const res = await Client.noodleosFetch('/workspace/state');
       if (!res.ok) { Debug.logWorkspaceRecv(`error ${res.status}`); return; }
       const body = await res.json() as { state: unknown; doc?: string };
       if (body.doc !== undefined && body.doc !== docId) { location.reload(); return; }
@@ -165,12 +165,12 @@ export function start(docId = ''): WorkspaceStore {
 // (localStorage, used before, had no such guarantee.)
 // ---------------------------------------------------------------------------
 
-const DB_NAME = 'filehub';
+const DB_NAME = 'noodleos';
 const STORE = 'workspace';
 /** Where this page's document is kept: 'doc', or 'doc:<id>' when it has an id (see start). */
 let docKey = 'doc';
 /** Where older versions kept the doc (v2, then v1). Merged in on load, then removed. */
-const LEGACY_KEYS = ['filehub-workspace', 'filehub-project'];
+const LEGACY_KEYS = ['noodleos-workspace', 'noodleos-project'];
 
 /** The database, or null if IndexedDB is unavailable (then only tabs and the server keep the doc). */
 function openDb(): Promise<IDBDatabase | null> {

@@ -33,7 +33,7 @@ export function closeModal(modal: HTMLElement) {
   if (modal.classList.contains('closing')) return;
   modal.classList.add('closing');
   modal.addEventListener('animationend', () => {
-    modal.dispatchEvent(new CustomEvent('filehub:modalclosed', { bubbles: false }));
+    modal.dispatchEvent(new CustomEvent('noodleos:modalclosed', { bubbles: false }));
     modal.remove();
   }, { once: true });
 }
@@ -164,7 +164,7 @@ export function deleteLongLivedBalloon(id: number): number {
 
 // ---------------------------------------------------------------------------
 // Window keyboard relay
-// Forwards document keydown to the focused .filehub-window as filehub:keydown.
+// Forwards document keydown to the focused .noodleos-window as noodleos:keydown.
 // Skipped when focus is on an interactive element (input, textarea, etc.)
 // so typing in forms is never intercepted.
 // ---------------------------------------------------------------------------
@@ -175,9 +175,9 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   const tag = (active as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
       (active as HTMLElement).isContentEditable) return;
-  const win = active.closest<HTMLElement>('.filehub-window');
+  const win = active.closest<HTMLElement>('.noodleos-window');
   if (!win) return;
-  win.dispatchEvent(new CustomEvent<KeyboardEvent>('filehub:keydown', {
+  win.dispatchEvent(new CustomEvent<KeyboardEvent>('noodleos:keydown', {
     detail: e,
     bubbles: false,
   }));
@@ -195,7 +195,7 @@ function bringToFront(el: HTMLElement) {
   _topZ = Math.min(_topZ + Z_BAND, Z_WIN_MAX);
   el.focus({ preventScroll: true });
   el.style.zIndex = String(_topZ);
-  el.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+  el.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
 }
 
 /** A small icon at the start of the titlebar, with a tooltip. */
@@ -234,25 +234,25 @@ export interface WindowOptions {
 export function createWindow(opts: WindowOptions = {}): WindowHandle {
   const id = opts.id ?? uid();
   const win = document.createElement('div');
-  win.className = 'filehub-window';
+  win.className = 'noodleos-window';
   win.setAttribute('tabindex', '-1');
 
   const titlebar = document.createElement('div');
-  titlebar.className = 'filehub-window-titlebar';
+  titlebar.className = 'noodleos-window-titlebar';
 
   const badgeEl = document.createElement('span');
-  badgeEl.className = 'filehub-window-badge';
+  badgeEl.className = 'noodleos-window-badge';
   badgeEl.hidden = true;
 
   const titleEl = document.createElement('span');
-  titleEl.className = 'filehub-window-title';
+  titleEl.className = 'noodleos-window-title';
   titleEl.textContent = opts.title ?? '';
 
   const controls = document.createElement('div');
-  controls.className = 'filehub-window-controls';
+  controls.className = 'noodleos-window-controls';
 
   const minBtn = document.createElement('button');
-  minBtn.className = 'filehub-window-btn';
+  minBtn.className = 'noodleos-window-btn';
   minBtn.setAttribute('aria-label', 'Minimize');
   minBtn.innerHTML = `<i class="bx bx-minus"></i>`;
   minBtn.addEventListener('click', () => handle.minimize());
@@ -261,11 +261,11 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   let saved: SavedGeom | null = null;
 
   const maxBtn = document.createElement('button');
-  maxBtn.className = 'filehub-window-btn';
+  maxBtn.className = 'noodleos-window-btn';
   maxBtn.setAttribute('aria-label', 'Maximize');
   maxBtn.innerHTML = `<i class="bx bx-expand"></i>`;
   maxBtn.addEventListener('click', () => {
-    const isMax = win.classList.toggle('filehub-window-maximized');
+    const isMax = win.classList.toggle('noodleos-window-maximized');
     const icon  = maxBtn.querySelector('i')!;
     if (isMax) {
       saved = { left: win.style.left, top: win.style.top,
@@ -281,7 +281,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   });
 
   const closeBtn = document.createElement('button');
-  closeBtn.className = 'filehub-window-btn';
+  closeBtn.className = 'noodleos-window-btn';
   closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
   closeBtn.addEventListener('click', () => handle.close());
@@ -294,7 +294,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   titlebar.appendChild(controls);
 
   const body = document.createElement('div');
-  body.className = 'filehub-window-body';
+  body.className = 'noodleos-window-body';
 
   win.appendChild(titlebar);
   win.appendChild(body);
@@ -310,7 +310,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
 
   titlebar.addEventListener('mousedown', (e: MouseEvent) => {
     if ((e.target as Element).closest('button')) return;
-    if (win.classList.contains('filehub-window-maximized')) return;
+    if (win.classList.contains('noodleos-window-maximized')) return;
     e.preventDefault();
 
     const ox = e.clientX - win.offsetLeft;
@@ -319,12 +319,12 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
     const onMove = (ev: MouseEvent) => {
       win.style.left = (ev.clientX - ox) + 'px';
       win.style.top  = (ev.clientY - oy) + 'px';
-      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+      win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
     };
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup',   onUp);
-      win.dispatchEvent(new CustomEvent('filehub:windowdragend'));
+      win.dispatchEvent(new CustomEvent('noodleos:windowdragend'));
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup',   onUp);
@@ -351,18 +351,18 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       win.style.visibility = '';
       bringToFront(win);
       handle.onFocus?.();
-      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
-      win.dispatchEvent(new CustomEvent('filehub:windowshown'));
+      win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+      win.dispatchEvent(new CustomEvent('noodleos:windowshown'));
       // zoomIn animation uses transform:scale which skews getBoundingClientRect;
       // fire again after animation so ports get the correct final rect.
       win.addEventListener('animationend', () => {
-        win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+        win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
       }, { once: true });
     },
 
     close() {
       if (win.style.display === 'none') { win.remove(); handle.onClose?.(); return; }
-      win.classList.add('filehub-window-closing');
+      win.classList.add('noodleos-window-closing');
       win.addEventListener('animationend', () => { win.remove(); handle.onClose?.(); }, { once: true });
     },
 
@@ -382,7 +382,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       void win.offsetWidth; // force reflow so getBoundingClientRect is accurate when ports reposition
       bringToFront(win);
       handle.onFocus?.();
-      win.dispatchEvent(new CustomEvent('filehub:windowmoved'));
+      win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
     },
   };
 

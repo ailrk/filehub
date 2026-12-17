@@ -117,7 +117,7 @@ test('compareJson is a total order that only ties on equal JSON', () => {
 
 test('the merge fixtures shared with the server still match this merge', () => {
   // If this fails after changing the merge: just gen_merge_fixtures, then make
-  // the Haskell merge (Filehub/WorkspaceDoc.hs) pass test_unit again.
+  // the Haskell merge (noodleOS/WorkspaceDoc.hs) pass test_unit again.
   const cases = JSON.parse(readFileSync(new URL('./fixtures/workspace-merge.json', import.meta.url), 'utf8')) as
     { a: WorkspaceDoc; b: WorkspaceDoc; merged: unknown }[];
   assert.ok(cases.length >= 50);

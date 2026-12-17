@@ -55,7 +55,7 @@ export interface I18n {
 }
 
 declare global {
-  interface Window { filehubI18n?: Partial<I18n>; }
+  interface Window { noodleosI18n?: Partial<I18n>; }
 }
 
 export const defaultI18n: I18n = {
@@ -103,5 +103,5 @@ export const defaultI18n: I18n = {
 };
 
 export function i18n(): I18n {
-  return { ...defaultI18n, ...(window.filehubI18n ?? {}) } as I18n;
+  return { ...defaultI18n, ...(window.noodleosI18n ?? {}) } as I18n;
 }

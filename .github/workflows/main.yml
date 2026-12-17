@@ -1,4 +1,4 @@
-name: filehub CI
+name: noodleos CI
 
 on:
   push:
@@ -35,8 +35,8 @@ jobs:
       - name: "Upload binary"
         uses: actions/upload-artifact@v4
         with:
-          name: filehub-linux-x86-64
-          path: ./result/bin/filehub
+          name: noodleos-linux-x86-64
+          path: ./result/bin/noodleos
 
 
   build-macos-m1:
@@ -60,8 +60,8 @@ jobs:
       - name: "Upload binary"
         uses: actions/upload-artifact@v4
         with:
-          name: filehub-macos-m1
-          path: ./result/bin/filehub
+          name: noodleos-macos-m1
+          path: ./result/bin/noodleos
 
 
   build-windows:
@@ -87,17 +87,17 @@ jobs:
       - name: Copy executable
         run: |
           mkdir -Force dist
-          cp $(Get-ChildItem -Recurse -Filter '*.exe' | Select-Object -First 1).FullName dist\filehub.exe
+          cp $(Get-ChildItem -Recurse -Filter '*.exe' | Select-Object -First 1).FullName dist\noodleos.exe
 
       - name: Install UPX
         run: choco install upx -y
 
       - name: Compress with UPX
         run: |
-          upx --best --lzma dist\filehub.exe
+          upx --best --lzma dist\noodleos.exe
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: filehub-windows
-          path: dist/filehub.exe
+          name: noodleos-windows
+          path: dist/noodleos.exe

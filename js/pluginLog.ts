@@ -4,11 +4,11 @@
  *   load      a plugin file didn't load (syntax error, threw at top level,
  *             or the server couldn't read it). Caught by the loader the
  *             server puts in the page (pluginsDataEl), which keeps them in
- *             window.filehub._pluginErrors until install() takes over.
+ *             window.noodleos._pluginErrors until install() takes over.
  *   register  registerPlugin was given something unusable.
  *   run       the plugin threw while running: when launched (see guard), or
  *             later in its own callbacks. Plugin files are loaded with a
- *             `//# sourceURL=filehub-plugin/<file>`, so an uncaught error or
+ *             `//# sourceURL=noodleos-plugin/<file>`, so an uncaught error or
  *             rejection whose stack names such a file is the plugin's.
  *
  * Each problem goes to the console, to a balloon, and to the log the Debug
@@ -30,7 +30,7 @@ export interface PluginProblem {
 
 type Report = Omit<PluginProblem, 'at'>;
 
-const SOURCE_PREFIX = 'filehub-plugin/';
+const SOURCE_PREFIX = 'noodleos-plugin/';
 const problems: PluginProblem[] = [];
 const listeners = new Set<(p: PluginProblem) => void>();
 let lastBalloon = { key: '', at: 0 };
@@ -85,7 +85,7 @@ export function checkDef(def: unknown): string | null {
  * directly from now on, and watch for uncaught errors from plugin files.
  */
 export function install(): void {
-  const fh = window.filehub;
+  const fh = window.noodleos;
   if (fh) {
     fh._reportPlugin = (e: Report) => report(e);
     for (const e of fh._pluginErrors?.splice(0) ?? []) report(e);

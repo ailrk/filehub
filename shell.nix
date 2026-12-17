@@ -1,7 +1,7 @@
 { pkgs, hspkgs }:
 hspkgs.shellFor {
   withHoogle = true;
-  packages = p: [ p.filehub p.filehub-sidecar p.filehub-gdrive ];
+  packages = p: [ p.noodleos p.noodleos-sidecar p.noodleos-gdrive ];
   buildInputs = [
     hspkgs.cabal-install
     hspkgs.haskell-language-server

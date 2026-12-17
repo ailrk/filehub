@@ -87,7 +87,7 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
     },
 
     fetch(path, opts = {}) {
-      return Client.filehubFetch(path, opts);
+      return Client.noodleosFetch(path, opts);
     },
 
     selectedFiles() {

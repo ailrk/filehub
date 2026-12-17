@@ -40,7 +40,7 @@ interface JsPluginDesktopDef {
 }
 
 interface Window {
-  filehub?: {
+  noodleos?: {
     _jsPlugins: JsPluginDef[];
     registerPlugin(def: JsPluginDef): void;
     /** Load problems the page caught before the app started (see pluginLog.ts). */

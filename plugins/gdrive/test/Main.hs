@@ -21,9 +21,9 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import FakeDrive
-import Filehub.GDrive.Plugin (Env(..), newEnv, plugin)
-import Filehub.Sidecar.Plugin (Call(..), Plugin(..), PluginError(..))
-import Filehub.Sidecar.Protocol
+import NoodleOS.GDrive.Plugin (Env(..), newEnv, plugin)
+import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), PluginError(..))
+import NoodleOS.Sidecar.Protocol
 import Network.HTTP.Client (defaultManagerSettings, newManager)
 import Network.Wai.Handler.Warp (testWithApplication)
 import Network.Wai.Handler.Warp qualified as Warp
@@ -61,12 +61,12 @@ authorizedUser port refresh = object
 credentialsFile :: Int -> String -> Value -> IO FilePath
 credentialsFile port name v = do
   tmp <- getTemporaryDirectory
-  let path = tmp </> ("filehub-gdrive-test-" <> show port <> "-" <> name <> ".json")
+  let path = tmp </> ("noodleos-gdrive-test-" <> show port <> "-" <> name <> ".json")
   BS.writeFile path (BS.toStrict (Aeson.encode v))
   pure path
 
 
--- | A request, as Filehub would send it; what it sent back, and its answer.
+-- | A request, as noodleOS would send it; what it sent back, and its answer.
 request :: World -> Text -> [Pair] -> [ByteString] -> IO (Either PluginError Value, ByteString)
 request w method params upload = do
   sent <- newIORef ""
@@ -112,10 +112,10 @@ entry n = \case
   _ -> Nothing
 
 
--- | Runs the tests; with FILEHUB_FAKE_DRIVE=<port>, serves the fake Drive
--- instead (seeded, signing in anyone), to try Filehub against by hand.
+-- | Runs the tests; with NOODLEOS_FAKE_DRIVE=<port>, serves the fake Drive
+-- instead (seeded, signing in anyone), to try noodleOS against by hand.
 main :: IO ()
-main = lookupEnv "FILEHUB_FAKE_DRIVE" >>= \case
+main = lookupEnv "NOODLEOS_FAKE_DRIVE" >>= \case
   Just p -> do
     fake <- newFake
     seed fake
@@ -318,17 +318,17 @@ tests = hspec do
   describe "the program" do
     it "speaks the protocol on stdin and stdout" do
       -- cabal puts it on PATH; Setup (Nix) leaves it where it was built.
-      onPath <- findExecutable "filehub-gdrive"
-      built <- doesFileExist "dist/build/filehub-gdrive/filehub-gdrive"
+      onPath <- findExecutable "noodleos-gdrive"
+      built <- doesFileExist "dist/build/noodleos-gdrive/noodleos-gdrive"
       exe <- case onPath of
         Just p -> pure p
-        Nothing | built -> pure "dist/build/filehub-gdrive/filehub-gdrive"
-        Nothing -> fail "can't find the filehub-gdrive program"
+        Nothing | built -> pure "dist/build/noodleos-gdrive/noodleos-gdrive"
+        Nothing -> fail "can't find the noodleos-gdrive program"
       withWorld \w -> do
         envNow <- getEnvironment
         (Just i, Just o, _, ph) <- createProcess (proc exe [])
           { std_in = CreatePipe, std_out = CreatePipe
-          , env = Just (("FILEHUB_GDRIVE_API", "http://127.0.0.1:" <> show w.port) : envNow) }
+          , env = Just (("NOODLEOS_GDRIVE_API", "http://127.0.0.1:" <> show w.port) : envNow) }
         buf <- newIORef ""
         let sendReq rid m p = BS.hPut i (encodeFrame (JsonFrame (encodeMessage (Request rid m p)))) >> hFlush i
             recv = do

@@ -1,0 +1,1022 @@
+@import "style.css";
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+  user-select: none;
+}
+
+body {
+  display: block;
+  background: var(--background1);
+  font-family: var(--font);
+  color: var(--frontground);
+}
+
+textarea {
+  font-size: 1em;
+  background-color: var(--background2);
+  color: var(--frontground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  resize: none;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: var(--secondary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 25%, transparent);
+}
+
+
+/* ---------- Layout ---------- */
+
+#index {
+  display: grid;
+  height: 100vh;
+  --sidebar-width: 240px;
+  column-gap: 0;
+  /* One header row: where you are and search, then the file actions */
+  grid-template-areas:
+    "side-bar tool-bar control-panel"
+    "side-bar view     view";
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  transition: grid-template-columns 0.3s var(--ease);
+}
+
+#index.sidebar-collapsed { --sidebar-width: 0px; }
+
+#index.sidebar-collapsed #side-bar { border-color: transparent; }
+
+#control-panel {
+  grid-area: control-panel;
+  position: relative;
+  z-index: var(--z-raised); /* above the fixed-position home canvas */
+  background-color: var(--background1);
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 4px;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Groups of actions, set apart by a hairline */
+#control-panel .control-panel-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+#side-bar {
+  grid-area: side-bar;
+  min-width: 0;
+  padding: 12px 0;
+  overflow: hidden auto;
+  background: var(--background2);
+  border-right: 1px solid var(--border);
+}
+
+#tool-bar {
+  grid-area: tool-bar;
+  position: sticky;
+  top: 0;
+  background: var(--background1);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  overflow: hidden;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--border);
+  transition: box-shadow 0.5s var(--ease);
+}
+
+#noodleos-plugins { display: none; }
+
+#tool-bar #path-breadcrumb {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  scrollbar-width: none;
+  overflow-x: auto;
+}
+
+#tool-bar #tool-bar-right { display: flex; }
+
+.plugin-toolbar-btn {
+  padding: 0 10px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  height: 30px;
+}
+
+/* A compact search field with a magnifier */
+#tool-bar #search-bar {
+  position: relative;
+  flex: 0 1 280px;
+  min-width: 160px;
+}
+#tool-bar #search-bar::before {
+  content: "\ebf7";   /* boxicons bx-search */
+  font-family: 'boxicons';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+#tool-bar #search-bar .form-control {
+  height: 34px;
+  padding: 0 10px 0 32px;
+  font-size: 0.88rem;
+  border-radius: var(--radius);
+}
+
+#view {
+  grid-area: view;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  padding-bottom: 100px;
+}
+
+#view.drop-target { cursor: copy; }
+
+#drop-overlay {
+  position: fixed;
+  border: 2px dashed var(--primary);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  pointer-events: none;
+  z-index: var(--z-drop);
+}
+
+
+/* ---------- Thumbnails ---------- */
+
+.thumbnail {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px 8px;
+  transition: background var(--fast) var(--ease),
+              border-color var(--fast) var(--ease),
+              box-shadow var(--fast) var(--ease);
+}
+
+.thumbnail:hover { background: var(--hover); }
+
+.thumbnail-preview {
+  width: 108px;
+  height: 108px;
+  margin: auto;
+  display: flex;
+  position: relative;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* The grid's icons (see "File art" in style.css), on the label: a wide
+   picture sits just above its name, not floating mid-square */
+.thumbnail-preview { align-items: flex-end; }
+.thumbnail-preview .file-art[data-art="photo"] :is(img, video) { margin-bottom: 0; }
+.thumbnail-preview .file-art { --art: 108px; }   /* the preview's full size */
+.thumbnail:hover .file-art-play { opacity: 0; }   /* the video plays on hover */
+
+/* Two lines at most (the full name is the tile's title), centred */
+.thumbnail-name {
+  display: -webkit-box;
+  line-height: 1.3;
+  min-height: calc(1.3em * 2);
+  margin-top: 8px;
+  font-size: 0.8rem;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  overflow: hidden;
+  text-align: center;
+  pointer-events: none;
+}
+
+
+/* ---------- Breadcrumb ---------- */
+
+.breadcrumb {
+  cursor: pointer;
+  padding: 0 0.5rem;
+}
+
+.breadcrumb ol {
+  margin: 0;
+  padding: 0;
+  align-items: center;
+}
+
+.breadcrumb li {
+  display: inline-block;
+  padding: 5px 6px;
+  font-size: 0.95rem;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  transition: background var(--fast) var(--ease);
+}
+
+.breadcrumb li:hover { background: var(--background3); }
+
+.breadcrumb li:not(:last-child)::after {
+  margin: 0 0.1rem 0 0.35rem;
+  color: var(--muted);
+  content: "/";
+}
+
+.breadcrumb li.active {
+  color: var(--frontground);
+  font-weight: 600;
+}
+
+/* Folders are told apart by their icon; their names read like any other */
+.dir { cursor: pointer; }
+
+
+/* ---------- Symlink badges ---------- */
+
+.entry-preview { position: relative; }
+
+.symlink        .thumbnail-preview::after,
+.broken-symlink .thumbnail-preview::after,
+.symlink        .entry-preview::after,
+.broken-symlink .entry-preview::after {
+  font-family: 'boxicons' !important;
+  content: '\eb3e';
+  position: absolute;
+  pointer-events: none;
+  background: var(--background1);
+  border: 1px solid var(--border);
+}
+
+.symlink        .thumbnail-preview::after,
+.broken-symlink .thumbnail-preview::after {
+  bottom: 15px;
+  right: 15px;
+  border-radius: var(--radius-sm);
+  padding: 1px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.symlink        .entry-preview::after,
+.broken-symlink .entry-preview::after {
+  top: 15px;
+  left: 25px;
+  padding: 1px;
+  border-radius: var(--radius-sm);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.broken-symlink .thumbnail-preview::after {
+  filter: grayscale(1) contrast(0.5);
+  opacity: 0.7;
+}
+
+.broken-symlink .thumbnail-preview::before {
+  content: '✕';
+  position: absolute;
+  bottom: 13px;
+  right: 13px;
+  color: #E5484D;
+  font-size: 12px;
+  font-weight: bold;
+  z-index: 1;
+  text-shadow: 1px 1px 0 var(--background1);
+}
+
+
+/* ---------- Buttons (desktop overrides) ---------- */
+
+.btn i { font-size: 1.2em; }
+
+.btn-control {
+  height: 30px;
+  padding: 0 10px;
+  min-width: 30px;
+}
+
+/* The control panel's buttons look like the taskbar's (.noodleos-taskbar-panel-btn) */
+#control-panel .btn-control { color: var(--muted); }
+#control-panel .btn-control:hover { color: var(--frontground); background: var(--hover); }
+
+
+/* ---------- Table / list view ---------- */
+
+#table tr { cursor: pointer; }
+
+#table.list-view tbody tr:hover { background: var(--hover); }
+
+#table.list-view {
+  padding: 4px 16px 16px;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  table-layout: fixed;
+}
+
+#table.list-view td,
+#table.list-view th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 12px;
+  vertical-align: middle;
+}
+
+#table.list-view td { height: 38px; font-size: 0.92rem; }
+
+/* Column heads: small and quiet; the sort arrow shows on the sorted column,
+   and on the others only when pointed at */
+#table.list-view th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  height: 34px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  background: var(--background1);
+  border-bottom: 1px solid var(--border);
+}
+#table.list-view th .field { cursor: pointer; gap: 4px; }
+#table.list-view th .field:hover { color: var(--frontground); }
+#table.list-view th i { font-size: 0.85em; }
+#table.list-view th .bx-sort { opacity: 0; transition: opacity var(--fast) var(--ease); }
+#table.list-view th .field:hover .bx-sort { opacity: 0.6; }
+
+/* Name takes the room; date and size are narrow, size right-aligned like numbers */
+#table.list-view td:nth-child(1),
+#table.list-view th:nth-child(1) { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+
+#table.list-view td:nth-child(2),
+#table.list-view th:nth-child(2) { width: 150px; }
+
+#table.list-view td:nth-child(3),
+#table.list-view th:nth-child(3) {
+  width: 110px;
+  text-align: right;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+#table.list-view th:nth-child(3) .field { flex-direction: row-reverse; }
+
+#table.list-view .entry-preview .field { gap: 10px; }
+
+#table.thumbnail-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 16px 20px;
+  box-sizing: border-box;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: none;
+}
+
+
+/* ---------- Modals (desktop sizing) ---------- */
+
+.modal > .modal-content {
+  margin-top: 5vh;
+  border: 1px solid color-mix(in srgb, var(--frontground) 28%, transparent);
+}
+
+#new-file-modal   { width: 420px; }
+#new-folder-modal { width: 420px; }
+#rename-modal     { width: 420px; }
+/* ---------- Text editor window (hdesktop/editor.ts) ---------- */
+
+.noodleos-window-body.editor {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background2);
+}
+
+.editor-status {
+  margin-right: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.editor-status.unsaved { color: var(--primary); }
+.editor-save { padding: 4px 14px; font-size: 0.82rem; }
+
+.editor-text {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 12px 14px;
+  border: none;
+  outline: none;
+  resize: none;
+  font: 13px/1.55 var(--font-mono);
+  tab-size: 4;
+  color: var(--frontground);
+  background: var(--background1);
+}
+
+
+#file-detail-modal { padding: 10px; }
+
+#file-detail-modal table {
+  border-spacing: 1rem;
+  border-collapse: separate;
+}
+
+
+/* ---------- Selection & drag ---------- */
+
+
+.control-panel-dropdown-btn { display: inline-block; position: relative; }
+.control-panel-dropdown-btn .dropdown-content {
+  display: none;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  animation: none;
+}
+.control-panel-dropdown-btn:hover .dropdown-content {
+  display: block;
+  animation: controlPanelDropdownIn 120ms var(--ease);
+}
+
+
+/* -------------------------------------------------------------------------
+ * Taskbar + Workspace
+ * ---------------------------------------------------------------------- */
+
+:root { --taskbar-h: 48px; }
+
+body.has-taskbar #index {
+  height: calc(100vh - var(--taskbar-h));
+}
+
+.noodleos-workspace-layer {
+  /* Grouping container for position:fixed windows — contributes no layout. */
+  display: contents;
+}
+
+#noodleos-taskbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--taskbar-h);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--background2);
+  border-top: 1px solid var(--border);
+  z-index: var(--z-taskbar);
+  overflow: hidden;
+}
+
+.noodleos-workspace-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--frontground);
+  background: none;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background var(--fast) var(--ease);
+}
+
+.noodleos-workspace-btn:hover {
+  background: var(--hover);
+  color: var(--frontground);
+}
+
+.noodleos-workspace-btn::after {
+  content: "\ea57";   /* boxicons bx-chevron-up: it opens a list above */
+  font-family: 'boxicons';
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* Between the workspace and its windows */
+.noodleos-workspace-btn + .noodleos-taskbar-chips {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.noodleos-taskbar-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.noodleos-taskbar-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  flex: 1 1 0;
+  min-width: 80px;
+  max-width: 200px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--fast) var(--ease),
+              color     var(--fast) var(--ease),
+              border-color var(--fast) var(--ease);
+}
+
+.noodleos-taskbar-chip:hover {
+  color: var(--frontground);
+  background: var(--hover);
+}
+
+/* Focused / active window */
+.noodleos-taskbar-chip.chip-active {
+  color: var(--frontground);
+  background: var(--background1);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm), inset 0 -2px 0 var(--primary);
+}
+
+/* Minimized window — slightly dimmed */
+.noodleos-taskbar-chip.chip-minimized {
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.noodleos-taskbar-chip.chip-minimized.chip-active {
+  opacity: 1;
+}
+
+.noodleos-taskbar-chip > i {
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+
+.noodleos-taskbar-chip > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noodleos-taskbar-chip-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  outline: none;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.noodleos-taskbar-chip-close:hover {
+  background: var(--danger, #e53e3e);
+  color: #fff;
+}
+
+.noodleos-taskbar-chip-close i { font-size: 0.8rem; }
+
+/* Taskbar control panel */
+#noodleos-taskbar-panel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.noodleos-taskbar-panel-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.noodleos-taskbar-panel-btn:hover {
+  background: var(--hover);
+  color: var(--frontground);
+}
+
+.noodleos-taskbar-logout:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.noodleos-taskbar-panel-btn.tooltip::after {
+  translate: -5px -38px;
+}
+
+/* ---------- Presence (js/hdesktop/presence.ts) ----------
+ * Who else has this workspace open: a small circle each, with their initial,
+ * in a colour of their own. Stacked where there are several. */
+.presence-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--presence-size, 22px);
+  height: var(--presence-size, 22px);
+  border-radius: 50%;
+  font-size: calc(var(--presence-size, 22px) * 0.5);
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  background: hsl(var(--presence-hue, 20) 52% 46%);
+  /* A ring in the colour of what's behind, so stacked ones stay apart */
+  box-shadow: 0 0 0 2px var(--presence-ring, var(--background2));
+  user-select: none;
+  cursor: default;
+}
+.presence-avatar + .presence-avatar { margin-left: calc(var(--presence-size, 22px) * -0.25); }
+.presence-more { color: var(--muted); background: var(--background3); font-size: calc(var(--presence-size, 22px) * 0.42); }
+
+/* The taskbar: everyone else; a click goes to where they are */
+.noodleos-taskbar-presence {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0 6px;
+}
+.noodleos-taskbar-presence:empty { display: none; }
+.noodleos-taskbar-presence .presence-avatar {
+  cursor: pointer;
+  transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease), filter var(--fast) var(--ease);
+}
+.noodleos-taskbar-presence .presence-avatar:hover { transform: translateY(-2px); opacity: 1; filter: none; }
+/* In another workspace than the one shown here */
+.presence-elsewhere { opacity: 0.55; filter: saturate(0.5); }
+/* With the avatars there, they take the space the panel would push away */
+.noodleos-taskbar-presence:not(:empty) + #noodleos-taskbar-panel { margin-left: 0; }
+
+/* A window's titlebar: those who have it in front */
+.noodleos-window-presence {
+  --presence-size: 18px;
+  --presence-ring: var(--background2);
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-right: 2px;
+}
+
+/* The workspace list: those showing each workspace */
+.noodleos-ws-popup-presence {
+  --presence-size: 18px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin: 0 10px 0 4px;
+}
+
+/* Workspace switcher popup */
+.noodleos-ws-popup {
+  position: fixed;
+  min-width: 160px;
+  background: var(--background2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-popup);
+  padding: 4px 0;
+  animation: popIn 120ms var(--ease);
+}
+
+.noodleos-ws-popup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  color: var(--frontground);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--fast) var(--ease);
+}
+
+.noodleos-ws-popup-item:hover { background: var(--background3); }
+
+/* A workspace row: its name, and a delete button that shows on hover */
+.noodleos-ws-popup-row { display: flex; align-items: center; }
+.noodleos-ws-popup-row:hover { background: var(--background3); }
+.noodleos-ws-popup-row .noodleos-ws-popup-item:hover { background: none; }
+.noodleos-ws-popup-delete {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--fast) var(--ease), color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.noodleos-ws-popup-row:hover .noodleos-ws-popup-delete,
+.noodleos-ws-popup-delete:focus-visible { opacity: 1; }
+.noodleos-ws-popup-delete:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+
+.noodleos-ws-popup-item.active {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.noodleos-ws-popup-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.noodleos-ws-popup-new { color: var(--muted); }
+
+
+/* -------------------------------------------------------------------------
+ * Node graph — ports
+ * ---------------------------------------------------------------------- */
+
+/* Data kinds: ports and cables take the colour of what they carry (--kind).
+   'any' = undeclared; 'mixed' = an input taking several kinds. */
+.kind-file   { --kind: #3b82f6; }
+.kind-text   { --kind: #22a06b; }
+.kind-buffer { --kind: #a855f7; }
+.kind-stream { --kind: #e8871e; }
+.kind-json   { --kind: #c9a00c; }
+.kind-signal { --kind: #d6409f; }
+.kind-any, .kind-mixed { --kind: #8a9399; }
+
+/* Output = filled circle; input = hollow circle, both in the kind's colour */
+.node-port {
+  position: fixed;
+  /* z-index set dynamically to windowZIndex + 1 so ports always sit
+     one slot above their own window and below any window brought to front */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 100ms var(--ease), transform 100ms var(--ease),
+              box-shadow 100ms var(--ease);
+}
+
+/* Output socket — filled circle in secondary colour */
+.node-port-output {
+  width:  14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--kind, var(--secondary));
+  border: 2px solid var(--kind, var(--secondary));
+  cursor: grab;
+  transition: box-shadow 100ms var(--ease), transform 100ms var(--ease);
+}
+.node-port-output:hover,
+.node-port-output.node-port-snap {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind, var(--secondary)) 35%, transparent);
+  transform: scale(1.2);
+}
+
+/* Input socket — hollow circle (background shows through) */
+.node-port-input {
+  width:  14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--background2);
+  border: 2px solid var(--kind, var(--secondary));
+  cursor: cell;
+  transition: background 100ms var(--ease), box-shadow 100ms var(--ease),
+              transform 100ms var(--ease);
+}
+.node-port-input:hover,
+.node-port-input.node-port-snap {
+  background: var(--kind, var(--secondary));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind, var(--secondary)) 35%, transparent);
+  transform: scale(1.2);
+}
+
+/* While dragging a cable: inputs that don't accept the output's data kind */
+.node-port-input.node-port-incompatible {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.node-port-label {
+  position: absolute;
+  font-size: 0.6rem;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* An input taking several kinds: a dashed ring */
+.node-port-input.kind-mixed { border-style: dashed; }
+
+/* A minimised window's ports, docked on its taskbar chip: smaller, no labels */
+.node-port.node-port-docked { width: 10px; height: 10px; border-width: 2px; box-sizing: border-box; }
+.node-port.node-port-docked .node-port-label { display: none; }
+
+.node-port-output .node-port-label { right: 18px; }
+.node-port-input  .node-port-label { left:  18px; }
+
+/* -------------------------------------------------------------------------
+ * Node graph — cables (SVG)
+ * ---------------------------------------------------------------------- */
+
+
+.node-cable {
+  fill:            none;
+  stroke:          var(--kind, var(--secondary));
+  stroke-width:    2;
+  stroke-linecap:  round;
+  transition:      stroke 80ms;
+}
+
+/* A JSON cable's type, at its middle; red and dashed when the input expects another */
+.node-cable-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--kind, var(--secondary));
+  paint-order: stroke;
+  stroke: var(--background1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.node-cable.mismatch { stroke: var(--danger); stroke-dasharray: 6 4; }
+.node-cable-label.mismatch { fill: var(--danger); }
+
+.node-cable:hover {
+  stroke:       var(--danger, #e53e3e);
+  stroke-width: 3;
+}
+
+.node-cable-drag {
+  stroke-dasharray: 6 4;
+  opacity: 0.6;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Home canvas                                                          */
+/* ------------------------------------------------------------------ */
+
+.home-canvas {
+  position: fixed;
+  left: var(--sidebar-width);
+  top: 0;
+  right: 0;
+  bottom: var(--taskbar-h);
+  overflow: hidden;
+  transition: left 0.3s var(--ease);
+  background: var(--wallpaper, none) center / cover no-repeat;
+}
+
+/* ---------- Wallpaper (js/wallpaper.ts) ----------
+ * --wallpaper is the chosen image, .has-wallpaper says there is one. Labels
+ * get a shadow so they read on any picture. */
+.has-wallpaper .hlink-label { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.has-wallpaper .hlink-icon:hover { background: rgba(0, 0, 0, 0.22); }
+
+.wallpaper-settings { display: flex; align-items: center; gap: 14px; }
+.wallpaper-preview {
+  flex: none;
+  width: 160px;
+  height: 90px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--wallpaper, none) center / cover no-repeat, var(--background3);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.has-wallpaper .wallpaper-preview-empty { display: none; }
+.wallpaper-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.wallpaper-remove { display: none; }
+.has-wallpaper .wallpaper-remove { display: inline-flex; }
+
+.hlink-icon {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 108px;
+  gap: 8px;
+  padding: 10px 6px 8px;
+  border-radius: var(--radius);
+  cursor: default;
+  user-select: none;
+  transition: background var(--fast) var(--ease);
+}
+
+.hlink-icon:hover { background: color-mix(in srgb, var(--frontground) 7%, transparent); }
+
+.hlink-icon.dragging {
+  opacity: 0.75;
+  z-index: 10;
+}
+
+.hlink-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+  word-break: break-word;
+  color: var(--frontground);
+  pointer-events: none;
+}
+
+
+/* ---------- Workspace lock overlay ---------- */
+
+#workspace-lock-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--taskbar-h);
+  z-index: var(--z-lock);
+  background: color-mix(in srgb, var(--background1) 40%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: not-allowed;
+}
+
+body.workspace-locked #workspace-lock-overlay {
+  display: block;
+}
+
+body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace"] {
+  color: var(--primary);
+}

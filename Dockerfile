@@ -22,10 +22,10 @@ RUN apk add --no-cache \
     tzdata
 
 # Copy the built binary from the build stage
-COPY --from=build /build/result/bin/filehub /usr/local/bin/filehub
+COPY --from=build /build/result/bin/noodleos /usr/local/bin/noodleos
 
-# Expose the port that filehub will listen on
+# Expose the port that noodleos will listen on
 EXPOSE 5000
 
-# Set the entrypoint to the filehub binary
-ENTRYPOINT ["/usr/local/bin/filehub"]
+# Set the entrypoint to the noodleos binary
+ENTRYPOINT ["/usr/local/bin/noodleos"]

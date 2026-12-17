@@ -137,7 +137,7 @@ function uploadFiles(items: DataTransferItemList): void {
     if (files.length === 0) return;
     const form = new FormData();
     for (const f of files) form.append('file', f, f.name);
-    Client.filehubFetch('/upload', { method: 'POST', body: form })
+    Client.noodleosFetch('/upload', { method: 'POST', body: form })
       .then(res => res.ok ? res.text() : Promise.reject(res.status))
       .then(html => {
         const doc      = new DOMParser().parseFromString(html, 'text/html');
@@ -148,7 +148,7 @@ function uploadFiles(items: DataTransferItemList): void {
           htmx.process(newIndex);
         }
       })
-      .catch(err => console.warn('[filehub] drag-upload failed', err));
+      .catch(err => console.warn('[noodleos] drag-upload failed', err));
   });
 }
 

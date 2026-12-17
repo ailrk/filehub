@@ -20,7 +20,7 @@ import {
 
 /* selectedIds is a local buffer holding the currently selected entries on the table.
  * It does NOT hold selections across folders or targets.
- * The server side state is updated through the `X-Filehub-Selected-*` headers;
+ * The server side state is updated through the `X-NoodleOS-Selected-*` headers;
  * use that to render the UI.
  */
 const selectedIds: Set<string> = new Set();
@@ -40,7 +40,7 @@ let syncTimer: number | undefined;
 let clickGuardTimer: number | undefined;
 let bodyListenersInstalled = false;
 
-/* The number of selected entries, should only be set by `X-Filehub-Selected-Count` */
+/* The number of selected entries, should only be set by `X-NoodleOS-Selected-Count` */
 let selectedCount: ObservableCell<number> = createObservableCell(0, _ => {});
 
 const clearSelectedHandler: EventListener = _ => { selectedIds.clear() };
@@ -60,7 +60,7 @@ export function register() {
       const table = document.querySelector('#table');
 
       // update selected count
-      const header = detail?.xhr?.getResponseHeader('X-Filehub-Selected-Count');
+      const header = detail?.xhr?.getResponseHeader('X-NoodleOS-Selected-Count');
       const count = parseInt(header);
       if (!Number.isNaN(count)) {
         selectedCount.set(count);
