@@ -42,6 +42,7 @@ import Filehub.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
 import Filehub.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
 import Filehub.Storage qualified as Storage
+import Filehub.Access (Right(Write), allows, denied)
 import Target.Types (TargetId)
 import Filehub.Sort qualified as Sort
 import Filehub.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , FilehubEvent (..), RenameFile (..), MoveFile (..), Env(..))
@@ -58,7 +59,7 @@ import Data.Char (isAsciiUpper, isAsciiLower, isDigit)
 import System.IO (openTempFile, hClose)
 import System.Random (randomRIO)
 import Text.Printf (printf)
-import UnliftIO (newEmptyMVar, takeMVar, putMVar)
+import UnliftIO (newEmptyMVar, takeMVar, putMVar, withException)
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import Log (logAttention_)
 
@@ -379,20 +380,25 @@ upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload
 upload sessionId _ _ _ mTargetId multipart = do
   env           <- ask
   targetId      <- withQueryParam mTargetId
-  taskId        <- newTaskId
-  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
-  notifications <- withSession sessionId (pure . (.notifications))
-  (root, dir) <- withSession sessionId \s -> do
+  (root, dir, access) <- withSession sessionId \s -> do
     TargetView _ td <- getTarget env s targetId
     root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
-    pure (root, dir)
+    pure (root, dir, td.access)
+  -- Said now: the upload itself runs after this request has answered.
+  unless (allows access Write dir) (denied "upload here")
+  taskId        <- newTaskId
+  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
+  notifications <- withSession sessionId (pure . (.notifications))
   let taskCount =  fromIntegral $ length multipart.files
 
   uploadCounter <- newTVarIO @_ @Integer 0
   lk            <- newEmptyMVar
 
-  forkFilehub_ env do
+  -- Whatever stops it (the storage refusing, a full disk), the task ends
+  -- and says so: its notice doesn't hang.
+  forkFilehub_ env $ flip withException (\(_ :: SomeException) ->
+      atomically (Notifier.notify notifications TaskFailed { taskId, htmxResponse = Nothing })) do
     _ <- takeMVar lk
     atomically do
       Notifier.notify notifications UploadProgressed
