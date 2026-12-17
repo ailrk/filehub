@@ -107,6 +107,8 @@
         if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
       };
       return h('div', { style: 'border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:6px' },
+        draft.shadowed ? h('div', { style: 'color:var(--danger)' },
+          `The config file now has a login named "${draft.name}". That login is an admin; this user can no longer sign in with their own password. Remove them.`) : null,
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('strong', {}, draft.name),
           h('span', { style: 'color:var(--muted)' }, draft.email

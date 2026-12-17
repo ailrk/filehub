@@ -336,7 +336,10 @@ points to must be granted too. Settings (targets, plugins, defaults) is for admi
 A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
 **email**, and only emails added (or named in the config) get in. With several providers,
 the admin says which one a user signs in through, so the same email at another provider
-isn't them. A user's name can't be changed once made: it's what they log in with.
+isn't them. A user's name can't be changed once made: it's what they log in with. Names
+are one per person, the config's logins included: if you add a `[[login]]` with the name
+of an existing user, that name is the config's from then on, and the Users tool tells you
+to remove the old user.
 
 ```toml
 admins = ["me@example.com"]   # OIDC emails that are admins without being added first,

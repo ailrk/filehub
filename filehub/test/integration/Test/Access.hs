@@ -15,7 +15,9 @@ import Data.Foldable (toList)
 import Data.List (sort)
 import Filehub.Server.Admin qualified as Admin
 import Data.Aeson.Key qualified as Key
+import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Desktop qualified as Desktop
+import Filehub.Types (LoginForm(..))
 import Filehub.Server.Presence qualified as Presence
 import Filehub.Server.Workspace qualified as Workspace
 import Filehub.Server.History qualified as History
@@ -324,6 +326,33 @@ spec = describe "Access" do
     -- Taken off it: back on her own, as she left it.
     run env (Desktop.setDesktop (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
+
+  it "one name, one person: a user can't be a second way in as a config admin, nor share a name" do
+    (env, admin) <- setup
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    -- A user named like the config's login, from before the config had it:
+    -- the same identity. Their own password must not log in as that admin.
+    hash <- Users.hashPassword "users-own-password"
+    run env (Users.putUser (Users.passwordUserId "root") User
+      { name = "root", email = Nothing, provider = Nothing, password = Just hash, admin = False, grants = [] })
+    visitor <- run env ((.sessionId) <$> Session.newSession)
+    isJust <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "root" "users-own-password")) `shouldReturn` False
+    -- An ordinary user's password still works.
+    zedHash <- Users.hashPassword "zed-password"
+    run env (Users.putUser (Users.passwordUserId "zed") User
+      { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, grants = [] })
+    isJust <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "zed" "zed-password")) `shouldReturn` True
+    -- A new user can't take a name someone has, whatever they sign in with, in any case.
+    let adding v = runFilehub env (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object v)) <&> \case
+          Left (HTTPError _) -> "refused" :: String
+          Left e             -> show e
+          Right _            -> "added"
+    adding [ "name" Aeson..= ("Root" :: Text), "email" Aeson..= ("someone@example.com" :: Text) ] `shouldReturn` "refused"
+    adding [ "name" Aeson..= (" ZED" :: Text), "password" Aeson..= ("x" :: Text) ] `shouldReturn` "refused"
+    adding [ "name" Aeson..= ("yan" :: Text), "email" Aeson..= ("yan@example.com" :: Text) ] `shouldReturn` "added"
 
   it "a grant changed, or a user removed, takes effect at once" do
     (env, _) <- setup

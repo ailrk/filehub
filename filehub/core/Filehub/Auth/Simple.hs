@@ -57,8 +57,14 @@ authenticateSession sessionId (LoginForm username password) = do
   db <- asks (.simpleAuthUserDB)
   users <- asks (.users) >>= readTVarIO
   let username' =  Username username
-  -- A login of the config file, or a user an admin made.
-  if validate username' (txt_encode password) db || checkPassword users username password then do
+  -- A login of the config file, or a user an admin made. A name the config
+  -- has is the config's alone: a user of the same name (made before the
+  -- config had it) is the same identity, and their password must not be a
+  -- second way in as that admin.
+  let SimpleAuthUserDB logins = db
+      accepted | map_member username' logins = validate username' (txt_encode password) db
+               | otherwise                   = checkPassword users username password
+  if accepted then do
     let authId = authIdFromText (coerce username')
     modifySession sessionId \s -> pure $ s { authId = (Just authId) }
     activeUser <- createActiveUser authId sessionId username'
