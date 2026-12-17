@@ -18,7 +18,7 @@ module Filehub.Auth.OIDC
   )
   where
 
-import Filehub.Users (oidcAllowed, oidcUserId)
+import Filehub.Users (oidcSignIn)
 import Filehub.Prelude
 import Control.Monad (replicateM)
 import Control.Monad.Reader (ask, asks)
@@ -187,7 +187,7 @@ exchangeToken
   runClientM (exchangeTokenClient form) (mkClientEnv manager baseUri) & liftIO . try
     >>= either (\(e :: IOError) -> throwIO (FilehubError InternalError (displayException e))) pure
     >>= either (\err -> throwIO (FilehubError InternalError (show err))) pure
-    >>= pure . TokenExchanged wellknownConfig
+    >>= pure . TokenExchanged provider wellknownConfig
   where
     exchangeTokenClient :: TokenForm -> ClientM TokenUnverified
     exchangeTokenClient = client (Proxy @ExchangeTokenApi)
@@ -211,6 +211,7 @@ instance FromJSON JWK
 verifyToken :: OIDCFlow TokenExchanged -> Filehub (OIDCFlow TokenVerified)
 verifyToken
   (TokenExchanged
+    provider
     (WellKnownConfig { jwks_uri = Identity jwks_uri })
     TokenUnverified { id_token, access_token, refresh_token, expires_in, token_type }) = do
   manager           <- asks (.httpManager)
@@ -257,7 +258,7 @@ verifyToken
     throwIO (FilehubError LoginFailed (txt_unpack ("invalid token type: " <> token_type)))
 
   pure
-    $ TokenVerified Token
+    $ TokenVerified provider Token
       { idToken      = idTokenVerified
       , accessToken  = access_token
       , refreshToken = refresh_token
@@ -267,19 +268,12 @@ verifyToken
 
 
 authenticateSession :: SessionId -> OIDCFlow TokenVerified -> Filehub (OIDCFlow SessionAuthenticated)
-authenticateSession sessionId (TokenVerified token) = do
+authenticateSession sessionId (TokenVerified provider token) = do
   let user   = User token
-  -- Only someone an admin made a user for (by email), or the config names an admin.
-  env   <- ask
-  users <- readTVarIO env.users
-  email <- maybe (throwIO (FilehubError LoginFailed "Your sign-in gave no email address")) pure user.email
-  -- The email is who they are here: one the provider says it never checked
-  -- could be anyone's.
-  when (user.emailVerified == Just False) $
-    throwIO (FilehubError LoginFailed ("Your provider hasn't verified " <> txt_unpack email))
-  unless (oidcAllowed env.configAdmins users email) $
-    throwIO (FilehubError LoginFailed ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
-  let authId = oidcUserId email
+  env    <- ask
+  users  <- readTVarIO env.users
+  now    <- liftIO time_now
+  authId <- either (throwIO . FilehubError LoginFailed) pure (oidcSignIn provider users now user)
   modifySession sessionId \s -> pure $ s { authId = (Just authId) }
   activeUser <- createActiveUser authId sessionId user
   ActiveUser.add activeUser

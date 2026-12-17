@@ -156,8 +156,8 @@ data OIDCFlow s where
   Inited               :: Provider -> OIDCFlow Inited
   AuthRequestPrepared  :: Provider -> WellKnownConfig Identity -> OIDCState -> CodeVerifier -> AuthUrl -> OIDCFlow AuthRequestPrepared
   CallbackCalled       :: Provider -> WellKnownConfig Identity -> CodeVerifier -> OIDCCode -> OIDCFlow CallbackCalled
-  TokenExchanged       :: WellKnownConfig Identity -> TokenUnverified -> OIDCFlow TokenExchanged
-  TokenVerified        :: Token -> OIDCFlow TokenVerified
+  TokenExchanged       :: Provider -> WellKnownConfig Identity -> TokenUnverified -> OIDCFlow TokenExchanged
+  TokenVerified        :: Provider -> Token -> OIDCFlow TokenVerified
   SessionAuthenticated :: OIDCFlow SessionAuthenticated
 
 
@@ -205,6 +205,13 @@ instance HasField "sub" User (Maybe Text) where
 
 instance HasField "exp" User (Maybe UTCTime) where
   getField (User (Token { idToken })) = time_posixToUTC . JWT.secondsSinceEpoch <$> (JWT.claims idToken).exp
+
+-- | Who the token was issued for: the client ids.
+instance HasField "aud" User [Text] where
+  getField (User (Token { idToken })) = case (JWT.claims idToken).aud of
+    Nothing         -> []
+    Just (Left a)   -> [JWT.stringOrURIToText a]
+    Just (Right as) -> map JWT.stringOrURIToText as
 
 instance HasField "iat" User (Maybe UTCTime) where
   getField (User (Token { idToken })) = time_posixToUTC . JWT.secondsSinceEpoch <$> (JWT.claims idToken).iat
@@ -268,6 +275,13 @@ data Provider = Provider
   , grantType    :: Text
   , allowedUsers :: [Text]
   , redirectURI  :: URI
+    -- | Take an email only when the provider says it's verified
+    -- (`email_verified: true`). Off only for a provider known to check its
+    -- users' emails without saying so.
+  , requireVerifiedEmail :: Bool
+    -- | Emails that are admins when they sign in through this provider
+    -- (lower case; the config's top-level `admins` are in every provider's).
+  , admins       :: [Text]
   }
   deriving (Show, Eq)
 

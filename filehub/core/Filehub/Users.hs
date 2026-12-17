@@ -9,14 +9,15 @@ module Filehub.Users
   , removeUser
   , hashPassword
   , checkPassword
-  , oidcAllowed
+  , oidcSignIn
   ) where
 
 import Filehub.Prelude
 import Control.Monad.Reader (ask)
 import Crypto.BCrypt qualified as BCrypt
 import Filehub.Access.Types (User(..), Users)
-import Filehub.Auth.Types (AuthId, PasswordHash(..), authIdFromKey, authIdFromText, authIdKey)
+import Filehub.Auth.Types (AuthId, PasswordHash(..), Provider(..), authIdFromKey, authIdFromText, authIdKey)
+import Filehub.Auth.Types qualified as OIDC (User)
 import Filehub.Monad (Filehub)
 import Filehub.Session (endSessionsOf)
 import Filehub.Store (Collection(..), Store(..), CollectionName(Users), allDocs, putDoc)
@@ -68,9 +69,28 @@ checkPassword users name password =
     Nothing               -> False
 
 
--- | May someone signing in through OIDC with this email come in? Only one
--- an admin made a user for, or one the config names an admin.
-oidcAllowed :: Set AuthId -> Users -> Text -> Bool
-oidcAllowed configAdmins users email =
-  let aid = oidcUserId email
-  in set_member aid configAdmins || map_member aid users
+-- | Who a sign-in through OIDC is, or why it's refused. The token is already
+-- known to be the provider's (its signature checked); this is everything
+-- else:
+--
+--   * it was issued for Filehub (`aud`), and hasn't expired;
+--   * it names an email, and the provider says the email is verified (the
+--     email is who they are here: an unverified one could be anyone's);
+--   * the email is one the config names an admin for this provider, or one
+--     an admin made a user for, through this provider if they said which.
+oidcSignIn :: Provider -> Users -> UTCTime -> OIDC.User -> Either String AuthId
+oidcSignIn provider users now user = do
+  unless (provider.clientId `elem` user.aud) (Left "The sign-in wasn't made for Filehub")
+  when (maybe False (<= now) user.exp) (Left "The sign-in has expired: try again")
+  email <- maybe (Left "Your sign-in gave no email address") (Right . txt_toLower . txt_strip) user.email
+  case user.emailVerified of
+    Just True -> Right ()
+    Nothing | not provider.requireVerifiedEmail -> Right ()
+    _ -> Left ("Your provider hasn't verified " <> txt_unpack email)
+  let aid     = oidcUserId email
+      isAdmin = email `elem` provider.admins
+      isUser  = case map_lookup aid users of
+        Just u  -> maybe True (== provider.name) u.provider
+        Nothing -> False
+  unless (isAdmin || isUser) (Left ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
+  Right aid

@@ -15,7 +15,7 @@ import Filehub.Auth.Types (authIdFromKey)
 import Filehub.Prelude
 import Cache.InMemory
 import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (OIDCAuthProviders(..))
+import Filehub.Auth.Types (OIDCAuthProviders(..), Provider(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
 import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..), JsPluginSource)
@@ -180,9 +180,13 @@ main = Log.withColoredStdoutLogger \logger -> do
       -- Users admins made, from the state file. The config's own logins, and
       -- the emails it names `admins`, are admins whatever's stored.
       usersVar <- liftIO (Users.loadUsers (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Users)) >>= newTVarIO
-      let configAdmins = set_fromList $
+      -- The top-level `admins` are admins through any provider; a provider's
+      -- own `admins`, through it alone (checked at sign-in: Users.oidcSignIn).
+      let providers = [ (p :: Provider) { admins = set_toList (set_fromList (p.admins <> map (txt_toLower . txt_strip) adminEmails)) }
+                      | p <- oidcAuthProviders.unOidcAuthProviders ]
+          configAdmins = set_fromList $
             [ Users.passwordUserId (txt_pack u.username) | u <- simpleAuthLoginUsers.unSimpleAuthUserRecords ]
-            <> map Users.oidcUserId adminEmails
+            <> [ Users.oidcUserId e | p <- providers, e <- p.admins ]
 
       themeVar   <- newTVarIO theme
       localeVar  <- newTVarIO locale
@@ -229,7 +233,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , customThemeDark   = (.unCustomThemeDark) <$> customThemeDark
         , customThemeLight  = (.unCustomThemeLight) <$> customThemeLight
         , simpleAuthUserDB  = simpleAuthUserDB
-        , oidcAuthProviders = OIDCAuthProviders (oidcAuthProviders.unOidcAuthProviders)
+        , oidcAuthProviders = OIDCAuthProviders providers
         , sharedLinkPool    = sharedLinkPool
         , activeUsers       = activeUserPool
         , httpManager       = httpManager

@@ -145,6 +145,8 @@ decodeOIDC tbl = do
   grantType    <- Toml.getText      "grant_type"    tbl
   allowedUsers <- Toml.getTextArray "allowed_users" tbl
   redirectStr  <- Toml.getText      "redirect_uri"  tbl
+  requireVerifiedEmail <- fromMaybe True <$> Toml.getOptBool "require_verified_email" tbl
+  admins       <- if Map.member "admins" tbl then map (txt_toLower . txt_strip) <$> Toml.getTextArray "admins" tbl else pure []
   issuer      <- maybe (Left (TomlError "invalid issuer URI"))
                        Right (URI.parseURI (txt_unpack issuerStr))
   redirectURI <- maybe (Left (TomlError "invalid redirect_uri"))
@@ -157,6 +159,8 @@ decodeOIDC tbl = do
     , grantType    = grantType
     , allowedUsers = allowedUsers
     , redirectURI  = redirectURI
+    , requireVerifiedEmail = requireVerifiedEmail
+    , admins       = admins
     }
 
 
@@ -243,6 +247,8 @@ oidcToTable p = Map.fromList
   , ("grant_type",    TString p.grantType)
   , ("allowed_users", TArray  (map TString p.allowedUsers))
   , ("redirect_uri",  TString (txt_pack (URI.uriToString id p.redirectURI "")))
+  , ("require_verified_email", TBool p.requireVerifiedEmail)
+  , ("admins",        TArray  (map TString p.admins))
   ]
 
 
