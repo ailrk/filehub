@@ -32,8 +32,8 @@ import Target.Types (TargetId, toText)
 data Right
   = List      -- ^ see what's in a folder
   | Read      -- ^ open and download files
-  | Write     -- ^ upload, create, rename, move in
-  | Delete    -- ^ delete, move out
+  | Write     -- ^ upload, create, rename, move in: adding, never replacing
+  | Delete    -- ^ delete, move out, replace a file's contents: what destroys
   | Share     -- ^ make share links
   deriving (Show, Eq, Ord, Enum, Bounded)
 
@@ -57,6 +57,7 @@ data Grant = Grant
 data User = User
   { name     :: Text
   , email    :: Maybe Text            -- ^ an OIDC user's, lower case: who may sign in as them
+  , provider :: Maybe Text            -- ^ …through which provider (its name); Nothing: any of them
   , password :: Maybe PasswordHash    -- ^ a password user's
   , admin    :: Bool
   , grants   :: [Grant]
@@ -106,14 +107,15 @@ instance FromJSON Grant where
 
 instance ToJSON User where
   toJSON u = object
-    [ "name" .= u.name, "email" .= u.email, "admin" .= u.admin, "grants" .= u.grants
+    [ "name" .= u.name, "email" .= u.email, "provider" .= u.provider, "admin" .= u.admin, "grants" .= u.grants
     , "password" .= fmap (\(PasswordHash h) -> txt_decode h) u.password ]
 
 instance FromJSON User where
   parseJSON = withObject "user" \o -> do
     name     <- o .: "name"
     email    <- o .:? "email"
+    provider <- o .:? "provider"
     password <- fmap (PasswordHash . txt_encode) <$> o .:? "password"
     admin    <- fromMaybe False <$> o .:? "admin"
     grants   <- fromMaybe [] <$> o .:? "grants"
-    pure User { name, email, password, admin, grants }
+    pure User { name, email, provider, password, admin, grants }

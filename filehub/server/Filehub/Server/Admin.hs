@@ -16,7 +16,7 @@ import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:?), withObject)
 import Data.Aeson.Types (parseEither)
 import Filehub.Access (Grant(..), User(..), rightName)
-import Filehub.Auth.Types (AuthId, SimpleAuthUserDB(..), Username(..), authIdFromKey, authIdKey)
+import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), SimpleAuthUserDB(..), Username(..), authIdFromKey, authIdKey)
 import Filehub.Backend (TargetDisplay(..), targetDisplay)
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
@@ -46,10 +46,12 @@ adminState sessionId _ = do
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
-                 , "hasPassword" .= isJust u.password, "grants" .= u.grants
+                 , "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
     , "configAdmins" .= [ name | Username name <- map_keys logins ]
+    -- The OIDC providers a user can be made for.
+    , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
     , "targets" .=
         [ object [ "id" .= toText tid, "name" .= maybe (toText tid) (.name) (targetDisplay t)
                  , "location" .= maybe "" (.location) (targetDisplay t) ]
@@ -76,9 +78,16 @@ adminPutUser sessionId login body = do
       Nothing -> throwIO (HTTPError err404 { errBody = "No such user" })
       found   -> pure found
   when (txt_null name) (bad "A user needs a name")
+  let OIDCAuthProviders providers = env.oidcAuthProviders
+      provider = mfilter (not . txt_null) (txt_strip <$> form.provider)
   aid <- case existing of
-    Just (aid, _) -> pure aid
+    Just (aid, u) -> do
+      -- The name is what a password user logs in with, and who an OIDC user
+      -- is shown as: it stays as made.
+      when (name /= u.name) (bad "A user's name can't be changed: remove them and add them again")
+      pure aid
     Nothing -> do
+      when (isJust email && maybe False (`notElem` map (.name) providers) provider) (bad "No such OIDC provider")
       let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
       when (isNothing email && map_member (Username name) logins) (bad "That name is a login of the config file")
       when (map_member aid users) (bad "That user already exists")
@@ -88,7 +97,9 @@ adminPutUser sessionId login body = do
     Just p  -> Just <$> Users.hashPassword p
     Nothing -> pure (existing >>= (.password) . snd)
   Users.putUser aid User
-    { name, email = maybe email ((.email) . snd) existing, password, admin = form.admin, grants = form.grants }
+    { name, email = maybe email ((.email) . snd) existing
+    , provider = maybe (if isJust email then provider else Nothing) ((.provider) . snd) existing
+    , password, admin = form.admin, grants = form.grants }
   -- A new password: the old one's sessions end.
   when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)
   adminState sessionId login
@@ -99,10 +110,11 @@ adminPutUser sessionId login body = do
       uid      <- o .:? "id"
       name     <- fromMaybe "" <$> o .:? "name"
       email    <- o .:? "email"
+      provider <- o .:? "provider"
       password <- o .:? "password"
       admin    <- fromMaybe False <$> o .:? "admin"
       grants   <- fromMaybe [] <$> o .:? "grants"
-      pure UserForm { id = uid, name, email, password, admin, grants }
+      pure UserForm { id = uid, name, email, provider, password, admin, grants }
 
 
 adminDeleteUser :: Text -> SessionId -> ConfirmLogin -> Filehub Value
@@ -126,6 +138,7 @@ data UserForm = UserForm
   { id       :: Maybe Text
   , name     :: Text
   , email    :: Maybe Text
+  , provider :: Maybe Text     -- ^ an OIDC user's: sign in through this one only
   , password :: Maybe Text
   , admin    :: Bool
   , grants   :: [Grant]

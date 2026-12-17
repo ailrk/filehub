@@ -19,15 +19,15 @@
   const RIGHT_HELP = {
     list: 'See what is in the folder',
     read: 'Open and download files',
-    write: 'Upload, create, rename, move in',
-    delete: 'Delete, move out',
+    write: 'Upload, create, rename, move in (adding files, not replacing them)',
+    delete: 'Delete, move out, and with write: save over or replace a file',
     share: 'Make share links',
   };
 
   function open(ui) {
     const win = ui.window({ title: 'Users', width: 640, height: 480 });
     win.body.style.cssText += 'display:flex;flex-direction:column;height:100%;box-sizing:border-box;font-size:13px;overflow:auto;padding:12px;gap:12px;';
-    let state = { users: [], configAdmins: [], targets: [], rights: [] };
+    let state = { users: [], configAdmins: [], providers: [], targets: [], rights: [] };
 
     const send = async (method, path, body) => {
       const r = await ui.fetch(path, {
@@ -109,7 +109,9 @@
       return h('div', { style: 'border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:6px' },
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('strong', {}, draft.name),
-          h('span', { style: 'color:var(--muted)' }, draft.email ? `signs in as ${draft.email}` : 'password login'),
+          h('span', { style: 'color:var(--muted)' }, draft.email
+            ? `signs in as ${draft.email}` + (draft.provider ? ` through ${draft.provider}` : '')
+            : 'password login'),
           h('span', { style: 'flex:1' }),
           h('label', { style: 'display:flex;gap:4px;align-items:center' }, admin, 'admin')),
         grants,
@@ -123,19 +125,26 @@
       const kind = h('select', { style: input },
         h('option', { value: 'password' }, 'password'), h('option', { value: 'email' }, 'signs in with (OIDC email)'));
       const secret = h('input', { style: input + ';flex:1', type: 'password', placeholder: 'password', autocomplete: 'new-password' });
+      // Which provider an OIDC user signs in through: one of them, so the
+      // same email at another provider isn't them. (With one provider, that one.)
+      const provider = h('select', { style: input + ';display:none', title: 'The provider they sign in through' },
+        ...state.providers.map(p => h('option', { value: p }, p)),
+        state.providers.length > 1 ? h('option', { value: '' }, 'any provider') : null);
       kind.onchange = () => {
         secret.type = kind.value === 'password' ? 'password' : 'email';
         secret.placeholder = kind.value === 'password' ? 'password' : 'email@example.com';
         secret.value = '';
+        provider.style.display = kind.value === 'email' && state.providers.length > 1 ? '' : 'none';
       };
       const add = h('button', { class: 'btn btn-accent' }, 'Add user');
       add.onclick = () => act(() => send('PUT', '/admin/users', {
         name: name.value,
         [kind.value]: secret.value,
+        provider: kind.value === 'email' ? provider.value || undefined : undefined,
         admin: false,
         grants: [],
       }));
-      return h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, name, kind, secret, add);
+      return h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, name, kind, secret, provider, add);
     };
 
     const render = () => {
