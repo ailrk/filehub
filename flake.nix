@@ -22,7 +22,12 @@
 
               # The backend plugin tests run the example plugin, in Python.
               filehub = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
-                (hfinal.callPackage ./default.nix {})).overrideAttrs (old: {
+                (hfinal.callPackage ./filehub/default.nix {})).overrideAttrs (old: {
+                # The whole repository, built from filehub/: the tests reach the
+                # example plugin (../examples) and the JS fixtures (../js).
+                src = builtins.path { path = ./.; name = "filehub-src"; };
+                sourceRoot = "filehub-src/filehub";
+
                 nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.upx ];
 
                 GIT_REV = if (self ? rev) then self.rev else (self.dirtyRev or "dirty-local");

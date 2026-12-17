@@ -1,4 +1,4 @@
 multi-repl: True
-packages: .
+packages: filehub
           filehub-sidecar
           plugins/gdrive

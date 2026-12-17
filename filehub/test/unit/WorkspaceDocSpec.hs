@@ -18,7 +18,7 @@ spec :: Spec
 spec = do
   describe "mergeDocs" do
     it "agrees with the TypeScript merge on every fixture, in both orders" do
-      cases <- eitherDecodeFileStrict "js/test/fixtures/workspace-merge.json"
+      cases <- eitherDecodeFileStrict "../js/test/fixtures/workspace-merge.json"
                  >>= either (fail . ("cannot read the merge fixtures: " <>)) pure
       length (cases :: [Case]) `shouldSatisfy` (>= 50)
       for_ (zip [0 :: Int ..] cases) \(n, Case a b merged) -> do

@@ -337,7 +337,7 @@ offline and catching up.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/workspace/` and `filehub-core/Filehub/WorkspaceDoc.hs`, if you're curious.
+is in `js/workspace/` and `filehub/core/Filehub/WorkspaceDoc.hs`, if you're curious.
 
 ## Plugins
 
@@ -494,12 +494,18 @@ cabal test all               # Haskell unit and integration tests
 just test_js                 # frontend tests
 ```
 
-The built JavaScript in `data/filehub` is checked in, because the server embeds it at
+The built JavaScript in `filehub/data/filehub` is checked in, because the server embeds it at
 compile time. Run `just buildjs` after changing anything in `js/`.
 
-The code is split into a few libraries: `filehub-core` (storage backends, sessions, auth,
-routes), `filehub-server` (request handlers), `filehub-templates` (HTML) and
-`filehub-utils`. The frontend is in `js/`.
+The server is the `filehub` package, in `filehub/`, split into libraries by folder:
+`core` (storage backends, sessions, auth, the state file, routes), `server` (request
+handlers), `templates` (HTML), `utils`, `prelude`, and `lib` (configuration and startup);
+`app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside
+them. Next to the package: `filehub-sidecar` (the backend plugin protocol), `plugins/`
+(official backend plugins), `examples/`, and the frontend in `js/`.
+
+In GHCi (`cabal repl`), Filehub runs from `filehub/`: give paths from there, e.g.
+`mainDev "--config=../_cache/config.toml"`.
 
 ## License
 

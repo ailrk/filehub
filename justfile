@@ -3,7 +3,7 @@ default:
 
 
 build:
-    cabal2nix . > default.nix
+    cd filehub && cabal2nix . > default.nix
     cd filehub-sidecar && cabal2nix . > default.nix
     cd plugins/gdrive && cabal2nix . > default.nix
     nix build
@@ -16,9 +16,9 @@ build_gdrive:
 
 buildjs:
     #!/usr/bin/env bash
-    rm -rf data/filehub
+    rm -rf filehub/data/filehub
     pushd js/ && just build_with_external && popd
-    mv -fT js/dist/ data/filehub
+    mv -fT js/dist/ filehub/data/filehub
 
 
 vis:

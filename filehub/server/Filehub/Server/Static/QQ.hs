@@ -16,6 +16,7 @@ import Prelude hiding (init, readFile)
 
 #ifdef DEBUG
 import GHC.IO.Unsafe (unsafePerformIO)
+import System.Directory (doesDirectoryExist)
 #endif
 
 
@@ -25,7 +26,11 @@ staticFiles :: Map FilePath ByteString
 
 -- It's very slow to run template haskell with repl.
 #ifdef DEBUG
-staticFiles = unsafePerformIO $ map_fromList <$> FileEmbed.getDir "data/filehub"
+-- Read from the package's data/filehub: GHCi runs in filehub/, `cabal run` in
+-- the repository, so it's looked for from both.
+staticFiles = unsafePerformIO do
+  inPackage <- doesDirectoryExist "data/filehub"
+  map_fromList <$> FileEmbed.getDir (if inPackage then "data/filehub" else "filehub/data/filehub")
 
 #else
 staticFiles = map_fromList $(FileEmbed.embedDir "data/filehub")

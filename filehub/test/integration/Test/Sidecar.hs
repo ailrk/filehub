@@ -28,7 +28,7 @@ import Util.Env (defaultEnv)
 
 
 examplePlugin :: [String]
-examplePlugin = ["python3", "examples/backend-plugin/folder.py"]
+examplePlugin = ["python3", "../examples/backend-plugin/folder.py"]
 
 
 -- | The examplePlugin plugin with some methods replaced (Python, appended to it).
@@ -37,7 +37,7 @@ patched body = do
   tmp <- getTemporaryDirectory
   let path = tmp </> "filehub-test-plugin.py"
   writeFile path $ unlines
-    [ "import sys; sys.path.insert(0, 'examples/backend-plugin')"
+    [ "import sys; sys.path.insert(0, '../examples/backend-plugin')"
     , "import folder"
     , body
     , "folder.main()"

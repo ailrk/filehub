@@ -19,7 +19,7 @@
  * correct clock never produces, are broken by comparing the values with
  * compareJson). Entries, tables and docs merge key by key.
  *
- * The server merges docs too (filehub-core/Filehub/WorkspaceDoc.hs). Both
+ * The server merges docs too (filehub/core/Filehub/WorkspaceDoc.hs). Both
  * must pick the same winner for every pair of registers, or a tab and the
  * server could push their own winner back and forth forever; that's why the
  * tie-break is compareJson, which is simple to port exactly. Shared fixtures

@@ -1,7 +1,7 @@
 /*
  * File art: build a file's icon. The markup and how it looks are described
  * once, with the CSS (style.css, "File art"); this is the TypeScript builder,
- * fileArt in filehub-templates/Filehub/Template/Common.hs the Haskell one.
+ * fileArt in filehub/templates/Filehub/Template/Common.hs the Haskell one.
  * Keep the two emitting the same markup.
  */
 

@@ -1,31 +1,31 @@
 cradle:
   cabal:
-    - path: "filehub"
+    - path: "filehub/lib"
       component: "lib:filehub"
 
-    - path: "filehub-prelude"
+    - path: "filehub/prelude"
       component: "lib:filehub-prelude"
 
-    - path: "filehub-utils"
+    - path: "filehub/utils"
       component: "lib:filehub-utils"
 
-    - path: "filehub-core"
+    - path: "filehub/core"
       component: "lib:filehub-core"
 
-    - path: "filehub-server"
+    - path: "filehub/server"
       component: "lib:filehub-server"
 
-    - path: "filehub-templates"
+    - path: "filehub/templates"
       component: "lib:filehub-templates"
 
-    - path: "app"
+    - path: "filehub/app"
       component: "exe:filehub"
 
-    - path: "test_unit"
+    - path: "filehub/test/unit"
       component: "test-suite:filehub_test_unit"
 
-    - path: "test_integration"
+    - path: "filehub/test/integration"
       component: "test-suite:filehub_test_integration"
 
-    - path: "benchmark"
+    - path: "filehub/benchmark"
       component: "benchmark:filehub_bench"
