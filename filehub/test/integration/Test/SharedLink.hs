@@ -71,6 +71,7 @@ spec = do
       link <- createSharedLink sampleFile dummyTargetId Indefinite True (Just (SharedLinkPasscode "pw"))
       addSharedLink link pool1
       _ <- lookupSharedLink link.hash pool1          -- one access
+      flushSharedLinks pool1                         -- counts are written now and then
       revoked <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
       addSharedLink revoked pool1
       revokeSharedLink revoked.hash pool1

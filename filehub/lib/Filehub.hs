@@ -240,7 +240,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         }
 
     -- Sessions that changed go to the state file every few seconds.
-    _flush <- GC.start 5 [ Session.flushSessions env.sessionPool ]
+    _flush <- GC.start 5 [ Session.flushSessions env.sessionPool, SharedLink.flushSharedLinks env.sharedLinkPool ]
 
     _gc <- GC.start 60
       [ Session.sweepPool env.sessionPool
@@ -248,7 +248,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       , RateLimit.sweepAll env.rateLimiters
       ]
 
-    go env `catch` handler
+    (go env `catch` handler) `finally` SharedLink.flushSharedLinks env.sharedLinkPool
   where
     go env = do
       putStr "[Filehub server is up and running]\n" >> hFlush stdout

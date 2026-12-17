@@ -23,6 +23,7 @@ module Filehub.SharedLink
   , newSharedLinkPermit
   , issuePermit
   , gcSweep
+  , flushSharedLinks
   ) where
 
 import Filehub.Prelude
@@ -97,6 +98,7 @@ data SharedLink = SharedLink
 data SharedLinkPool = SharedLinkPool
   { pool  :: TVar (Map SharedLinkHash SharedLink)
   , store :: Collection        -- ^ where the links are kept between runs
+  , dirty :: TVar (Set SharedLinkHash)   -- ^ links whose access count isn't written yet
   }
 
 
@@ -165,11 +167,14 @@ revokeSharedLink hash pool = changed pool [hash] do
   modifyTVar' pool.pool (map_update (\link -> Just (link { revoked = True })) hash)
 
 
--- | The link, counting this access; an expired one is gone.
+-- | The link, counting this access; an expired one is gone. The count is
+-- written to the store by `flushSharedLinks`, now and then: a link is looked
+-- up on every request for a shared file, too often to write each time.
 lookupSharedLink :: MonadIO m => SharedLinkHash -> SharedLinkPool -> m (Maybe SharedLink)
 lookupSharedLink hash pool = do
   now <- liftIO time_now
-  changed pool [hash] do
+  atomically do
+    modifyTVar' pool.dirty (set_insert hash)
     m <- readTVar pool.pool
     case map_lookup hash m of
       Just link@SharedLink { linkType, accessCount } -> do
@@ -221,7 +226,16 @@ newShareLinkPool :: MonadIO m => (Text -> IO ()) -> Collection -> m SharedLinkPo
 newShareLinkPool warn store = liftIO do
   links <- allDocs warn store
   tvar <- newTVarIO (map_fromList [ (l.hash, l) | (_, StoredLink l) <- links ])
-  pure SharedLinkPool { pool = tvar, store }
+  dirty <- newTVarIO mempty
+  pure SharedLinkPool { pool = tvar, store, dirty }
+
+
+-- | Write the links looked up since the last time (their access counts; an
+-- expired one's removal).
+flushSharedLinks :: MonadIO m => SharedLinkPool -> m ()
+flushSharedLinks pool = do
+  hashes <- atomically (readTVar pool.dirty <* writeTVar pool.dirty mempty)
+  changed pool (set_toList hashes) (pure ())
 
 
 -- | Revoked and expired links go.
