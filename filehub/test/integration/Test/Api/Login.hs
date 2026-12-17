@@ -1,8 +1,6 @@
 module Test.Api.Login (spec) where
 
 import Filehub.Prelude
-import Filehub.Auth.Types (UserRecord(..))
-import Filehub.Auth.Simple (createSimpleAuthUserDB)
 import Filehub.Env (Env(..))
 import Filehub.Server qualified as Filehub
 import Filehub.Types ( LoginForm(..) )
@@ -14,7 +12,7 @@ import Test.Hspec
 import Test.Hspec.Wai
 import Web.FormUrlEncoded (ToForm(..))
 import Web.FormUrlEncoded qualified as UrlFormEncoded
-import Util.Env (defaultEnv)
+import Util.Env (defaultEnv, withAdmins)
 
 
 spec :: Spec
@@ -86,7 +84,4 @@ spec = with (Filehub.application <$> patchedEnv) $ do
       request methodPost "/login" [ (hContentType, "application/x-www-form-urlencoded") ] (f $ LoginForm "peter" "xxx") `shouldRespondWith` 200
   where
     patchedEnv = defaultEnv >>= patchEnv
-    patchEnv env = do
-      userDB <- createSimpleAuthUserDB [UserRecord "paul" "123", UserRecord "peter" "345"]
-      pure
-        env { simpleAuthUserDB = userDB }
+    patchEnv = withAdmins [("paul", "123"), ("peter", "345")]

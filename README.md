@@ -62,7 +62,7 @@ Other useful flags:
 | `--theme dark\|light` | Default theme (dark if not set) |
 | `--locale <code>` | Default language: `en`, `zh_cn`, `zh_tw`, `zh_hk`, `ja`, `es`, `fr`, `de`, `ko`, `ru`, `pt`, `it` |
 | `--readonly` | Hide everything that changes files |
-| `--login user,password` | Require a login (repeat for more users) |
+| `--recover` | Let the setup secret make one more admin (a forgotten password) |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
 | `--trust-proxy` | Filehub is behind a reverse proxy: take clients' addresses from `X-Forwarded-For` (or `trust_proxy = true`). Without it the header is ignored, so rate limits can't be dodged with it |
@@ -97,9 +97,8 @@ url          = "https://cloud.example.com/remote.php/dav/files/alice"
 username     = "alice"
 password_env = "FILEHUB_DAV_PASS"   # the environment variable holding the password
 
-[[login]]
-username = "alice"
-password = "correct horse battery staple"
+# Ask for logins: whoever has this makes the first admin, in the browser (see Login)
+setup_secret = "a long random string"
 ```
 
 ```sh
@@ -280,9 +279,21 @@ services.filehub.main = {
 
 ### Login
 
-With no `[[login]]` or `[[oidc]]` entries, anyone who can reach the server can use it.
-Add users with `[[login]]` (passwords are written in plain text in the file and hashed
-with bcrypt when Filehub starts), or log in through an OpenID Connect provider:
+Out of the box, anyone who can reach the server can use it. To have people log in, give
+Filehub a **setup secret**: `setup_secret = "…"` in the config file, or the
+`FILEHUB_SETUP_SECRET` environment variable (not a flag: those show in process lists).
+
+The first time you open Filehub after that, the login page is a setup page. Enter the
+secret, a name and a password, and you're the admin. From then on the secret does
+nothing, and everyone else is added by an admin, in the Users tool (see below). No one's
+password is in the config file.
+
+- **The last admin can't be removed** or made an ordinary user: make someone else an admin first.
+- **Forgot the password?** Stop Filehub and start it once with `--recover`: the setup page
+  is back, and the secret makes one more admin. Only someone who can run Filehub and knows
+  the secret can do this.
+
+People can also sign in through an OpenID Connect provider:
 
 ```toml
 [[oidc]]
@@ -293,7 +304,6 @@ client_secret = "..."
 grant_type    = "authorization_code"
 redirect_uri  = "https://files.example.com/login/auth/oidc/callback"
 allowed_users = ["alice", "bob"]
-admins        = ["me@example.com"]   # optional: admins when they sign in through this provider
 # require_verified_email = false     # only for a provider that checks emails but doesn't say so
 ```
 
@@ -306,9 +316,10 @@ Logging in also turns on desktop sync between devices (see [The desktop](#the-de
 
 ### Users and permissions
 
-The `[[login]]`s of the config file are **admins**: they may do everything, and they manage
-everyone else. An admin has a **Users** tool on the Home desktop to add users and say what
-each may do. Users and their grants are kept in the state file.
+**Admins** may do everything, and they manage everyone else. The first is made with the
+setup secret (see Login); an admin has a **Users** tool on the Home desktop to add users,
+make others admins, and say what each may do. Users and their grants are kept in the state
+file.
 
 A user can do nothing until granted something. A grant names a target, a folder in it, and
 rights that hold there and below:
@@ -334,20 +345,14 @@ points to must be granted too. Settings (targets, plugins, defaults) is for admi
   everywhere. Removing a user, or changing their password, does that too.
 
 A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
-**email**, and only emails added (or named in the config) get in. With several providers,
-the admin says which one a user signs in through, so the same email at another provider
-isn't them. A user's name can't be changed once made: it's what they log in with. Names
-are one per person, the config's logins included: if you add a `[[login]]` with the name
-of an existing user, that name is the config's from then on, and the Users tool tells you
-to remove the old user.
+**email**, and only emails added get in. With several providers, the admin says which one
+a user signs in through, so the same email at another provider isn't them. (To be the
+first admin through OIDC, give your email instead of a password on the setup page.) A
+user's name can't be changed once made: it's what they log in with, and no two people
+have the same one.
 
-```toml
-admins = ["me@example.com"]   # OIDC emails that are admins without being added first,
-                              # through any provider (or list them under one [[oidc]])
-```
-
-Without any `[[login]]` or `[[oidc]]`, Filehub asks no one who they are, and everyone may do
-everything, as before.
+Without a setup secret, users or `[[oidc]]`, Filehub asks no one who they are, and everyone
+may do everything.
 
 ### Changing settings from the UI
 

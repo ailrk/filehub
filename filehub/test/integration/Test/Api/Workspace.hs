@@ -5,8 +5,6 @@ import Data.Aeson (Value (..), object, (.=), encode, decode)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Char8 qualified as BC
-import Filehub.Auth.Simple (createSimpleAuthUserDB)
-import Filehub.Auth.Types (UserRecord (..))
 import Filehub.Env (Env (..))
 import Filehub.Server qualified as Filehub
 import Network.HTTP.Types (methodGet, methodPost, methodPut)
@@ -14,7 +12,7 @@ import Network.HTTP.Types.Header (hContentType, hCookie, hSetCookie)
 import Network.Wai.Test (SResponse (..))
 import Test.Hspec
 import Test.Hspec.Wai hiding (pending)
-import Util.Env (defaultEnv)
+import Util.Env (defaultEnv, withAdmins)
 
 
 spec :: Spec
@@ -39,8 +37,7 @@ spec = with (Filehub.application <$> patchedEnv) $ do
   where
     patchedEnv = do
       env <- defaultEnv
-      userDB <- createSimpleAuthUserDB [UserRecord "paul" "123"]
-      pure env { simpleAuthUserDB = userDB }
+      withAdmins [("paul", "123")] env
 
     -- A doc with one workspace, written at some stamp.
     docWith name = object

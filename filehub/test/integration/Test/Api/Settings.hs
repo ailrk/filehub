@@ -4,8 +4,6 @@ import Filehub.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LB
-import Filehub.Auth.Simple (createSimpleAuthUserDB)
-import Filehub.Auth.Types (UserRecord (..), SimpleAuthUserDB(..), Username(..), authIdFromText)
 import Filehub.Env (Env (..))
 import Filehub.Server qualified as Filehub
 import Network.HTTP.Types (methodDelete, methodGet, methodPost, methodPut)
@@ -14,7 +12,7 @@ import Network.Wai.Test (SResponse (..))
 import Test.Hspec
 import Test.Hspec.Wai hiding (pending)
 import System.Directory (createDirectoryIfMissing)
-import Util.Env (defaultEnv)
+import Util.Env (defaultEnv, withAdmins)
 
 
 spec :: Spec
@@ -60,11 +58,7 @@ spec = with (Filehub.application <$> patchedEnv) $ do
       liftIO $ simpleStatus missing `shouldBe` toEnum 400
       liftIO $ ("Can't reach that target" `B.isInfixOf` LB.toStrict (simpleBody missing)) `shouldBe` True
   where
-    patchedEnv = do
-      env <- defaultEnv
-      userDB <- createSimpleAuthUserDB [UserRecord "paul" "123"]
-      let SimpleAuthUserDB names = userDB
-      pure env { simpleAuthUserDB = userDB, configAdmins = set_fromList [ authIdFromText n | Username n <- map_keys names ] }
+    patchedEnv = defaultEnv >>= withAdmins [("paul", "123")]
 
     send cookie method path = request method path [(hCookie, cookie), (hContentType, "application/x-www-form-urlencoded")]
 

@@ -9,7 +9,9 @@ import Data.ClientPath (Root(..), AbsPath(..))
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
 import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (OIDCAuthProviders(..), SimpleAuthUserDB(..))
+import Filehub.Access.Types (User(..))
+import Filehub.Auth.Types (OIDCAuthProviders(..))
+import Filehub.Users qualified as Users
 import Filehub.Env (Env(..))
 import Filehub.History qualified as History
 import Filehub.Locale (Locale(..))
@@ -54,6 +56,7 @@ defaultEnv = do
   addedTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
   presenceVar    <- newTVarIO mempty
+  recoveringVar  <- newTVarIO False
   desktopsVar    <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
@@ -66,7 +69,9 @@ defaultEnv = do
           , targets           = targets
           , readOnly          = False
           , users             = usersVar
-          , configAdmins      = mempty
+          , loginRequired     = False
+          , setupSecret       = Nothing
+          , recovering        = recoveringVar
           , trustProxy        = False
           , locale            = localeVar
           , logger            = logger
@@ -74,7 +79,6 @@ defaultEnv = do
           , enableWAILog      = False
           , customThemeDark   = Nothing
           , customThemeLight  = Nothing
-          , simpleAuthUserDB  = SimpleAuthUserDB mempty
           , oidcAuthProviders = OIDCAuthProviders mempty
           , httpManager       = httpManager
           , cache             = cache
@@ -112,3 +116,13 @@ root = "/tmp/filehub-test/"
 
 tid :: TargetId
 tid = TargetId $ fromJust . UUID.fromString $ "11111111-35ad-49bb-b118-8e8fc24abf80"
+
+
+-- | The Env asking for logins, with these admins (name and password) already made.
+withAdmins :: [(Text, Text)] -> Env -> IO Env
+withAdmins admins env = do
+  made <- for admins \(name, password) -> do
+    hash <- Users.hashPassword password
+    pure (Users.passwordUserId name, User { name = name, email = Nothing, provider = Nothing, password = Just hash, admin = True, grants = [] })
+  atomically (writeTVar env.users (map_fromList made))
+  pure env { loginRequired = True, setupSecret = Just "test-setup-secret" }

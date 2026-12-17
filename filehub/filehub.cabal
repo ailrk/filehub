@@ -372,6 +372,7 @@ test-suite filehub_test_integration
                           Test.SharedLink
                           Test.RateLimit
                           Test.Api.Login
+                          Test.Api.Setup
                           Test.Api.File
                           Test.Api.Workspace
                           Test.Api.Settings

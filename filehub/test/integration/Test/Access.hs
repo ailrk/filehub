@@ -27,7 +27,7 @@ import Lucid (renderBS)
 import Data.File (File(..), FileContent(..), defaultFileWithContent)
 import Data.Set qualified as Set
 import Filehub.Access (Access(..), Grant(..), Right(..), User(..), allows, visible, within)
-import Filehub.Auth.Types (AuthId, PasswordHash(..), SimpleAuthUserDB(..), Username(..), authIdKey)
+import Filehub.Auth.Types (AuthId, PasswordHash(..), authIdKey)
 import Filehub.Error (FilehubError(..), Error'(..))
 import Filehub.Monad (Filehub, runFilehub)
 import Filehub.Session qualified as Session
@@ -49,7 +49,7 @@ deniedIn env act = runFilehub env act <&> \case
   _ -> False
 
 
--- | An Env that asks for logins (one config admin), and a folder to work in:
+-- | An Env that asks for logins (with one admin, "root"), and a folder to work in:
 -- docs/a.txt, private/secret.txt.
 setup :: IO (Env, AuthId)
 setup = do
@@ -60,9 +60,10 @@ setup = do
   writeFile (root <> "docs/a.txt") "a"
   writeFile (root <> "private/secret.txt") "s"
   let admin = Users.passwordUserId "root"
-  -- A login in the config: Filehub asks who you are (without one, everyone may do everything).
-  pure (env0 { configAdmins = set_fromList [admin]
-             , simpleAuthUserDB = SimpleAuthUserDB (map_fromList [(Username "root", PasswordHash "-")]) }, admin)
+  -- An admin exists: Filehub asks who you are (without users or a secret, everyone may do everything).
+  atomically (writeTVar env0.users (map_fromList
+    [(admin, User { name = "root", email = Nothing, provider = Nothing, password = Nothing, admin = True, grants = [] })]))
+  pure (env0 { loginRequired = True, setupSecret = Just "test-setup-secret" }, admin)
 
 
 -- | A session logged in as a user with these grants on the test target.
@@ -327,20 +328,13 @@ spec = describe "Access" do
     run env (Desktop.setDesktop (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
 
-  it "one name, one person: a user can't be a second way in as a config admin, nor share a name" do
+  it "one name, one person: a new user can't take a name someone has" do
     (env, admin) <- setup
     adminSession <- run env do
       s <- Session.newSession
       Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
       pure s.sessionId
-    -- A user named like the config's login, from before the config had it:
-    -- the same identity. Their own password must not log in as that admin.
-    hash <- Users.hashPassword "users-own-password"
-    run env (Users.putUser (Users.passwordUserId "root") User
-      { name = "root", email = Nothing, provider = Nothing, password = Just hash, admin = False, grants = [] })
     visitor <- run env ((.sessionId) <$> Session.newSession)
-    isJust <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "root" "users-own-password")) `shouldReturn` False
-    -- An ordinary user's password still works.
     zedHash <- Users.hashPassword "zed-password"
     run env (Users.putUser (Users.passwordUserId "zed") User
       { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, grants = [] })
@@ -353,6 +347,37 @@ spec = describe "Access" do
     adding [ "name" Aeson..= ("Root" :: Text), "email" Aeson..= ("someone@example.com" :: Text) ] `shouldReturn` "refused"
     adding [ "name" Aeson..= (" ZED" :: Text), "password" Aeson..= ("x" :: Text) ] `shouldReturn` "refused"
     adding [ "name" Aeson..= ("yan" :: Text), "email" Aeson..= ("yan@example.com" :: Text) ] `shouldReturn` "added"
+
+  it "the last admin stays; --recover lets the secret make one more; no users without logins" do
+    (env, admin) <- setup
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    let refusedHttp act = runFilehub env act <&> \case { Left (HTTPError _) -> True; _ -> False }
+        someone name = User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, grants = [] }
+        withSecret secret u = either id (const "made") <$> run env (Users.setUp secret u)
+    -- The only admin can't be removed, nor made an ordinary user.
+    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` True
+    refusedHttp (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object
+      [ "id" Aeson..= authIdKey admin, "name" Aeson..= ("root" :: Text), "admin" Aeson..= False ])) `shouldReturn` True
+    -- There is an admin: the secret does nothing…
+    withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "Filehub is already set up"
+    -- …unless Filehub was started to recover: then it makes one more admin
+    -- (not someone who's there already), once.
+    atomically (writeTVar env.recovering True)
+    withSecret "wrong" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "That isn't the setup secret"
+    withSecret "test-setup-secret" (someone "root") { password = Just (PasswordHash "-") } `shouldReturn` "Someone already has that name"
+    withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "made"
+    (fmap (.admin) . map_lookup (Users.passwordUserId "rescue") <$> readTVarIO env.users) `shouldReturn` Just True
+    withSecret "test-setup-secret" (someone "another") { password = Just (PasswordHash "-") } `shouldReturn` "Filehub is already set up"
+    -- With two admins, the first can go.
+    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` False
+    -- Without logins everyone is an admin, but can't make users: they'd lock everyone out.
+    open <- defaultEnv
+    anyone <- runFilehub open ((.sessionId) <$> Session.newSession) >>= either (fail . show) pure
+    (runFilehub open (Admin.adminPutUser anyone ConfirmLogin (Aeson.object
+      [ "name" Aeson..= ("x" :: Text), "password" Aeson..= ("y" :: Text) ])) <&> \case { Left (HTTPError _) -> True; _ -> False }) `shouldReturn` True
 
   it "a grant changed, or a user removed, takes effect at once" do
     (env, _) <- setup

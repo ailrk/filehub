@@ -22,7 +22,7 @@ provider :: Provider
 provider = Provider
   { name = "work", issuer = uri "https://id.example.com", clientId = "filehub", clientSecret = "-"
   , grantType = "authorization_code", allowedUsers = [], redirectURI = uri "https://files.example.com/cb"
-  , requireVerifiedEmail = True, admins = ["boss@example.com"] }
+  , requireVerifiedEmail = True }
   where uri = fromJust . parseURI
 
 
@@ -62,13 +62,11 @@ spec = describe "Signing in through OIDC" do
     oidcSignIn provider (usersWith (user Nothing)) now (signIn (verified "Ann@Example.com"))
       `shouldBe` Right (oidcUserId "ann@example.com")
 
-  it "an email no one added is refused; one the provider's admins name is an admin's" do
+  it "an email no one made a user for is refused" do
     accepted (oidcSignIn provider mempty now (signIn (verified "stranger@example.com"))) `shouldBe` False
-    oidcSignIn provider mempty now (signIn (verified "boss@example.com")) `shouldBe` Right (oidcUserId "boss@example.com")
 
-  it "an email the provider hasn't verified is refused, an admin's too" do
+  it "an email the provider hasn't verified is refused" do
     accepted (oidcSignIn provider (usersWith (user Nothing)) now (signIn (unverified "ann@example.com"))) `shouldBe` False
-    accepted (oidcSignIn provider mempty now (signIn (unverified "boss@example.com"))) `shouldBe` False
 
   it "a provider that doesn't say is refused, unless the config says to take its word" do
     let users = usersWith (user Nothing)
@@ -80,11 +78,9 @@ spec = describe "Signing in through OIDC" do
 
   it "a user added for one provider can't come in through another with the same email" do
     let users = usersWith (user (Just "work"))
-        other = provider { name = "social", admins = [] }
+        other = provider { name = "social" }
     accepted (oidcSignIn provider users now (signIn (verified "ann@example.com"))) `shouldBe` True
     accepted (oidcSignIn other users now (signIn (verified "ann@example.com"))) `shouldBe` False
-    -- Nor is one provider's admin an admin through another.
-    accepted (oidcSignIn other mempty now (signIn (verified "boss@example.com"))) `shouldBe` False
 
   it "a token made for another app, or one that has expired, is refused" do
     let users = usersWith (user Nothing)
