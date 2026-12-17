@@ -111,8 +111,8 @@ fileRow link target file = do
 
 -- | Preview page for a single file in a shared link.
 -- `mTextContent` carries the file text (server-read) for text files; Nothing for binary.
-sharedPreviewPage :: SharedLink -> AnyTarget -> FileInfo -> ClientPath -> Maybe Text -> Html ()
-sharedPreviewPage link target file clientPath mTextContent = do
+sharedPreviewPage :: SharedLink -> FileInfo -> ClientPath -> Maybe Text -> Html ()
+sharedPreviewPage link file clientPath mTextContent = do
   withDefault Desktop "#000000" do
     div_ [ id_ "shared-preview-index" ] do
       previewHeader

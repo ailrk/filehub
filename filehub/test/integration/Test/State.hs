@@ -13,7 +13,7 @@ import Filehub.Auth.Types (Auth(..), Username(..), User(..), authIdFromText)
 import Filehub.Monad (Filehub, runFilehub)
 import Filehub.Session qualified as Session
 import Filehub.Session.Persist (storedUser, userAuth)
-import Filehub.Session.Types (Session(..), SessionId(..), TargetSessionData(..), Layout(..), Pool(..), sessionKey)
+import Filehub.Session.Types (Session(..), SessionId(..), TargetSessionData(..), Layout(..), sessionKey)
 import Filehub.Store (Store(..), Collection(..), CollectionName(..))
 import Filehub.Theme (Theme(..))
 import Filehub.Types (Env(..))

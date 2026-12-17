@@ -55,7 +55,6 @@ import Servant (Header , Headers  , addHeader, Tagged (..), Application, ServerE
 import Servant.Multipart (MultipartData(..), Mem, FileData(..))
 import System.Directory (removeFile, getTemporaryDirectory, canonicalizePath)
 import System.FilePath (takeFileName, (</>), makeRelative, takeDirectory, dropTrailingPathSeparator)
-import Data.Char (isAsciiUpper, isAsciiLower, isDigit)
 import System.IO (openTempFile, hClose)
 import System.Random (randomRIO)
 import Text.Printf (printf)

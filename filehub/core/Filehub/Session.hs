@@ -57,7 +57,6 @@ module Filehub.Session
   , modifySession
   , selectedElem
   , selectedToList
-  , selectedFromList
   , getAllSelected
   , clearSelectedAllTargets
   , selectFiles
@@ -70,7 +69,6 @@ module Filehub.Session
   , getTargetViews
   , getControlPanelState
   , firstTargetId
-  , makeStorageDummy
   , makeStorage
   , makeStorageForTarget
   , makeStorageForTargetId
@@ -91,12 +89,11 @@ module Filehub.Session
   where
 
 import Filehub.Prelude
-import Conduit (yield)
 import Control.Concurrent.STM (throwSTM)
 import Control.Monad ((>=>))
 import Control.Monad.Reader (MonadReader(..), asks)
 import Data.ClientPath (AbsPath(..), ClientPath, Root(..), fromClientPath, withinRoot)
-import Data.File (File(..), FileContent(..), FileInfo, FileWithContent, extractFileInfo)
+import Data.File (FileInfo)
 import Data.Monoid (Sum(..))
 import Data.UUID.V4 qualified as UUID
 import Filehub.Display qualified as Display
@@ -329,11 +326,6 @@ selectedToList NoSelection     = mempty
 selectedToList (Selected x xs) = x : xs
 
 
-selectedFromList :: [ClientPath] -> Selected
-selectedFromList (x : xs) = Selected x xs
-selectedFromList []       = NoSelection
-
-
 selectedElem :: ClientPath -> Selected -> Bool
 selectedElem _ NoSelection        = False
 selectedElem path (Selected x xs) = path == x || path `Prelude.elem` xs
@@ -535,47 +527,6 @@ requireAdmin sessionId = do
 -- | The first target in the session, used as a fallback when no target is provided.
 firstTargetId :: Session -> TargetId
 firstTargetId s = fst . head . map_toList $ s.targets
-
-
-makeStorageDummy :: [(AbsPath, FileWithContent)] -> Storage Filehub
-makeStorageDummy mockFS =
-  Storage
-    { get = \path -> case lookup path mockFS of
-        Just res -> pure (extractFileInfo res)
-        Nothing  -> error "storge dummy: get"
-
-    , readStream = \file _ _ ->
-        case lookup file.path mockFS of
-          Just (File { content = FileContentRaw bytes }) -> pure (yield bytes)
-          _                                              -> error "storage dummy: readStream"
-
-    , ls = \case
-        AbsPath "/" -> pure $ fmap (extractFileInfo . snd) mockFS
-        path        -> case lookup path mockFS of
-                         Just (File { content = FileContentDir dir }) -> pure $ fmap extractFileInfo dir
-                         _                                            -> pure []
-
-
-    , isDirectory = \path ->
-        case lookup path mockFS of
-          Just (File { content = FileContentDir _ }) -> pure True
-          _                                          -> pure False
-
-    , resolve = pure
-
-    , doesExist = \path -> pure $ case lookup path mockFS of
-        Just _  -> True
-        Nothing -> False
-
-    , write       = error "not implemented"
-    , mv          = error "not implemented"
-    , copyLink    = error "not implemented"
-    , rename      = error "not implemented"
-    , delete      = error "not implemented"
-    , new         = error "not implemented"
-    , newFolder   = error "not implemented"
-    , download    = error "not implemented"
-    }
 
 
 makeStorageHome :: Storage Filehub

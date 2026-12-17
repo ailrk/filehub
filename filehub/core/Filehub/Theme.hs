@@ -10,7 +10,6 @@ module Filehub.Theme
   ( Theme(..)
   , CustomTheme(..)
   , customTheme2Css
-  , defaultTheme
   , parse
   ) where
 
@@ -90,10 +89,6 @@ customTheme2Css CustomTheme
         --light:       #{light};
     }
   |]
-
-
-defaultTheme :: Theme
-defaultTheme = Dark
 
 
 -- Parse CSS variable definition

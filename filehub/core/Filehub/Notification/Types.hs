@@ -2,7 +2,7 @@ module Filehub.Notification.Types (Notification(..), TaskId, newTaskId) where
 
 import Filehub.Prelude
 import Servant.API.EventStream (ToServerEvent(..), ServerEvent (..))
-import Data.Aeson ((.=), ToJSON(..), Value)
+import Data.Aeson ((.=), ToJSON(..))
 import Data.Aeson qualified as Aeson
 import Data.Unique (Unique, hashUnique, newUnique)
 import Data.Hashable (Hashable)

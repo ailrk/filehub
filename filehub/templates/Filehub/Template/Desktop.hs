@@ -21,7 +21,7 @@ import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
 import Data.File (File(..), FileType(..), FileInfo, IsLink (..))
 import Data.String.Interpolate (iii)
 import Filehub.Locale (Phrase (..), phrase)
-import Filehub.Routes (Api(..), apiLinks)
+import Filehub.Routes (Api(..))
 import Filehub.Session (TargetView(..), Layout(..), Selected(..), selectedElem)
 import Filehub.Template (Template, TemplateContext(..), runTemplate)
 import Filehub.Template.Htmx (asHtmx)
@@ -34,7 +34,6 @@ import Filehub.Template.Common qualified as Template
 import Lucid
 import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm)
 import Network.Mime.Extended (isMime)
-import Servant.Extended (linkToText)
 import System.FilePath (takeFileName)
 import Target.Types (TargetId, Home, handleTarget, targetHandler)
 import Target.Types qualified as Target
@@ -288,18 +287,6 @@ historyBtn = pure do
           , term "data-tooltip" "History"
           ] do
     i_ [ class_ "bx bx-history" ] mempty
-
-
-settingsBtn :: Html ()
-settingsBtn =
-  button_ [ class_ "btn btn-control tooltip"
-          , type_ "button"
-          , term "hx-get" (linkToText apiLinks.settingsPanel)
-          , term "hx-target" "body"
-          , term "hx-swap" "beforeend"
-          , term "data-tooltip" "Settings"
-          ] do
-    i_ [ class_ "bx bx-cog" ] mempty
 
 
 

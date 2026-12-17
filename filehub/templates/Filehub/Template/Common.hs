@@ -12,7 +12,6 @@ module Filehub.Template.Common
   , fileArt
   , fileArtMini
   , open
-  , bold
   , modal
   , fileNameElement
   , fileDisplayName
@@ -387,10 +386,6 @@ open plugins root clientPath file =
             & txt_replace "{file_name}" fileName
             & txt_replace "{mime_type}" mimeType
 
-
-
-bold :: Html () -> Html ()
-bold t = span_ [ class_ "bold" ] t
 
 
 modal :: [Attribute] -> Html () -> Html ()

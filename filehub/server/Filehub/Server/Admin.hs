@@ -10,7 +10,7 @@ module Filehub.Server.Admin
   , adminSetDesktop
   ) where
 
-import Filehub.Prelude hiding (id)
+import Filehub.Prelude
 import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)

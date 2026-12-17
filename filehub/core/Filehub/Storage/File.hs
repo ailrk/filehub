@@ -44,7 +44,7 @@ import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
-import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, makeAbsolute, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
+import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
 
 
@@ -471,11 +471,6 @@ download path = do
 --
 -- | Helpers
 --
-
-toFilePath ::  AbsPath -> FilePath -> Filehub AbsPath
-toFilePath (AbsPath currentDir) name = do
-  AbsPath <$> makeAbsolute (currentDir </> name)
-
 
 -- | A rename across filesystems (EXDEV) fails with UnsupportedOperation.
 isUnsupportedOperation :: IOException -> Bool

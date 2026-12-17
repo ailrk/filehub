@@ -6,7 +6,6 @@ module Test.Sidecar (spec) where
 import Filehub.Prelude
 import Conduit (runConduitRes, sinkLazy, yieldMany, (.|))
 import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as BC
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileContent(..), FileType(..), defaultFileWithContent)
 import Data.DiskUsage (DiskUsage(..))

@@ -8,8 +8,6 @@ module Text.Toml
   , encode
   , getText
   , getString
-  , getInt
-  , getBool
   , getTable
   , getArrayOfTables
   , getArray
@@ -73,18 +71,6 @@ getText k tbl = case Map.lookup k tbl of
 
 getString :: Text -> TomlTable -> Either TomlError String
 getString k tbl = T.unpack <$> getText k tbl
-
-getInt :: Text -> TomlTable -> Either TomlError Int
-getInt k tbl = case Map.lookup k tbl of
-  Just (TInt i) -> Right i
-  Just _        -> Left (TomlError (k <> ": expected int"))
-  Nothing       -> Left (TomlError (k <> ": key not found"))
-
-getBool :: Text -> TomlTable -> Either TomlError Bool
-getBool k tbl = case Map.lookup k tbl of
-  Just (TBool b) -> Right b
-  Just _         -> Left (TomlError (k <> ": expected bool"))
-  Nothing        -> Left (TomlError (k <> ": key not found"))
 
 getTable :: Text -> TomlTable -> Either TomlError TomlTable
 getTable k tbl = case Map.lookup k tbl of

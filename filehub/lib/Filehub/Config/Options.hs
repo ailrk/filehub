@@ -20,9 +20,7 @@ import Options.Applicative
   , metavar
   , help
   , eitherReader
-  , switch
   , auto
-  , value
   , flag'
   , short
   , execParser

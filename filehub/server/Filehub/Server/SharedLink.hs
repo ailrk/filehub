@@ -184,7 +184,7 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
                       bytes <- readAll storage file
                       pure (Just (T.decodeUtf8With lenientDecode bytes))
                     else pure Nothing
-                  pure (Template.Shared.sharedPreviewPage link target file clientPath mText)
+                  pure (Template.Shared.sharedPreviewPage link file clientPath mText)
 
 
 -- | What a visitor reaches through a link: its target's storage, narrowed

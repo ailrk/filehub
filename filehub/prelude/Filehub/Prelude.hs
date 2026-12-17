@@ -769,7 +769,7 @@ lBS_null :: LByteString -> Bool
 lBS_null = LBS.null
 
 lBS_length :: LByteString -> Int64
-lBS_length = fromIntegral . LBS.length
+lBS_length = LBS.length
 
 lBS_append :: LByteString -> LByteString -> LByteString
 lBS_append = LBS.append

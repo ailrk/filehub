@@ -16,14 +16,12 @@ module Target.Types
   , targetHandler
   , runTargetHandler
   , handleTarget
-  , execTarget
   , targetIdBuilder
   , toText
   )
   where
 
 import Filehub.Prelude
-import Control.Applicative (asum)
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as BB
 import Data.Hashable (Hashable)
@@ -96,17 +94,6 @@ data TargetHandler r = forall a. (Typeable a) => TargetHandler (Target a -> r)
 
 targetHandler :: forall a r. (Typeable a) => (Target a -> r) -> TargetHandler r
 targetHandler = TargetHandler
-
-
-execTargetHandler :: Monad m => AnyTarget -> TargetHandler (m ()) -> m ()
-execTargetHandler (AnyTarget t) (TargetHandler f) = case cast t of
-                                                      Just t' -> f t'
-                                                      Nothing -> pure ()
-
-
-execTarget :: Monad m => AnyTarget -> [TargetHandler (m ())] -> m ()
-execTarget target handlers = for_ handlers \h -> do
-  execTargetHandler target h
 
 
 runTargetHandler :: AnyTarget -> TargetHandler r -> Maybe r

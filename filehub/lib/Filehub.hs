@@ -18,7 +18,7 @@ import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Auth.Types (OIDCAuthProviders(..), Provider(..))
 import Filehub.Auth.Simple qualified as Auth.Simple
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
-import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..), JsPluginSource)
+import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..))
 import Filehub.Config qualified as Config
 import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
@@ -34,22 +34,19 @@ import Filehub.Env (Env(..))
 import Filehub.GC qualified as GC
 import Filehub.History qualified as History
 import Filehub.RateLimit qualified as RateLimit
-import Filehub.Locale (Locale)
 import Filehub.Log qualified as Log
 import Filehub.Server (application)
 import Filehub.Session qualified as Session
 import Filehub.SharedLink qualified as SharedLink
-import Filehub.Theme (Theme)
 import LockManager.Local qualified
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp (setPort, defaultSettings, runSettings)
 import Prelude hiding (init, readFile)
 import Servant.Conduit ()
-import System.Directory (doesFileExist)
 import System.Environment (withArgs)
 import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
-import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO, tryAny, displayException)
+import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin, stopPlugin)
 import Control.Handle.Cache qualified as Cache

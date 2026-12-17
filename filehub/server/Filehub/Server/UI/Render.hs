@@ -21,7 +21,6 @@ module Filehub.Server.UI.Render
   where
 
 import Filehub.Session qualified as Session
-import Filehub.Env qualified as Env
 import Filehub.Prelude
 import Data.File (FileInfo)
 import Filehub.Handler (ConfirmLogin)

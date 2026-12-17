@@ -28,7 +28,6 @@ import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Time (UTCTime, NominalDiffTime, addUTCTime)
-import GHC.Generics (Generic)
 import Prelude hiding (lookup)
 
 

@@ -16,11 +16,9 @@ module Filehub.History
   , withHistory
   , recordHistory
   , getHistory
-  , lookupEntry
   , nextId
   , clientName
   , clientFullPath
-  , describeOperation
   ) where
 
 import Filehub.Prelude
@@ -112,12 +110,6 @@ getHistory :: History -> IO [HistoryEntry]
 getHistory h = reverse . toList <$> atomically (readTVar h.entries)
 
 
-lookupEntry :: History -> Int -> IO (Maybe HistoryEntry)
-lookupEntry h eid = do
-  es <- atomically (readTVar h.entries)
-  pure $ find (\e -> e.entryId == eid) (toList es)
-
-
 nextId :: History -> IO Int
 nextId h = atomically do
   n <- readTVar h.counter
@@ -146,20 +138,6 @@ withHistory sessionId op action = do
   case result of
     Left  (e :: FilehubError) -> recordHistory sessionId op False >> throwIO e
     Right a                   -> recordHistory sessionId op True  >> pure a
-
-
-describeOperation :: Operation -> Text
-describeOperation = \case
-  OpRename    _ from to -> txt_pack $ clientName from <> " → " <> clientName to
-  OpNewFile   _ p       -> txt_pack $ clientName p
-  OpNewFolder _ p       -> txt_pack $ clientName p
-  OpMove      _ srcs _  -> txt_pack $ show (length srcs) <> " item(s)"
-  OpDelete    _ ps      -> txt_pack $ show (length ps) <> " item(s)"
-  OpUpload    _ p       -> txt_pack $ clientName p
-  OpCopy      _ n       -> txt_pack $ show n <> " item(s)"
-  OpPaste     _ _ fs    -> txt_pack $ show (length fs) <> " item(s)"
-  OpShare     _ p _     -> txt_pack $ clientName p
-  OpRevokeLink _ _      -> ""
 
 
 decodeCP :: ClientPath -> String

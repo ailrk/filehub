@@ -1,7 +1,6 @@
 module Test.Middleware (spec) where
 
 import Filehub.Prelude
-import Data.ByteString.Char8 qualified as ByteString
 import Filehub.Server qualified as Filehub
 import Network.HTTP.Types.Header
 import Network.HTTP.Types.Status

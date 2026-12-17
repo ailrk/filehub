@@ -15,7 +15,7 @@ import Filehub.Server.Util (withQueryParam)
 import Filehub.Template (makeTemplateContext, runTemplate, TemplateContext(..))
 import Filehub.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
 import Filehub.Storage (readAll)
-import Target.Types (TargetId, AnyTarget(..))
+import Target.Types (TargetId)
 import Filehub.Sort (sortFiles)
 import Filehub.Template.Mobile qualified as Template.Mobile
 import Filehub.Types (ClientPath, Env(..))
