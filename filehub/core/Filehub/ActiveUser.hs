@@ -7,6 +7,7 @@ module Filehub.ActiveUser
   , new
   , add
   , removeSession
+  , removeSessionFrom
   , lookupUser
   , restoreSession
   )
@@ -68,6 +69,12 @@ removeSession
   => AuthId -> SessionId -> m ()
 removeSession authId sessionId = do
   p <- asks getActiveUsersPool
+  liftIO (removeSessionFrom p authId sessionId)
+
+
+-- | `removeSession`, given the pool.
+removeSessionFrom :: Pool -> AuthId -> SessionId -> IO ()
+removeSessionFrom p authId sessionId = do
   gone <- atomically $ stateTVar p.pool \m -> case map_lookup authId m of
     Nothing   -> (False, m)
     Just user ->
@@ -75,7 +82,7 @@ removeSession authId sessionId = do
       in if null remaining
            then (True, map_delete authId m)
            else (False, map_insert authId user { sessions = remaining } m)
-  when gone $ liftIO $ p.store.delete (authIdKey authId)
+  when gone $ p.store.delete (authIdKey authId)
 
 
 -- | A session restored from the store: its user, known again (from the store,

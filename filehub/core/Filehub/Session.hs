@@ -226,10 +226,15 @@ pruneStored sessions users = do
   for_ us \(k, _) -> unless (any (\aid -> authIdKey aid == k) aliveUsers) (users.delete k)
 
 
-sweepPool :: Pool -> IO ()
-sweepPool p = do
+-- | Expired sessions go, from their users too.
+sweepPool :: Pool -> ActiveUser.Pool -> IO ()
+sweepPool p users = do
   now <- time_now
-  atomically $ modifyTVar p.pool (map_filter (\s -> now <= s.expireDate))
+  expired <- atomically do
+    (alive, gone) <- map_partition (\s -> now <= s.expireDate) <$> readTVar p.pool
+    writeTVar p.pool alive
+    pure (map_elems gone)
+  for_ expired \s -> for_ s.authId \aid -> ActiveUser.removeSessionFrom users aid s.sessionId
 
 
 newSession :: Filehub Session

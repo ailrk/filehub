@@ -243,7 +243,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     _flush <- GC.start 5 [ Session.flushSessions env.sessionPool, SharedLink.flushSharedLinks env.sharedLinkPool ]
 
     _gc <- GC.start 60
-      [ Session.sweepPool env.sessionPool
+      [ Session.sweepPool env.sessionPool env.activeUsers
       , SharedLink.gcSweep env.sharedLinkPool
       , RateLimit.sweepAll env.rateLimiters
       ]
