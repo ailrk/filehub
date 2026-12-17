@@ -7,13 +7,15 @@ module Filehub.Server.Admin
   , adminPutUser
   , adminDeleteUser
   , adminLogoutUser
+  , adminSetDesktop
   ) where
 
 import Filehub.Prelude hiding (id)
 import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
-import Data.Aeson (Value, object, (.=), (.:?), withObject)
+import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
+import Filehub.Desktop (setDesktop)
 import Data.Aeson.Types (parseEither)
 import Filehub.Access (Grant(..), User(..), rightName)
 import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), SimpleAuthUserDB(..), Username(..), authIdFromKey, authIdKey)
@@ -43,6 +45,7 @@ adminState sessionId _ = do
                        , "lastSeen" .= s.lastSeen, "current" .= s.current ]
   -- Where each user is signed in right now.
   signedIn <- map_fromList <$> for (map_keys users) \aid -> (aid,) . map shown <$> sessionsOf sessionId aid
+  desktops <- readTVarIO env.desktops
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
@@ -50,6 +53,12 @@ adminState sessionId _ = do
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
     , "configAdmins" .= [ name | Username name <- map_keys logins ]
+    -- Everyone who can be put on a shared desktop (Filehub.Desktop), and
+    -- which one they're on: the config's logins, then the users made here.
+    , "people" .=
+        [ object [ "id" .= authIdKey aid, "name" .= name, "desktop" .= map_lookup aid desktops ]
+        | (aid, name) <- [ (Users.passwordUserId name, name) | Username name <- map_keys logins ]
+                      <> [ (aid, u.name) | (aid, u) <- map_toList users ] ]
     -- The OIDC providers a user can be made for.
     , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
     , "targets" .=
@@ -122,6 +131,20 @@ adminDeleteUser key sessionId login = do
   requireAdmin sessionId
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   Users.removeUser aid
+  setDesktop aid Nothing
+  adminState sessionId login
+
+
+-- | Put someone on a shared desktop (by its name: a new name makes one), or
+-- with no name, back on their own. Their open tabs load it at once.
+adminSetDesktop :: SessionId -> ConfirmLogin -> Value -> Filehub Value
+adminSetDesktop sessionId login body = do
+  requireAdmin sessionId
+  (key, desktop) <- either (const (throwIO (HTTPError err400 { errBody = "Bad request" }))) pure
+    (parseEither (withObject "desktop" \o -> (,) <$> o .: "id" <*> o .:? "desktop") body)
+  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  when (maybe False ((> 64) . txt_length) desktop) (throwIO (HTTPError err400 { errBody = "That name is too long" }))
+  setDesktop aid desktop
   adminState sessionId login
 
 

@@ -14,7 +14,10 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Foldable (toList)
 import Data.List (sort)
 import Filehub.Server.Admin qualified as Admin
+import Data.Aeson.Key qualified as Key
+import Filehub.Desktop qualified as Desktop
 import Filehub.Server.Presence qualified as Presence
+import Filehub.Server.Workspace qualified as Workspace
 import Filehub.Server.History qualified as History
 import Filehub.Server.SharedLink (linkStorage)
 import Filehub.SharedLink (SharedLink(..), SharedLinkType(..), createSharedLink)
@@ -275,6 +278,52 @@ spec = describe "Access" do
     -- Leaving is at once.
     left <- run env (Presence.putPresence one ConfirmLogin (Aeson.object [ "tab" Aeson..= ("tab-1" :: Text), "leave" Aeson..= True ]))
     tabsIn left `shouldBe` ["tab-2"]
+
+  it "a shared desktop: one document for everyone on it, and they see each other" do
+    (env, _) <- setup
+    ann  <- sessionOf env "ann"  [("docs", [List])]
+    ben  <- sessionOf env "ben"  [("docs", [List])]
+    cleo <- sessionOf env "cleo" [("docs", [List])]
+    let idOf = Users.passwordUserId
+        docOf v = case v of { Aeson.Object o -> KeyMap.lookup "doc" o; _ -> Nothing }
+        workspacesOf v = sort [ Key.toText k | Aeson.Object o <- [v], Just (Aeson.Object st) <- [KeyMap.lookup "state" o]
+                              , Just (Aeson.Object ws) <- [KeyMap.lookup "workspaces" st], k <- KeyMap.keys ws ]
+        aDoc name = Aeson.object [ "version" Aeson..= (2 :: Int), "workspaces" Aeson..= Aeson.object
+          [ Key.fromText name Aeson..= Aeson.object
+              [ "alive" Aeson..= reg (Aeson.Bool True), "name" Aeson..= reg (Aeson.String name) ] ] ]
+        reg v = Aeson.object [ "value" Aeson..= v, "stamp" Aeson..= Aeson.object
+          [ "wall" Aeson..= (1 :: Int), "counter" Aeson..= (0 :: Int), "replica" Aeson..= ("r" :: Text) ] ]
+        get sid = run env (Workspace.getWorkspaceState sid ConfirmLogin)
+        put sid doc v = runFilehub env (Workspace.putWorkspaceState sid ConfirmLogin doc v)
+    -- On their own, each has their own document.
+    Right _ <- put ann Nothing (aDoc "anns")
+    workspacesOf <$> get ben `shouldReturn` []
+    own <- docOf <$> get ann
+    -- Ann and Ben on one shared desktop: the same document, another than either's own.
+    run env (Desktop.setDesktop (idOf "ann") (Just "family") >> Desktop.setDesktop (idOf "ben") (Just "family"))
+    shared <- docOf <$> get ann
+    (shared == own, shared) `shouldBe` (False, shared)
+    docOf <$> get ben `shouldReturn` shared
+    Right _ <- put ann Nothing (aDoc "plans")
+    workspacesOf <$> get ben `shouldReturn` ["plans"]
+    -- Ann's own desktop didn't come along, and nobody else has the shared one.
+    workspacesOf <$> get cleo `shouldReturn` []
+    -- A page still on Ann's own document can't push into the shared one.
+    Just (Aeson.String ownId) <- pure own
+    put ann (Just ownId) (aDoc "stale") >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("a push to the wrong document went through: " <> either show (const "accepted") other)
+    workspacesOf <$> get ben `shouldReturn` ["plans"]
+    -- They see each other; Cleo, elsewhere, sees neither.
+    let at sid tab = run env (Presence.putPresence sid ConfirmLogin (Aeson.object [ "tab" Aeson..= (tab :: Text), "workspace" Aeson..= ("plans" :: Text) ]))
+        namesIn v = sort [ n | Aeson.Object o <- [v], Just (Aeson.Array ps) <- [KeyMap.lookup "peers" o]
+                             , Aeson.Object q <- toList ps, Just (Aeson.String n) <- [KeyMap.lookup "name" q] ]
+    _ <- at ann "t-ann"
+    namesIn <$> at ben "t-ben" `shouldReturn` ["Signed-in user", "Signed-in user"]
+    length . namesIn <$> at cleo "t-cleo" `shouldReturn` 1
+    -- Taken off it: back on her own, as she left it.
+    run env (Desktop.setDesktop (idOf "ann") Nothing)
+    workspacesOf <$> get ann `shouldReturn` ["anns"]
 
   it "a grant changed, or a user removed, takes effect at once" do
     (env, _) <- setup

@@ -14,7 +14,9 @@ import Filehub.Monad (Filehub)
 import Filehub.Plugin (StaticPlugin(..), ContextMenuEntry(..), ToolbarEntry(..), DesktopEntry(..), UrlTemplate(..), EntryAction(..), PluginJsFile(..))
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
-import Filehub.Session (makeStorageForTargetId, lsCurrentDir)
+import Filehub.Session (lsCurrentDir, withSession, Session(..))
+import Filehub.Auth.Types (authIdKey)
+import Filehub.Desktop (documentFor)
 import Filehub.Server.UI.Platform.Common (sideBar)
 import Filehub.Sort (sortFiles)
 import Filehub.Session.Types (TargetView(..))
@@ -32,13 +34,17 @@ index sessionId targetId = do
   view'         <- view sessionId targetId
   toolBar'      <- toolBar sessionId targetId
   let controlPanel' = runTemplate ctx Template.Desktop.controlPanel
+  -- Which workspace document this user's desktop is (their own, or a shared
+  -- desktop's): the browser keeps each apart. Empty without a login.
+  authId   <- withSession sessionId (pure . (.authId))
+  document <- maybe (pure "") (fmap authIdKey . documentFor) authId
   let i18nScript = script_ [type_ "text/javascript"] $
-        i18nPayload ctx.readOnly ctx.noLogin (phrase ctx.locale)
+        i18nPayload ctx.readOnly ctx.noLogin document (phrase ctx.locale)
   pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.plugins ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
 
 
-i18nPayload :: Bool -> Bool -> Phrase -> Text
-i18nPayload readOnly noLogin p = "window.filehubI18n=" <> obj <> ";"
+i18nPayload :: Bool -> Bool -> Text -> Phrase -> Text
+i18nPayload readOnly noLogin document p = "window.filehubI18n=" <> obj <> ";"
   where
     obj = "{" <> txt_intercalate ","
       [ kv "delete"              p.contextmenu_delete
@@ -89,6 +95,7 @@ i18nPayload readOnly noLogin p = "window.filehubI18n=" <> obj <> ";"
       , kv "confirm_logout"        p.confirm_logout
       , "\"readOnly\":" <> if readOnly then "true" else "false"
       , "\"noLogin\":" <> if noLogin then "true" else "false"
+      , kv "workspaceDoc"          document
       ] <> "}"
     kv key val = "\"" <> key <> "\":\"" <> escape val <> "\""
     escape = txt_replace "\t" "\\t" . txt_replace "\r" "\\r" . txt_replace "\n" "\\n" . txt_replace "\"" "\\\"" . txt_replace "\\" "\\\\"

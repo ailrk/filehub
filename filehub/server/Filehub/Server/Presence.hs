@@ -12,9 +12,8 @@ import Filehub.Prelude
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (parseEither)
-import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.ActiveUser (ActiveUser(..))
-import Filehub.Auth.Types (AuthId)
+import Filehub.Auth.Types (authIdKey)
+import Filehub.Desktop (documentFor, sessionsOn)
 import Filehub.Env (Env(..))
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
@@ -22,7 +21,7 @@ import Filehub.Monad (Filehub)
 import Filehub.Notification.Notifier qualified as Notifier
 import Filehub.Notification.Types (Notification(..))
 import Filehub.Server.Profile (browserOf, displayNameOf)
-import Filehub.Session (Pool(..), SessionId, Session(..), withSession)
+import Filehub.Session (SessionId, Session(..), withSession)
 import Servant (err400, errBody)
 
 
@@ -49,18 +48,21 @@ putPresence sessionId _ body = do
       when (txt_null form.tab || txt_length form.tab > 64) (throwIO (HTTPError err400 { errBody = "Bad presence" }))
       now  <- liftIO time_now
       name <- displayNameOf aid
+      -- The room is the document: a shared desktop's, for everyone on it.
+      document <- documentFor aid
       let here = object
-            [ "tab" .= form.tab, "name" .= name, "browser" .= maybe "A browser" browserOf s.userAgent
+            [ "tab" .= form.tab, "user" .= authIdKey aid, "name" .= name, "browser" .= maybe "A browser" browserOf s.userAgent
             , "workspace" .= form.workspace, "window" .= form.window ]
       peers <- atomically do
         rooms <- readTVar env.presence
-        let present = map_filter (\(seen, _) -> now `time_diff` seen < forgottenAfter) (map_findWithDefault mempty aid rooms)
+        let present = map_filter (\(seen, _) -> now `time_diff` seen < forgottenAfter) (map_findWithDefault mempty document rooms)
             room | form.leave                                              = map_delete form.tab present
                  | map_size present >= mostTabs && map_notMember form.tab present = present
                  | otherwise                                               = map_insert form.tab (now, here) present
-        writeTVar env.presence (if map_null room then map_delete aid rooms else map_insert aid room rooms)
+        writeTVar env.presence (if map_null room then map_delete document rooms else map_insert document room rooms)
         pure (map snd (map_elems room))
-      tellEveryone aid (PresenceChanged peers)
+      everyone <- sessionsOn document
+      for_ everyone \o -> atomically (Notifier.notify o.notifications (PresenceChanged peers))
       pure (object [ "peers" .= peers ])
   where
     parser = withObject "presence" \o -> do
@@ -69,17 +71,6 @@ putPresence sessionId _ body = do
       window    <- o .:? "window"
       leave     <- fromMaybe False <$> o .:? "leave"
       pure Here { tab, workspace, window, leave }
-
-
--- | To every open tab on the document: the sender's session too (its other tabs).
-tellEveryone :: AuthId -> Notification -> Filehub ()
-tellEveryone aid notification = do
-  env   <- ask
-  mUser <- ActiveUser.lookupUser aid
-  for_ mUser \user -> do
-    sessions <- readTVarIO env.sessionPool.pool
-    for_ user.sessions \sid ->
-      for_ (map_lookup sid sessions) \s' -> atomically (Notifier.notify s'.notifications notification)
 
 
 data Here = Here

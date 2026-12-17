@@ -25,6 +25,7 @@ import Filehub.Config.Options qualified as Config.Options
 import Filehub.Config.Toml qualified as Config.Toml
 import Filehub.State qualified as State
 import Filehub.Users qualified as Users
+import Filehub.Desktop qualified as Desktop
 import Filehub.Auth.Types (UserRecord(..))
 import Filehub.Store (Store(..), allDocs)
 import Filehub.Store qualified as Store
@@ -205,6 +206,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         [ (aid, (ver, st)) | (k, StoredWorkspace ver st) <- storedWorkspaces, Just aid <- [authIdFromKey k] ]
 
       presenceVar      <- newTVarIO map_empty
+      desktopsVar      <- liftIO (Desktop.loadDesktops (store.collection Store.Desktops)) >>= newTVarIO
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
@@ -256,6 +258,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
         , presence          = presenceVar
+        , desktops          = desktopsVar
         }
 
     -- Sessions that changed go to the state file every few seconds.

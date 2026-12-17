@@ -145,6 +145,7 @@ server env = Api
   , adminState                = Filehub.Server.Admin.adminState
   , adminPutUser              = Filehub.Server.Admin.adminPutUser
   , adminLogoutUser           = Filehub.Server.Admin.adminLogoutUser
+  , adminSetDesktop           = Filehub.Server.Admin.adminSetDesktop
   , adminDeleteUser           = Filehub.Server.Admin.adminDeleteUser
   , healthz                   = healthz
   , settingsPanel             = Filehub.Server.Settings.settingsPanel

@@ -63,6 +63,8 @@ data Notification
       { serverVersion :: Int
       , payload       :: Aeson.Value
       }
+  -- | The user's desktop is now another document (Filehub.Desktop): load it.
+  | WorkspaceMoved
   -- | Who's in the workspace document now, and where (Filehub.Server.Presence).
   | PresenceChanged
       { peers :: [Aeson.Value]
@@ -133,6 +135,11 @@ instance ToServerEvent Notification where
         , "progress"     .= toJSON progress
         , "htmxResponse" .= toJSON (renderText <$> htmxResponse)
         ]
+    }
+  toServerEvent WorkspaceMoved = ServerEvent
+    { eventType = Just "WorkspaceMoved"
+    , eventId   = Nothing
+    , eventData = "{}"
     }
   toServerEvent (PresenceChanged peers) = ServerEvent
     { eventType = Just "PresenceChanged"

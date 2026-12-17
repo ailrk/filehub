@@ -603,6 +603,7 @@ data Api mode = Api
                           :- "workspace" :> "state"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
+                          :> QueryParam "doc" Text
                           :> ReqBody '[JSON] Aeson.Value
                           :> Put '[JSON] Aeson.Value
 
@@ -633,6 +634,14 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
+
+  -- Put someone on a shared desktop, or back on their own.
+  , adminSetDesktop       :: mode
+                          :- "admin" :> "desktop"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
 
   -- Log a user out everywhere.
   , adminLogoutUser       :: mode

@@ -6,66 +6,62 @@ import Filehub.Prelude
 import Filehub.Notification.Notifier qualified as Notifier
 import Data.Aeson qualified as Aeson
 import Data.Aeson ((.=))
-import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (AuthId)
 import Filehub.Env (Env(..))
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Monad (Filehub)
 import Filehub.Notification.Types (Notification(..))
-import Filehub.ActiveUser (ActiveUser(..))
-import Filehub.Session (Pool(..), SessionId, Session(..), withSession)
+import Filehub.Session (SessionId, Session(..), withSession)
 import Filehub.WorkspaceDoc (mergeStored)
 import Control.Monad.Reader (ask, asks)
-import Servant (err403, errBody)
+import Filehub.Desktop (documentFor, sessionsOn)
+import Servant (err403, err409, errBody)
 
 
+-- | The workspace document of the session's user: their own, or the shared
+-- desktop's they're on (Filehub.Desktop). `doc` names which, so a browser
+-- keeps each apart.
 getWorkspaceState :: SessionId -> ConfirmLogin -> Filehub Aeson.Value
 getWorkspaceState sessionId _ = do
   s <- withSession sessionId pure
   case s.authId of
     Nothing  -> throwIO (HTTPError err403 { errBody = "login required for workspace sync" })
     Just aid -> do
+      document <- documentFor aid
       wsStates <- asks (.workspaceStates)
-      mEntry   <- atomically $ map_lookup aid <$> readTVar wsStates
+      mEntry   <- atomically $ map_lookup document <$> readTVar wsStates
       pure $ case mEntry of
-        Nothing          -> Aeson.object ["serverVersion" .= (0 :: Int), "state" .= Aeson.Null]
-        Just (ver, body) -> Aeson.object ["serverVersion" .= ver,        "state" .= body]
+        Nothing          -> Aeson.object ["doc" .= authIdKey document, "serverVersion" .= (0 :: Int), "state" .= Aeson.Null]
+        Just (ver, body) -> Aeson.object ["doc" .= authIdKey document, "serverVersion" .= ver,        "state" .= body]
 
 
--- | Merge the pushed doc into the user's doc (see "Filehub.WorkspaceDoc"),
--- send the result to the user's other sessions, and answer with it, so the
--- sender also learns anything it was missing.
-putWorkspaceState :: SessionId -> ConfirmLogin -> Aeson.Value -> Filehub Aeson.Value
-putWorkspaceState sessionId _ payload = do
+-- | Merge the pushed doc into the stored one (see "Filehub.WorkspaceDoc"),
+-- send the result to everyone else who has the document open, and answer
+-- with it, so the sender also learns anything it was missing.
+--
+-- `doc` is the document the browser thinks it's pushing to. If the user has
+-- been moved to another since the page loaded, the push is refused (409):
+-- one desktop's windows must not be merged into another's.
+putWorkspaceState :: SessionId -> ConfirmLogin -> Maybe Text -> Aeson.Value -> Filehub Aeson.Value
+putWorkspaceState sessionId _ mDoc payload = do
   s <- withSession sessionId pure
   case s.authId of
     Nothing  -> throwIO (HTTPError err403 { errBody = "login required for workspace sync" })
     Just aid -> do
-      env <- ask
+      env      <- ask
+      document <- documentFor aid
+      when (maybe False (/= authIdKey document) mDoc) do
+        throwIO (HTTPError err409 { errBody = "this desktop is no longer yours: reload" })
       (newVer, merged) <- atomically do
         m <- readTVar env.workspaceStates
-        let stored  = map_lookup aid m
+        let stored  = map_lookup document m
             oldVer  = maybe 0 fst stored
             merged' = mergeStored (snd <$> stored) payload
-        writeTVar env.workspaceStates (map_insert aid (oldVer + 1, merged') m)
+        writeTVar env.workspaceStates (map_insert document (oldVer + 1, merged') m)
         pure (oldVer + 1, merged')
       -- Kept in the state file too, so a restart doesn't lose it.
-      liftIO $ (env.store.collection Workspaces).put (authIdKey aid)
+      liftIO $ (env.store.collection Workspaces).put (authIdKey document)
         (Aeson.object ["version" .= newVer, "state" .= merged])
-      broadcastToOtherSessions sessionId aid (WorkspaceStateChanged newVer merged)
-      pure (Aeson.object ["serverVersion" .= newVer, "state" .= merged])
-
-
-broadcastToOtherSessions :: SessionId -> AuthId -> Notification -> Filehub ()
-broadcastToOtherSessions senderSid aid notification = do
-  mUser <- ActiveUser.lookupUser aid
-  case mUser of
-    Nothing   -> pure ()
-    Just user -> do
-      pool <- asks (.sessionPool.pool)
-      let otherSids = filter (/= senderSid) user.sessions
-      for_ otherSids \sid -> do
-        mSession <- atomically $ map_lookup sid <$> readTVar pool
-        for_ mSession \s ->
-          atomically $ Notifier.notify s.notifications notification
+      others <- filter (\o -> o.sessionId /= sessionId) <$> sessionsOn document
+      for_ others \o -> atomically (Notifier.notify o.notifications (WorkspaceStateChanged newVer merged))
+      pure (Aeson.object ["doc" .= authIdKey document, "serverVersion" .= newVer, "state" .= merged])

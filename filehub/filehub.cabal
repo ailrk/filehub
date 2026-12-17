@@ -226,6 +226,7 @@ library filehub-core
                           Filehub.Auth.OIDC
                           Filehub.Auth.Simple
                           Filehub.Auth.Types
+                          Filehub.Desktop
                           Filehub.Backend
                           Filehub.Backend.Types
                           Filehub.Backend.File
