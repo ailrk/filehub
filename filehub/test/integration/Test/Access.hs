@@ -60,7 +60,7 @@ setup = do
 sessionOf :: Env -> Text -> [(FilePath, [Right])] -> IO SessionId
 sessionOf env name grants = run env do
   let aid = Users.passwordUserId name
-  Users.putUser aid User { name, email = Nothing, password = Nothing, admin = False
+  Users.putUser aid User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False
                          , grants = [ Grant { target = tid, path, rights = Set.fromList rs } | (path, rs) <- grants ] }
   s <- Session.newSession
   Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just aid }
@@ -121,6 +121,12 @@ spec = describe "Access" do
     deniedIn env (st.delete (AbsPath (root <> "docs/new.txt"))) `shouldReturn` True
     deniedIn env (st.mv [(AbsPath (root <> "docs/new.txt"), AbsPath (root <> "private/new.txt"))]) `shouldReturn` True
     deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "private/x"), content = FileContentRaw "x" }) `shouldReturn` True
+    -- Write adds; replacing what's there destroys it, which takes delete too.
+    deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "docs/a.txt"), content = FileContentRaw "gone" }) `shouldReturn` True
+    readFile (root <> "docs/a.txt") `shouldReturn` "a"
+    editor <- sessionOf env "editor" [("docs", [List, Read, Write, Delete])]
+    stE <- storageOf env editor
+    deniedIn env (stE.write defaultFileWithContent { path = AbsPath (root <> "docs/a.txt"), content = FileContentRaw "new" }) `shouldReturn` False
 
   it "a symlink in a granted folder doesn't lead out of the grant" do
     (env, _) <- setup
@@ -139,6 +145,13 @@ spec = describe "Access" do
     -- A file that's really in the grant still reads.
     f <- run env (st.get (AbsPath (root <> "docs/a.txt")))
     deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+    -- Deleting a link deletes the link, wherever it points: allowed with the
+    -- right in its own folder, and what it pointed to is untouched.
+    cleaner <- sessionOf env "cleaner" [("docs", [List, Delete])]
+    stC <- storageOf env cleaner
+    deniedIn env (stC.delete (AbsPath (root <> "docs/shortcut.txt"))) `shouldReturn` False
+    deniedIn env (stC.delete (AbsPath (root <> "docs/way-out"))) `shouldReturn` False
+    readFile (root <> "private/secret.txt") `shouldReturn` "s"
 
   it "a grant on a folder that is a symlink covers what it leads to" do
     (env, _) <- setup
@@ -224,6 +237,11 @@ spec = describe "Access" do
     deniedIn env (Admin.adminLogoutUser key carol ConfirmLogin) `shouldReturn` True
     signedOut <- run env (Admin.adminLogoutUser key adminSession ConfirmLogin)
     ("\"sessions\":[]" `B.isInfixOf` sessionsIn signedOut) `shouldBe` True
+    -- Their name is what they log in with: it can't be changed under them.
+    let renamed = Aeson.object [ "id" Aeson..= key, "name" Aeson..= ("caroline" :: Text), "admin" Aeson..= False ]
+    runFilehub env (Admin.adminPutUser adminSession ConfirmLogin renamed) >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("renaming went through: " <> either show (const "accepted") other)
     -- Logged out, but still a user with their grants.
     gone <- runFilehub env (Session.makeStorageForTargetId carol tid)
     either (const True) (const False) gone `shouldBe` True

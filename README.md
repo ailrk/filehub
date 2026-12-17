@@ -293,7 +293,14 @@ client_secret = "..."
 grant_type    = "authorization_code"
 redirect_uri  = "https://files.example.com/login/auth/oidc/callback"
 allowed_users = ["alice", "bob"]
+admins        = ["me@example.com"]   # optional: admins when they sign in through this provider
+# require_verified_email = false     # only for a provider that checks emails but doesn't say so
 ```
+
+Who someone is, to Filehub, is the **email** their provider reports, so it has to be one
+the provider checked: a sign-in is taken only if it says `email_verified: true`. Some
+providers never send that claim. If yours verifies its users' emails anyway, set
+`require_verified_email = false` for it; an explicit "not verified" is refused either way.
 
 Logging in also turns on desktop sync between devices (see [The desktop](#the-desktop)).
 
@@ -310,8 +317,8 @@ rights that hold there and below:
 | --- | --- |
 | `list` | Seeing what's in a folder |
 | `read` | Opening and downloading files |
-| `write` | Uploading, creating, renaming, moving in |
-| `delete` | Deleting, moving out |
+| `write` | Uploading, creating, renaming, moving in: adding files, never replacing one |
+| `delete` | Deleting, moving out, and (with `write`) saving over or replacing a file |
 | `share` | Making share links (and managing those of files they may share) |
 
 A user sees only the targets they hold a grant in, and inside one only the way down to what
@@ -327,12 +334,13 @@ points to must be granted too. Settings (targets, plugins, defaults) is for admi
   everywhere. Removing a user, or changing their password, does that too.
 
 A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
-**email**, and only emails added (or named in the config) get in. A sign-in whose provider
-says the email isn't verified (`email_verified: false`) is refused. Filehub can only go by
-what the provider says: use one that checks its users' emails.
+**email**, and only emails added (or named in the config) get in. With several providers,
+the admin says which one a user signs in through, so the same email at another provider
+isn't them. A user's name can't be changed once made: it's what they log in with.
 
 ```toml
-admins = ["me@example.com"]   # OIDC emails that are admins without being added first
+admins = ["me@example.com"]   # OIDC emails that are admins without being added first,
+                              # through any provider (or list them under one [[oidc]])
 ```
 
 Without any `[[login]]` or `[[oidc]]`, Filehub asks no one who they are, and everyone may do
