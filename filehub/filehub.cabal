@@ -236,6 +236,7 @@ library filehub-core
                           Filehub.Access
                           Filehub.Access.Types
                           Filehub.Users
+                          Filehub.AdminPlugin
                           Filehub.Store.SQLite
                           Filehub.Sidecar.Client
                           Filehub.Backend.Sidecar
@@ -332,6 +333,7 @@ library filehub-server
                           Filehub.Server.Settings
                           Filehub.Server.Profile
                           Filehub.Server.Workspace
+                          Filehub.Server.Admin
 
 
 library filehub-templates

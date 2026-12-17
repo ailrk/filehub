@@ -82,6 +82,7 @@ module Filehub.Session
   , flushSessions
   , restoreSession
   , sessionIsAdmin
+  , pluginJsFilesFor
   , endSessionsOf
   , requireAdmin
   , isHome
@@ -123,6 +124,8 @@ import Filehub.Notification.Notifier (newNotifier)
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.Access (Access(..), Users, accessFor, denied, guardStorage, isAdmin)
 import Filehub.Env qualified as Env
+import Filehub.AdminPlugin (adminPluginFile)
+import Filehub.Plugin (PluginJsFile)
 import Filehub.Auth.Types (AuthId, authIdKey)
 import Filehub.Session.Persist qualified as Persist
 import Filehub.Store (Collection(..), allDocs, getDoc)
@@ -510,6 +513,16 @@ sessionIsAdmin sessionId = do
   withSession sessionId \s -> do
     users <- readTVar env.users
     pure (isAdmin (Env.hasNoLogin env) env.configAdmins users s.authId)
+
+
+-- | The JS plugins a session's page loads: everyone's, and for an admin (where
+-- there are logins at all) the built-in admin plugin.
+pluginJsFilesFor :: SessionId -> Filehub [PluginJsFile]
+pluginJsFilesFor sessionId = do
+  env   <- ask
+  files <- Env.allPluginJsFiles env
+  admin <- sessionIsAdmin sessionId
+  pure (files <> [ adminPluginFile | admin && not (Env.hasNoLogin env) ])
 
 
 -- | Only an admin goes on.

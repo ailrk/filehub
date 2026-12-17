@@ -16,6 +16,7 @@ import Filehub.Locale (Locale)
 import Filehub.Monad (Filehub)
 import Filehub.Plugin (StaticPlugin, PluginJsFile)
 import Filehub.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
+import Filehub.Session qualified as Session
 import Target.Types (TargetId)
 import Filehub.Sort (SortFileBy)
 import Filehub.Theme (Theme)
@@ -66,7 +67,7 @@ makeTemplateContext sessionId targetId = do
   simpleAuthUserDB  <- asks (.simpleAuthUserDB)
   oidcAuthProviders <- asks (.oidcAuthProviders)
   plugins           <- readTVarIO =<< asks (.plugins)
-  pluginJsFiles     <- Env.allPluginJsFiles env
+  pluginJsFiles     <- Session.pluginJsFilesFor sessionId
 
   withSession sessionId \s -> do
     display       <- getDisplay s

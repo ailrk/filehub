@@ -1,0 +1,115 @@
+{-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE TupleSections #-}
+-- | Managing users and their grants: what the admin plugin (data/admin.js)
+-- talks to. Every request here is an admin's, or refused.
+module Filehub.Server.Admin
+  ( adminState
+  , adminPutUser
+  , adminDeleteUser
+  ) where
+
+import Filehub.Prelude hiding (id)
+import Prelude hiding (id)
+import Control.Monad (mfilter)
+import Control.Monad.Reader (ask)
+import Data.Aeson (Value, object, (.=), (.:?), withObject)
+import Data.Aeson.Types (parseEither)
+import Filehub.Access (Grant(..), User(..), rightName)
+import Filehub.Auth.Types (AuthId, SimpleAuthUserDB(..), Username(..), authIdFromKey, authIdKey)
+import Filehub.Backend (TargetDisplay(..), targetDisplay)
+import Filehub.Error (FilehubError(..))
+import Filehub.Handler (ConfirmLogin)
+import Filehub.Monad (Filehub)
+import Filehub.Session (endSessionsOf, isHome, requireAdmin)
+import Filehub.Types (Env(..), SessionId)
+import Filehub.Users qualified as Users
+import Servant (err400, err404, errBody)
+import Target.Types (toText)
+
+
+-- | Everything the plugin shows: the users, the targets a grant can name,
+-- the rights there are, and the config's own admins (not to be edited).
+adminState :: SessionId -> ConfirmLogin -> Filehub Value
+adminState sessionId _ = do
+  requireAdmin sessionId
+  env     <- ask
+  users   <- readTVarIO env.users
+  targets <- readTVarIO env.targets
+  let SimpleAuthUserDB logins = env.simpleAuthUserDB
+  pure $ object
+    [ "users" .=
+        [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
+                 , "hasPassword" .= isJust u.password, "grants" .= u.grants ]
+        | (aid, u) <- map_toList users ]
+    , "configAdmins" .= [ name | Username name <- map_keys logins ]
+    , "targets" .=
+        [ object [ "id" .= toText tid, "name" .= maybe (toText tid) (.name) (targetDisplay t)
+                 , "location" .= maybe "" (.location) (targetDisplay t) ]
+        | (tid, t) <- targets, not (isHome t) ]
+    , "rights" .= map rightName [minBound .. maxBound]
+    ]
+
+
+-- | Make a user, or change one (given its id). A password user has a name
+-- and a password; an OIDC user an email (who may sign in as them). A changed
+-- password logs the user out everywhere.
+adminPutUser :: SessionId -> ConfirmLogin -> Value -> Filehub Value
+adminPutUser sessionId login body = do
+  requireAdmin sessionId
+  env   <- ask
+  users <- readTVarIO env.users
+  form  <- either (bad . ("Bad request: " <>)) pure (parseEither parser body)
+  let SimpleAuthUserDB logins = env.simpleAuthUserDB
+      name  = txt_strip form.name
+      email = txt_toLower . txt_strip <$> mfilter (not . txt_null . txt_strip) form.email
+  existing <- case form.id of
+    Nothing -> pure Nothing
+    Just k  -> case authIdFromKey k >>= \aid -> (aid,) <$> map_lookup aid users of
+      Nothing -> throwIO (HTTPError err404 { errBody = "No such user" })
+      found   -> pure found
+  when (txt_null name) (bad "A user needs a name")
+  aid <- case existing of
+    Just (aid, _) -> pure aid
+    Nothing -> do
+      let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
+      when (isNothing email && map_member (Username name) logins) (bad "That name is a login of the config file")
+      when (map_member aid users) (bad "That user already exists")
+      when (isNothing email && maybe True txt_null form.password) (bad "A user needs a password, or an email to sign in with")
+      pure aid
+  password <- case mfilter (not . txt_null) form.password of
+    Just p  -> Just <$> Users.hashPassword p
+    Nothing -> pure (existing >>= (.password) . snd)
+  Users.putUser aid User
+    { name, email = maybe email ((.email) . snd) existing, password, admin = form.admin, grants = form.grants }
+  -- A new password: the old one's sessions end.
+  when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)
+  adminState sessionId login
+  where
+    bad :: String -> Filehub a
+    bad msg = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack msg)) })
+    parser = withObject "user" \o -> do
+      uid      <- o .:? "id"
+      name     <- fromMaybe "" <$> o .:? "name"
+      email    <- o .:? "email"
+      password <- o .:? "password"
+      admin    <- fromMaybe False <$> o .:? "admin"
+      grants   <- fromMaybe [] <$> o .:? "grants"
+      pure UserForm { id = uid, name, email, password, admin, grants }
+
+
+adminDeleteUser :: Text -> SessionId -> ConfirmLogin -> Filehub Value
+adminDeleteUser key sessionId login = do
+  requireAdmin sessionId
+  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  Users.removeUser aid
+  adminState sessionId login
+
+
+data UserForm = UserForm
+  { id       :: Maybe Text
+  , name     :: Text
+  , email    :: Maybe Text
+  , password :: Maybe Text
+  , admin    :: Bool
+  , grants   :: [Grant]
+  }

@@ -36,6 +36,7 @@ import Filehub.Monad
 import Filehub.QQ qualified
 import Filehub.Routes (Api (..))
 import Filehub.Routes qualified as Routes
+import Filehub.Server.Admin qualified
 import Filehub.Server.File qualified
 import Filehub.Server.Login qualified
 import Filehub.Server.Notification qualified
@@ -139,6 +140,9 @@ server env = Api
   , history                   = Filehub.Server.History.history
   , workspaceStateGet         = Filehub.Server.Workspace.getWorkspaceState
   , workspaceStatePut         = Filehub.Server.Workspace.putWorkspaceState
+  , adminState                = Filehub.Server.Admin.adminState
+  , adminPutUser              = Filehub.Server.Admin.adminPutUser
+  , adminDeleteUser           = Filehub.Server.Admin.adminDeleteUser
   , healthz                   = healthz
   , settingsPanel             = Filehub.Server.Settings.settingsPanel
   , endSession                = Filehub.Server.Profile.endSession

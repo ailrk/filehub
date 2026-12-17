@@ -1,0 +1,148 @@
+// Users and what they may do: Filehub's admin plugin. Built in, and sent
+// only to admins (the server refuses its requests from anyone else anyway).
+// It talks to /admin/state, PUT /admin/users and DELETE /admin/users/<id>
+// (Filehub.Server.Admin).
+(() => {
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'style') el.style.cssText = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (v === true) el.setAttribute(k, '');
+      else if (v !== false && v != null) el.setAttribute(k, v);
+    }
+    el.append(...kids.filter(k => k != null));
+    return el;
+  };
+
+  const input = 'padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--background1);color:var(--frontground);font:inherit;min-width:0';
+  const RIGHT_HELP = {
+    list: 'See what is in the folder',
+    read: 'Open and download files',
+    write: 'Upload, create, rename, move in',
+    delete: 'Delete, move out',
+    share: 'Make share links',
+  };
+
+  function open(ui) {
+    const win = ui.window({ title: 'Users', width: 640, height: 480 });
+    win.body.style.cssText += 'display:flex;flex-direction:column;height:100%;box-sizing:border-box;font-size:13px;overflow:auto;padding:12px;gap:12px;';
+    let state = { users: [], configAdmins: [], targets: [], rights: [] };
+
+    const send = async (method, path, body) => {
+      const r = await ui.fetch(path, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!r.ok) throw new Error((await r.text()) || `Request failed (${r.status})`);
+      return r.json();
+    };
+    const act = async (fn) => {
+      try { state = await fn(); render(); }
+      catch (e) { ui.notify(e.message, 'error'); }
+    };
+
+    // --- One grant: a target, a folder of it, the rights there -------------
+    const grantRow = (grant, onChange, onRemove) => {
+      const target = h('select', { style: input + ';max-width:150px' },
+        ...state.targets.map(t => h('option', { value: t.id, selected: t.id === grant.target, title: t.location }, t.name)));
+      target.onchange = () => { grant.target = target.value; onChange(); };
+      const path = h('input', { style: input + ';flex:1', value: grant.path, placeholder: 'folder (empty: all of it)' });
+      path.oninput = () => { grant.path = path.value.replace(/^\/+/, ''); onChange(); };
+      const rights = state.rights.map(r => {
+        const box = h('input', { type: 'checkbox', checked: grant.rights.includes(r) });
+        box.onchange = () => {
+          grant.rights = box.checked ? [...new Set([...grant.rights, r])] : grant.rights.filter(x => x !== r);
+          onChange();
+        };
+        return h('label', { style: 'display:flex;gap:3px;align-items:center;white-space:nowrap', title: RIGHT_HELP[r] || r }, box, r);
+      });
+      return h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0' },
+        target, path, ...rights,
+        h('button', { class: 'btn', title: 'Remove this grant', onclick: onRemove }, '✕'));
+    };
+
+    // --- One user -----------------------------------------------------------
+    const userCard = (user) => {
+      const draft = JSON.parse(JSON.stringify(user));
+      const save = h('button', { class: 'btn btn-accent', disabled: true }, 'Save');
+      const dirty = () => { save.disabled = false; };
+      const grants = h('div');
+      const addGrant = h('button', { class: 'btn', disabled: state.targets.length === 0 }, '+ Grant');
+      const drawGrants = () => {
+        addGrant.style.display = draft.admin ? 'none' : '';
+        grants.replaceChildren(
+          ...(draft.admin ? [h('div', { style: 'color:var(--muted)' }, 'An admin may do everything, everywhere.')]
+            : draft.grants.length === 0 ? [h('div', { style: 'color:var(--muted)' }, 'No access yet: add a grant.')]
+            : draft.grants.map((g, n) => grantRow(g, dirty, () => { draft.grants.splice(n, 1); dirty(); drawGrants(); }))));
+      };
+      drawGrants();
+      const admin = h('input', { type: 'checkbox', checked: draft.admin });
+      admin.onchange = () => { draft.admin = admin.checked; dirty(); drawGrants(); };
+      const password = draft.email ? null
+        : h('input', { style: input + ';width:150px', type: 'password', placeholder: 'new password', autocomplete: 'new-password' });
+      if (password) password.oninput = dirty;
+      save.onclick = () => act(() => send('PUT', '/admin/users',
+        { id: draft.id, name: draft.name, admin: draft.admin, grants: draft.grants, password: password?.value || undefined }));
+      addGrant.onclick = () => {
+        draft.grants.push({ target: state.targets[0].id, path: '', rights: ['list', 'read'] });
+        dirty(); drawGrants();
+      };
+      const remove = h('button', { class: 'btn', style: 'color:var(--danger)' }, 'Remove');
+      remove.onclick = () => {
+        if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
+      };
+      return h('div', { style: 'border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:6px' },
+        h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+          h('strong', {}, draft.name),
+          h('span', { style: 'color:var(--muted)' }, draft.email ? `signs in as ${draft.email}` : 'password login'),
+          h('span', { style: 'flex:1' }),
+          h('label', { style: 'display:flex;gap:4px;align-items:center' }, admin, 'admin')),
+        grants,
+        h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, addGrant, password, h('span', { style: 'flex:1' }), remove, save));
+    };
+
+    // --- A new user ---------------------------------------------------------
+    const newUserForm = () => {
+      const name = h('input', { style: input + ';flex:1', placeholder: 'name' });
+      const kind = h('select', { style: input },
+        h('option', { value: 'password' }, 'password'), h('option', { value: 'email' }, 'signs in with (OIDC email)'));
+      const secret = h('input', { style: input + ';flex:1', type: 'password', placeholder: 'password', autocomplete: 'new-password' });
+      kind.onchange = () => {
+        secret.type = kind.value === 'password' ? 'password' : 'email';
+        secret.placeholder = kind.value === 'password' ? 'password' : 'email@example.com';
+        secret.value = '';
+      };
+      const add = h('button', { class: 'btn btn-accent' }, 'Add user');
+      add.onclick = () => act(() => send('PUT', '/admin/users', {
+        name: name.value,
+        [kind.value]: secret.value,
+        admin: false,
+        grants: [],
+      }));
+      return h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, name, kind, secret, add);
+    };
+
+    const render = () => {
+      win.body.replaceChildren(
+        newUserForm(),
+        ...(state.users.length === 0
+          ? [h('div', { style: 'color:var(--muted)' }, 'No users yet. A new user can do nothing until granted something.')]
+          : [...state.users].sort((a, b) => a.name.localeCompare(b.name)).map(userCard)),
+        h('div', { style: 'color:var(--muted);margin-top:auto' },
+          state.configAdmins.length
+            ? `Admins from the config file: ${state.configAdmins.join(', ')}. They are changed there, not here.`
+            : 'Admins are the logins of the config file.'));
+    };
+
+    win.show();
+    act(() => send('GET', '/admin/state'));
+  }
+
+  window.filehub.registerPlugin({
+    name: 'Users',
+    description: 'For admins: add users, and say what each may do, in which folders.',
+    desktop: { label: 'Users', icon: 'bx-shield-quarter', run: open },
+  });
+})();

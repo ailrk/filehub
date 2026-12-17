@@ -606,6 +606,26 @@ data Api mode = Api
                           :> ReqBody '[JSON] Aeson.Value
                           :> Put '[JSON] Aeson.Value
 
+  -- Users and grants, for admins (the admin plugin's API).
+  , adminState            :: mode
+                          :- "admin" :> "state"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  , adminPutUser          :: mode
+                          :- "admin" :> "users"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
+
+  , adminDeleteUser       :: mode
+                          :- "admin" :> "users" :> Capture "id" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[JSON] Aeson.Value
+
   , healthz               :: mode :- "healthz" :> AuthProtect "session" :> Get '[PlainText] Text
 
   -- Settings panel (dynamic config UI).

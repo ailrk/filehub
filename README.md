@@ -297,6 +297,38 @@ allowed_users = ["alice", "bob"]
 
 Logging in also turns on desktop sync between devices (see [The desktop](#the-desktop)).
 
+### Users and permissions
+
+The `[[login]]`s of the config file are **admins**: they may do everything, and they manage
+everyone else. An admin has a **Users** tool on the Home desktop to add users and say what
+each may do. Users and their grants are kept in the state file.
+
+A user can do nothing until granted something. A grant names a target, a folder in it, and
+rights that hold there and below:
+
+| Right | Allows |
+| --- | --- |
+| `list` | Seeing what's in a folder |
+| `read` | Opening and downloading files |
+| `write` | Uploading, creating, renaming, moving in |
+| `delete` | Deleting, moving out |
+| `share` | Making share links (and managing those of files they may share) |
+
+A user sees only the targets they hold a grant in, and inside one only the way down to what
+they were granted. Every request is checked where it reaches storage, whatever the backend,
+plugins' included. Removing a user, or changing their password, logs them out everywhere.
+Settings (targets, plugins, defaults) is for admins.
+
+A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
+**email**, and only emails added (or named in the config) get in.
+
+```toml
+admins = ["me@example.com"]   # OIDC emails that are admins without being added first
+```
+
+Without any `[[login]]` or `[[oidc]]`, Filehub asks no one who they are, and everyone may do
+everything, as before.
+
 ### Changing settings from the UI
 
 The gear icon in the bottom right opens the Settings window. There you can add and remove
