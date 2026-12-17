@@ -33,7 +33,7 @@ staticFiles = unsafePerformIO do
   map_fromList <$> FileEmbed.getDir (if inPackage then "data/filehub" else "filehub/data/filehub")
 
 #else
-staticFiles = map_fromList $(FileEmbed.embedDir "data/filehub")
+staticFiles = map_fromList $(FileEmbed.makeRelativeToProject "data/filehub" >>= FileEmbed.embedDir)
 #endif
 
 

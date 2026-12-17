@@ -133,7 +133,7 @@ server env = Api
   , sidebarUsage          = \sessionId _ mTargetId ->
                               withQueryParam mTargetId >>= sidebarUsage sessionId
   , manifest              = Filehub.Server.Static.manifest
-  , favicon               = pure $(FileEmbed.embedFile "data/filehub/favicon.ico")
+  , favicon               = pure $(FileEmbed.makeRelativeToProject "data/filehub/favicon.ico" >>= FileEmbed.embedFile)
   , static                = Filehub.Server.Static.static
   , offline               = pure Template.offline
   , history                   = Filehub.Server.History.history

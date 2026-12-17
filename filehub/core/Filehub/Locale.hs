@@ -317,4 +317,4 @@ phraseFromTable tbl = Phrase
 
 
 localeToml :: Text
-localeToml = txt_decode $(FileEmbed.embedFile "data/locale.toml")
+localeToml = txt_decode $(FileEmbed.makeRelativeToProject "data/locale.toml" >>= FileEmbed.embedFile)
