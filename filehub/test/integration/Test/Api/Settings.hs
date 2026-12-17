@@ -5,7 +5,7 @@ import Data.ByteString qualified as B
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LB
 import Filehub.Auth.Simple (createSimpleAuthUserDB)
-import Filehub.Auth.Types (UserRecord (..))
+import Filehub.Auth.Types (UserRecord (..), SimpleAuthUserDB(..), Username(..), authIdFromText)
 import Filehub.Env (Env (..))
 import Filehub.Server qualified as Filehub
 import Network.HTTP.Types (methodDelete, methodGet, methodPost, methodPut)
@@ -63,7 +63,8 @@ spec = with (Filehub.application <$> patchedEnv) $ do
     patchedEnv = do
       env <- defaultEnv
       userDB <- createSimpleAuthUserDB [UserRecord "paul" "123"]
-      pure env { simpleAuthUserDB = userDB }
+      let SimpleAuthUserDB names = userDB
+      pure env { simpleAuthUserDB = userDB, configAdmins = set_fromList [ authIdFromText n | Username n <- map_keys names ] }
 
     send cookie method path = request method path [(hCookie, cookie), (hContentType, "application/x-www-form-urlencoded")]
 

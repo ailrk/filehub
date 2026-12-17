@@ -14,6 +14,7 @@ import Test.RateLimit qualified
 import Test.SharedLink qualified
 import Test.Sidecar qualified
 import Test.State qualified
+import Test.Access qualified
 
 
 main :: IO ()
@@ -34,3 +35,4 @@ main = hspecWith
     Test.RateLimit.spec
     Test.Sidecar.spec
     Test.State.spec
+    Test.Access.spec

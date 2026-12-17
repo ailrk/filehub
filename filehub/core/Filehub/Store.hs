@@ -36,6 +36,7 @@ data CollectionName
   | ActiveUsers    -- ^ auth id → who, since when
   | Workspaces     -- ^ auth id → { version, state }
   | Logins         -- ^ username → a hash of its password, as the config last had it
+  | Users          -- ^ auth id → a user made by an admin: name, password hash or email, grants
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 
@@ -50,6 +51,7 @@ collectionTable = \case
   ActiveUsers -> "active_users"
   Workspaces  -> "workspaces"
   Logins      -> "logins"
+  Users       -> "users"
 
 
 -- | Documents by key.

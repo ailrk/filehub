@@ -31,7 +31,9 @@ import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import Filehub.History (Operation(..), recordHistory)
 import Filehub.Monad
-import Filehub.Session (SessionId(..), Session(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot)
+import Filehub.Session (SessionId(..), Session(..), TargetView(..), TargetSessionData(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot, getTarget)
+import Filehub.Access (Right(Share), allows, denied)
+import Control.Monad (filterM)
 import Filehub.Server.Util (withQueryParam, contentDisposition)
 import Target.Types (TargetId)
 import Filehub.SharedLink
@@ -286,6 +288,7 @@ share sessionId _ mTargetId req = do
     Just target -> do
       let root = targetRoot target
       absPath <- fromClientPathChecked root req.file
+      needShare sessionId targetId absPath
       storage <- targetStorageOf target
       file    <- storage.get absPath
       linkType <- mkLinkType req
@@ -344,6 +347,7 @@ shareAuto sessionId confirmLogin mTargetId mClientPath = do
         Just target -> do
           let root = targetRoot target
           absPath <- fromClientPathChecked root clientPath
+          needShare sessionId targetId absPath
           storage <- targetStorageOf target
           file    <- storage.get absPath
           link    <- createSharedLink file targetId Indefinite True Nothing
@@ -355,63 +359,69 @@ shareAuto sessionId confirmLogin mTargetId mClientPath = do
 
 -- | List all currently active shared links.
 shareLinks :: SessionId -> ConfirmLogin -> Filehub (Html ())
-shareLinks _ _ = do
-  env <- ask
-  activeLinks env.sharedLinkPool
+shareLinks sessionId _ = activeLinks sessionId
 
 
-activeLinks :: SharedLinkPool -> Filehub (Html ())
-activeLinks pool = do
+-- | The links the session's user may manage: those of files they may share.
+-- (A link is a way in: listing one to someone else would hand it over.)
+activeLinks :: SessionId -> Filehub (Html ())
+activeLinks sessionId = do
+  env  <- ask
   now  <- liftIO time_now
-  all_ <- getAllSharedLinks pool
-  let links = filter (\l -> not l.revoked && case l.linkType of { Expiry t -> t > now; _ -> True }) all_
+  all_ <- getAllSharedLinks env.sharedLinkPool
+  mine <- filterM (mayShare sessionId) all_
+  let links = filter (\l -> not l.revoked && case l.linkType of { Expiry t -> t > now; _ -> True }) mine
   pure (Template.Shared.shareLinksModal links)
+
+
+-- | May the session's user share this file: have they the right to, there?
+needShare :: SessionId -> TargetId -> AbsPath -> Filehub ()
+needShare sessionId targetId path = do
+  env <- ask
+  TargetView _ td <- withSession sessionId \s -> getTarget env s targetId
+  unless (allows td.access Share path) (denied "share this")
+
+
+mayShare :: SessionId -> SharedLink -> Filehub Bool
+mayShare sessionId link = do
+  r <- try (needShare sessionId link.targetId link.file.path)
+  pure (either (\(_ :: FilehubError) -> False) (const True) r)
+
+
+-- | A link by its hash, if the session's user may manage it.
+managedLink :: SessionId -> Maybe SharedLinkHash -> Filehub SharedLink
+managedLink sessionId mHash = do
+  env  <- ask
+  hash <- maybe (throwIO (HTTPError err400 { errBody = "Missing hash" })) pure mHash
+  link <- getSharedLink hash env.sharedLinkPool >>= maybe (throwIO (HTTPError err404 { errBody = "Link not found" })) pure
+  needShare sessionId link.targetId link.file.path
+  pure link
 
 
 -- | Revoke a link; return the updated full modal.
 revokeLink :: SessionId -> ConfirmLogin -> Maybe SharedLinkHash -> Filehub (Html ())
 revokeLink sessionId _ mHash = do
   env  <- ask
-  hash <- case mHash of
-    Nothing -> throwIO (HTTPError err400 { errBody = "Missing hash" })
-    Just h  -> pure h
-  mLink <- getSharedLink hash env.sharedLinkPool
-  revokeSharedLink hash env.sharedLinkPool
-  case mLink of
-    Just link -> recordHistory sessionId (OpRevokeLink link.targetId link.hash) True
-    Nothing   -> pure ()
-  activeLinks env.sharedLinkPool
+  link <- managedLink sessionId mHash
+  revokeSharedLink link.hash env.sharedLinkPool
+  recordHistory sessionId (OpRevokeLink link.targetId link.hash) True
+  activeLinks sessionId
 
 -- | Return the edit form as a full modal replacement.
 editLinkForm :: SessionId -> ConfirmLogin -> Maybe SharedLinkHash -> Filehub (Html ())
-editLinkForm _ _ mHash = do
-  env <- ask
-  hash <- case mHash of
-    Nothing -> throwIO (HTTPError err400 { errBody = "Missing hash" })
-    Just h  -> pure h
-  mLink <- getSharedLink hash env.sharedLinkPool
-  case mLink of
-    Nothing   -> throwIO (HTTPError err404 { errBody = "Link not found" })
-    Just link -> pure (Template.Shared.linkEditModal link)
+editLinkForm sessionId _ mHash = Template.Shared.linkEditModal <$> managedLink sessionId mHash
 
 
 -- | Return the normal row for a link (used by shareLinkRow route).
 shareLinkRow :: SessionId -> ConfirmLogin -> Maybe SharedLinkHash -> Filehub (Html ())
-shareLinkRow _ _ mHash = do
-  env <- ask
-  hash <- case mHash of
-    Nothing -> throwIO (HTTPError err400 { errBody = "Missing hash" })
-    Just h  -> pure h
-  mLink <- getSharedLink hash env.sharedLinkPool
-  case mLink of
-    Nothing   -> throwIO (HTTPError err404 { errBody = "Link not found" })
-    Just link -> pure (Template.Shared.linkRow link)
+shareLinkRow sessionId _ mHash = Template.Shared.linkRow <$> managedLink sessionId mHash
 
 
 -- | Update a link's attributes; return the updated full modal.
 updateLink :: SessionId -> ConfirmLogin -> SharedLinkUpdate -> Filehub (Html ())
-updateLink _ _ upd = do
+updateLink sessionId _ upd = do
   env <- ask
+  _   <- managedLink sessionId (Just upd.hash)
   now <- liftIO time_now
   newLinkType <- case upd.linkType of
     ShareSingleUse  -> pure SingleUse
@@ -427,4 +437,4 @@ updateLink _ _ upd = do
         , readonly = upd.readonly
         }
   updateSharedLink upd.hash modifier env.sharedLinkPool
-  activeLinks env.sharedLinkPool
+  activeLinks sessionId

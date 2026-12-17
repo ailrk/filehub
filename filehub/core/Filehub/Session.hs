@@ -81,6 +81,10 @@ module Filehub.Session
   , sweepPool
   , flushSessions
   , restoreSession
+  , sessionIsAdmin
+  , endSessionsOf
+  , requireAdmin
+  , isHome
   , pruneStored
   )
   where
@@ -117,7 +121,9 @@ import Prelude hiding (read, readFile, writeFile)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
 import Filehub.Notification.Notifier (newNotifier)
 import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (authIdKey)
+import Filehub.Access (Access(..), Users, accessFor, denied, guardStorage, isAdmin)
+import Filehub.Env qualified as Env
+import Filehub.Auth.Types (AuthId, authIdKey)
 import Filehub.Session.Persist qualified as Persist
 import Filehub.Store (Collection(..), allDocs, getDoc)
 import Log (runLogT, logAttention_, LogLevel(..))
@@ -171,7 +177,7 @@ createTargets ts = do
       currentDir   <- newTVarIO (AbsPath "")
       sortedFileBy <- newTVarIO ByModifiedDown
       selected     <- newTVarIO NoSelection
-      pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected }
+      pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected, access = Only [] }
 
 
 newPool :: MonadIO m => Collection -> m Pool
@@ -420,11 +426,12 @@ fromClientPathChecked root@(Root (AbsPath r)) cp = do
 getTarget :: HasTargetId t => Env -> Session -> t -> STM TargetView
 getTarget env s t = do
   targets <- readTVar env.targets
+  users   <- readTVar env.users
   let targetId    = getTargetId t
       mTargetView = do
         targetSessionData <- map_lookup targetId s.targets
         target            <- lookup targetId targets
-        pure (TargetView target targetSessionData)
+        pure (TargetView target (withAccess env users s target targetSessionData))
   case mTargetView of
     Just tv -> pure tv
     Nothing -> throwSTM (FilehubError InvalidSession "Invalid session")
@@ -461,11 +468,55 @@ getControlPanelState AllSelected { count } s = do
 getTargetViews :: Env -> Session -> STM [TargetView]
 getTargetViews env s = do
   targets <- readTVar env.targets
+  users   <- readTVar env.users
   let tvs = flip mapMaybe targets \(targetId, target) ->
               case map_lookup targetId s.targets of
-                Just targetData -> pure (TargetView target targetData)
+                Just targetData ->
+                  let td = withAccess env users s target targetData
+                  -- A target the user holds no grant in isn't shown at all.
+                  in if td.access == Only [] && not (isHome target) then Nothing else pure (TargetView target td)
                 Nothing         -> Nothing
   pure tvs
+
+
+-- | The session's access to a target, put in its view.
+withAccess :: Env -> Users -> Session -> AnyTarget -> TargetSessionData -> TargetSessionData
+withAccess env users s target td =
+  td { access = if isHome target then Everything
+                else accessFor (Env.hasNoLogin env) env.configAdmins users s.authId (getTargetId target) (targetRoot target) }
+
+
+isHome :: AnyTarget -> Bool
+isHome target = isJust (handleTarget target [ targetHandler @Home \_ -> () ])
+
+
+-- | Log a user out everywhere: their sessions go, from the state file too.
+endSessionsOf :: AuthId -> Filehub ()
+endSessionsOf aid = do
+  p <- asks (.sessionPool)
+  theirs <- atomically (map_keys . map_filter (\s -> s.authId == Just aid) <$> readTVar p.pool)
+  for_ theirs \sid -> do
+    ActiveUser.removeSession aid sid
+    deleteSession sid
+  -- Any kept from before a restart, not yet back in memory.
+  users <- asks (.activeUsers)
+  liftIO (users.store.delete (authIdKey aid))
+
+
+-- | Is the session's user an admin?
+sessionIsAdmin :: SessionId -> Filehub Bool
+sessionIsAdmin sessionId = do
+  env <- ask
+  withSession sessionId \s -> do
+    users <- readTVar env.users
+    pure (isAdmin (Env.hasNoLogin env) env.configAdmins users s.authId)
+
+
+-- | Only an admin goes on.
+requireAdmin :: SessionId -> Filehub ()
+requireAdmin sessionId = do
+  admin <- sessionIsAdmin sessionId
+  unless admin (denied "do this: it needs an admin")
 
 
 -- | The first target in the session, used as a fallback when no target is provided.
@@ -542,19 +593,22 @@ targetStorageOf target =
       | otherwise -> throwIO (FilehubError TargetError "Invalid target")
 
 
+-- | A target's storage as a session may use it: only what its user's grants
+-- allow gets through (Filehub.Access).
 makeStorage :: TargetView -> Filehub (Storage Filehub)
-makeStorage (TargetView target _) = targetStorageOf target
+makeStorage (TargetView target td) = guardStorage td.access <$> targetStorageOf target
 
 
 makeStorageForTarget :: SessionId -> AnyTarget -> Filehub (Storage Filehub)
-makeStorageForTarget _ = targetStorageOf
+makeStorageForTarget sessionId target = do
+  env <- ask
+  withSession sessionId (\s -> getTarget env s target) >>= makeStorage
 
 
 makeStorageForTargetId :: SessionId -> TargetId -> Filehub (Storage Filehub)
 makeStorageForTargetId sessionId targetId = do
   env <- ask
-  TargetView target _ <- withSession sessionId \s -> getTarget env s targetId
-  targetStorageOf target
+  withSession sessionId (\s -> getTarget env s targetId) >>= makeStorage
 
 
 -- | What's in the folder the session is in, on this target.

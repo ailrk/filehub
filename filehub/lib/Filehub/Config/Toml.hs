@@ -83,6 +83,7 @@ decodeConfig tbl = do
   backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
   stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
   trustProxy            <- Toml.getOptBool "trust_proxy" tbl
+  admins                <- map txt_pack <$> Toml.getStringArray "admins" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
@@ -104,6 +105,7 @@ decodeConfig tbl = do
     , backendPlugins        = backendPlugins
     , stateFile             = stateFile
     , trustProxy            = trustProxy
+    , admins                = admins
     }
 
 

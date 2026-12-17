@@ -88,6 +88,7 @@ migrations =
   [ map table [Settings, Targets, TomlPlugins, JsPlugins, Sessions, SharedLinks, ActiveUsers, Workspaces]
     <> [ "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
   , [ table Logins ]
+  , [ table Users ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

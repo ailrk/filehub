@@ -186,6 +186,7 @@ config =
   <*> pure []   -- backend plugins: config files only
   <*> pure Nothing   -- the state file: --state, given apart (Options.statePath)
   <*> optional trustProxy
+  <*> pure []   -- admins: config files only
 
 
 options :: Parser Options

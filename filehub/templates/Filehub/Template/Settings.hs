@@ -94,7 +94,8 @@ appearanceSectionId = "settings-appearance"
 
 
 settingsPanel
-  :: ProfileView
+  :: Bool             -- ^ an admin's: with Plugins, Targets and the defaults for everyone
+  -> ProfileView
   -> [Text]           -- ^ the JS plugin files (plugin_js), by name
   -> [JsPluginSource] -- ^ JavaScript added here
   -> [SomeBackend]    -- ^ every backend, the plugins' too: Add Target offers them
@@ -105,20 +106,21 @@ settingsPanel
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel profile jsFiles addedJs allBackends' allPlugins dynNames allTargets staticTids theme locale =
+settingsPanel admin profile jsFiles addedJs allBackends' allPlugins dynNames allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
     div_ [class_ "settings-tab-bar", role_ "tablist"] do
       tab "profile"    "bx-user"    "Profile"    True
-      tab "plugins"    "bx-plug"    "Plugins"    False
-      tab "targets"    "bx-data"    "Targets"    False
+      when admin do
+        tab "plugins"    "bx-plug"    "Plugins"    False
+        tab "targets"    "bx-data"    "Targets"    False
       tab "appearance" "bx-palette" "Appearance" False
     div_ [class_ "settings-body"] do
       panel "profile" do
         profileTab profile
 
-      panel "plugins" do
+      when admin $ panel "plugins" do
         p_ [class_ "settings-hint"] "Everything that adds to Filehub: what each plugin adds, and where it comes from."
         div_ [class_ "plugin-legend"] do
           syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
@@ -134,17 +136,18 @@ settingsPanel profile jsFiles addedJs allBackends' allPlugins dynNames allTarget
         pluginGroup "bx-file" "TOML" do
           pluginsPanel allPlugins dynNames
 
-      panel "targets" do
+      when admin $ panel "targets" do
         settingsTargetsSection allTargets staticTids
         addTargetForm allBackends'
 
       panel "appearance" do
-        section_ [class_ "settings-section"] do
-          h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-server"] mempty; " Defaults for everyone"
-          settingsAppearanceSection theme locale
+        when admin do
+          section_ [class_ "settings-section"] do
+            h3_ [class_ "settings-section-title"] do
+              i_ [class_ "bx bx-server"] mempty; " Defaults for everyone"
+            settingsAppearanceSection theme locale
 
-        hr_ [class_ "settings-divider"]
+          hr_ [class_ "settings-divider"]
 
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do

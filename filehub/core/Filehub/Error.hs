@@ -16,7 +16,7 @@ module Filehub.Error
 import Servant
     ( ServerError(errBody))
 import Data.String (IsString(..))
-import Servant.Server (err500, err400)
+import Servant.Server (err500, err400, err403)
 import UnliftIO.Exception (Exception)
 
 
@@ -45,6 +45,7 @@ data Error'
   | CopyError
   | PasteError
   | LoginFailed
+  | PermissionDenied
   deriving (Show, Eq)
 
 
@@ -69,4 +70,5 @@ toServerError (FilehubError err msg) =
     CopyError           -> err500 { errBody = fromString msg }
     PasteError          -> err500 { errBody = fromString msg }
     LoginFailed         -> err500 { errBody = fromString msg }
+    PermissionDenied    -> err403 { errBody = fromString msg }
 toServerError (HTTPError err) = err

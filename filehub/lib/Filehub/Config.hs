@@ -38,6 +38,7 @@ data Config f = Config
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs Filehub starts (config files only)
   , stateFile             :: Maybe FilePath     -- ^ `state = "…"`: the state file (--state wins over it)
   , trustProxy            :: Maybe Bool         -- ^ `trust_proxy`: Filehub is behind a reverse proxy; believe X-Forwarded-For
+  , admins                :: [Text]             -- ^ `admins`: emails that are admins when they sign in through OIDC
   }
 
 
@@ -77,10 +78,11 @@ instance Semigroup (Config Maybe) where
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
     , stateFile             = b.stateFile <|> a.stateFile
     , trustProxy            = b.trustProxy <|> a.trustProxy
+    , admins                = a.admins <> b.admins
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing Nothing []
 
 
 -- | The second config overrides the first one.
@@ -120,4 +122,5 @@ merge cfg1 cfg2 = do
       , backendPlugins        = backendPlugins
       , stateFile             = stateFile
       , trustProxy            = trustProxy
+      , admins                = cfg1.admins <> cfg2.admins
       }

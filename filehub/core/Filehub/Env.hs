@@ -14,6 +14,7 @@ module Filehub.Env
   where
 
 import Filehub.Store (Store)
+import Filehub.Access.Types (Users)
 import Filehub.Prelude
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.ActiveUser (HasActiveUsers(..))
@@ -59,6 +60,10 @@ data Env = Env
   , locale            :: TVar Locale
     -- User credentials for simple auth login mechanism.
   , simpleAuthUserDB  :: SimpleAuthUserDB
+    -- Users made by admins, with their grants (Filehub.Access): kept in the state file.
+  , users             :: TVar Users
+    -- The config file's logins (and `admins`): always admins.
+  , configAdmins      :: Set AuthId
     -- OIDC configurations for OIDC loging mechanism
   , oidcAuthProviders :: OIDCAuthProviders
     -- Pool of all shared links

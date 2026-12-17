@@ -53,6 +53,7 @@ defaultEnv = do
   addedJsVar     <- newTVarIO []
   dynTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
+  usersVar       <- newTVarIO mempty
   let env =
         Env
           { port              = 0
@@ -62,6 +63,8 @@ defaultEnv = do
           , sharedLinkPool    = sharedLinkPool
           , targets           = targets
           , readOnly          = False
+          , users             = usersVar
+          , configAdmins      = mempty
           , trustProxy        = False
           , locale            = localeVar
           , logger            = logger

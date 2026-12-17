@@ -24,6 +24,8 @@ import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
 import Filehub.Config.Toml qualified as Config.Toml
 import Filehub.State qualified as State
+import Filehub.Users qualified as Users
+import Filehub.Auth.Types (UserRecord(..))
 import Filehub.Store (Store(..), allDocs)
 import Filehub.Store qualified as Store
 import Filehub.Store.SQLite qualified as Store.SQLite
@@ -78,6 +80,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     , verbosity             = Identity verbosity
     , readOnly              = Identity readOnly
     , trustProxy            = trustProxyOpt
+    , admins                = adminEmails
     , locale                = Identity locale
     , customThemeDark       = Identity customThemeDark
     , customThemeLight      = Identity customThemeLight
@@ -174,6 +177,13 @@ main = Log.withColoredStdoutLogger \logger -> do
       dynPluginsVar   <- newTVarIO dynPlugins
       addedJsVar      <- newTVarIO stored.jsPlugins
 
+      -- Users admins made, from the state file. The config's own logins, and
+      -- the emails it names `admins`, are admins whatever's stored.
+      usersVar <- liftIO (Users.loadUsers (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Users)) >>= newTVarIO
+      let configAdmins = set_fromList $
+            [ Users.passwordUserId (txt_pack u.username) | u <- simpleAuthLoginUsers.unSimpleAuthUserRecords ]
+            <> map Users.oidcUserId adminEmails
+
       themeVar   <- newTVarIO theme
       localeVar  <- newTVarIO locale
 
@@ -209,6 +219,8 @@ main = Log.withColoredStdoutLogger \logger -> do
         , sessionDuration   = time_fromSeconds (60 * 60)
         , targets           = targetsVar
         , readOnly          = readOnly
+        , users             = usersVar
+        , configAdmins      = configAdmins
         , trustProxy        = fromMaybe False trustProxyOpt
         , locale            = localeVar
         , logger            = logger

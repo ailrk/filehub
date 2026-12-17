@@ -233,6 +233,9 @@ library filehub-core
                           Filehub.Backend.WebDAV
                           Filehub.Sidecar.Shapes
                           Filehub.Store
+                          Filehub.Access
+                          Filehub.Access.Types
+                          Filehub.Users
                           Filehub.Store.SQLite
                           Filehub.Sidecar.Client
                           Filehub.Backend.Sidecar
@@ -382,6 +385,7 @@ test-suite filehub_test_integration
                           Test.Api.Storage
                           Test.Sidecar
                           Test.State
+                          Test.Access
                           Util.Env
   build-depends:          QuickCheck
                         , bcrypt

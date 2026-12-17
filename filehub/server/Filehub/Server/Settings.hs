@@ -28,7 +28,8 @@ import Filehub.Monad (Filehub)
 import Filehub.Plugin qualified as Plugin
 import Filehub.Plugin (StaticPlugin(..), JsPluginSource(..))
 import Filehub.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
-import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..))
+import Filehub.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
+import Filehub.Access (Access(..))
 import Filehub.Types
 import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
@@ -54,7 +55,8 @@ settingsPanel sessionId _ = do
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
   addedJs    <- readTVarIO env.addedJsPlugins
-  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
+  admin      <- sessionIsAdmin sessionId
+  pure $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 
@@ -64,7 +66,8 @@ settingsPanel sessionId _ = do
 
 
 settingsExport :: SessionId -> ConfirmLogin -> Filehub Text
-settingsExport _ _ = do
+settingsExport sessionId _ = do
+  requireAdmin sessionId
   env <- ask
   liftIO env.exportSettings
 
@@ -75,11 +78,14 @@ settingsExport _ _ = do
 
 
 settingsGetNewPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
-settingsGetNewPlugin _ _ = pure $ Template.newPluginForm Nothing Plugin.pluginHint
+settingsGetNewPlugin sessionId _ = do
+  requireAdmin sessionId
+  pure $ Template.newPluginForm Nothing Plugin.pluginHint
 
 
 settingsCancelNewPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
-settingsCancelNewPlugin _ _ = do
+settingsCancelNewPlugin sessionId _ = do
+  requireAdmin sessionId
   env <- ask
   allPlugins <- readTVarIO env.plugins
   dynPlugins <- readTVarIO env.dynamicPlugins
@@ -88,6 +94,7 @@ settingsCancelNewPlugin _ _ = do
 
 settingsAddPlugin :: SessionId -> ConfirmLogin -> PluginsTextForm -> Filehub (Html ())
 settingsAddPlugin sessionId _ form = do
+  requireAdmin sessionId
   env        <- ask
   allPlugins <- readTVarIO env.plugins
   dynPlugins <- readTVarIO env.dynamicPlugins
@@ -111,6 +118,7 @@ settingsAddPlugin sessionId _ form = do
 
 settingsUpdatePlugin :: Text -> SessionId -> ConfirmLogin -> PluginsTextForm -> Filehub (Html ())
 settingsUpdatePlugin oldName sessionId _ form = do
+  requireAdmin sessionId
   env <- ask
   case parseExactlyOne form.pluginsToml of
     Left err -> pure $ Template.pluginItemError oldName form.pluginsToml err
@@ -133,6 +141,7 @@ settingsUpdatePlugin oldName sessionId _ form = do
 
 settingsDeletePlugin :: Text -> SessionId -> ConfirmLogin -> Filehub (Html ())
 settingsDeletePlugin name sessionId _ = do
+  requireAdmin sessionId
   env <- ask
   atomically do
     modifyTVar env.dynamicPlugins (pluginRemove name)
@@ -151,11 +160,14 @@ settingsDeletePlugin name sessionId _ = do
 
 
 settingsNewJsPlugin :: SessionId -> ConfirmLogin -> Filehub (Html ())
-settingsNewJsPlugin _ _ = pure $ Template.newJsPluginForm Nothing "" Plugin.jsPluginHint
+settingsNewJsPlugin sessionId _ = do
+  requireAdmin sessionId
+  pure $ Template.newJsPluginForm Nothing "" Plugin.jsPluginHint
 
 
 settingsAddJsPlugin :: SessionId -> ConfirmLogin -> JsPluginForm -> Filehub (Html ())
 settingsAddJsPlugin sessionId _ form = do
+  requireAdmin sessionId
   env   <- ask
   added <- readTVarIO env.addedJsPlugins
   let name = txt_strip form.jsName
@@ -173,6 +185,7 @@ settingsAddJsPlugin sessionId _ form = do
 
 settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> JsPluginForm -> Filehub (Html ())
 settingsUpdateJsPlugin oldName sessionId _ form = do
+  requireAdmin sessionId
   env   <- ask
   added <- readTVarIO env.addedJsPlugins
   let name = txt_strip form.jsName
@@ -186,6 +199,7 @@ settingsUpdateJsPlugin oldName sessionId _ form = do
 
 settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> Filehub (Html ())
 settingsDeleteJsPlugin name sessionId _ = do
+  requireAdmin sessionId
   env <- ask
   atomically $ modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
   jsChanged sessionId Nothing
@@ -248,6 +262,7 @@ pluginReplace n newP = map \p ->
 
 settingsAddTarget :: SessionId -> ConfirmLogin -> AddTargetForm -> Filehub (Html ())
 settingsAddTarget sessionId _ form = do
+  requireAdmin sessionId
   env <- ask
   -- The form has the backend and the settings it asks for (Backend.fields).
   let typ      = form.targetType
@@ -282,6 +297,7 @@ settingsAddTarget sessionId _ form = do
 
 settingsDeleteTarget :: TargetId -> SessionId -> ConfirmLogin -> Filehub (Html ())
 settingsDeleteTarget tid sessionId _ = do
+  requireAdmin sessionId
   env <- ask
   atomically do
     modifyTVar env.targets        (filter ((/= tid) . fst))
@@ -306,6 +322,7 @@ type Refresh = Headers '[Header "HX-Refresh" Text] (Html ())
 settingsUpdateAppearance
   :: SessionId -> ConfirmLogin -> AppearanceForm -> Filehub Refresh
 settingsUpdateAppearance sessionId _ form = do
+  requireAdmin sessionId
   env <- ask
 
   newTheme <- case form.appTheme of
@@ -351,7 +368,7 @@ mkTargetSessionData tgt = do
   currentDir   <- newTVarIO (coerce (targetRoot tgt))   -- it starts at the root
   sortedFileBy <- newTVarIO ByModifiedDown
   selected     <- newTVarIO NoSelection
-  pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected }
+  pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected, access = Only [] }
 
 
 addTargetToAllSessions :: Env -> TargetId -> AnyTarget -> Filehub ()

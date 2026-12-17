@@ -18,9 +18,10 @@ module Filehub.Auth.OIDC
   )
   where
 
+import Filehub.Users (oidcAllowed, oidcUserId)
 import Filehub.Prelude
 import Control.Monad (replicateM)
-import Control.Monad.Reader (asks)
+import Control.Monad.Reader (ask, asks)
 import Crypto.Hash.SHA256 qualified as SHA256
 import Crypto.Number.Serialize (os2ip)
 import Crypto.PubKey.RSA qualified as RSA
@@ -268,7 +269,13 @@ verifyToken
 authenticateSession :: SessionId -> OIDCFlow TokenVerified -> Filehub (OIDCFlow SessionAuthenticated)
 authenticateSession sessionId (TokenVerified token) = do
   let user   = User token
-      authId = authIdFromText (fromMaybe "" user.sub)
+  -- Only someone an admin made a user for (by email), or the config names an admin.
+  env   <- ask
+  users <- readTVarIO env.users
+  email <- maybe (throwIO (FilehubError LoginFailed "Your sign-in gave no email address")) pure user.email
+  unless (oidcAllowed env.configAdmins users email) $
+    throwIO (FilehubError LoginFailed ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
+  let authId = oidcUserId email
   modifySession sessionId \s -> pure $ s { authId = (Just authId) }
   activeUser <- createActiveUser authId sessionId user
   ActiveUser.add activeUser

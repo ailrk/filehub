@@ -15,6 +15,7 @@ module Filehub.Session.Types
   )
   where
 
+import Filehub.Access.Types (Access)
 import Data.Aeson (Value)
 import Filehub.Store (Collection)
 import Crypto.Hash.SHA256 qualified as SHA256
@@ -167,5 +168,9 @@ data TargetSessionData = TargetSessionData
   { currentDir   :: TVar AbsPath
   , sortedFileBy :: TVar SortFileBy
   , selected     :: TVar Selected
+    -- | What the session's user may do in the target. Filled in when a view
+    -- of the target is made (Session.getTarget); kept as "nothing" in between,
+    -- so a view made any other way is refused everything.
+  , access       :: Access
   }
   deriving (Generic)

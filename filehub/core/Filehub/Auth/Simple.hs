@@ -7,6 +7,7 @@ module Filehub.Auth.Simple
   )
   where
 
+import Filehub.Users (checkPassword)
 import Filehub.Prelude
 import Crypto.BCrypt qualified as BCrypt
 import Filehub.ActiveUser qualified as ActiveUser
@@ -54,8 +55,10 @@ createSimpleAuthUserDB loginInfo =
 authenticateSession :: SessionId -> LoginForm -> Filehub (Maybe Session)
 authenticateSession sessionId (LoginForm username password) = do
   db <- asks (.simpleAuthUserDB)
+  users <- asks (.users) >>= readTVarIO
   let username' =  Username username
-  if (validate username' (txt_encode password) db) then do
+  -- A login of the config file, or a user an admin made.
+  if validate username' (txt_encode password) db || checkPassword users username password then do
     let authId = authIdFromText (coerce username')
     modifySession sessionId \s -> pure $ s { authId = (Just authId) }
     activeUser <- createActiveUser authId sessionId username'
