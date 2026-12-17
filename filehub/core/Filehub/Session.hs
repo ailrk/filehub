@@ -178,12 +178,13 @@ newPool :: MonadIO m => Collection -> m Pool
 newPool store = Pool <$> newTVarIO map_empty <*> newTVarIO map_empty <*> pure store
 
 
--- | Write the sessions that changed since they were last written, and delete
--- the ones that are gone (expired, logged out). Runs every few seconds, and
--- when Filehub stops.
+-- | Write the logged-in sessions that changed since they were last written,
+-- and delete the ones that are gone (expired, logged out). Runs every few
+-- seconds, and when Filehub stops. A session no one is logged in to isn't
+-- kept: every visitor without a cookie makes one, bots included.
 flushSessions :: Pool -> IO ()
 flushSessions p = do
-  (live, before) <- atomically $ (,) <$> (readTVar p.pool >>= traverse Persist.snapshot) <*> readTVar p.written
+  (live, before) <- atomically $ (,) <$> (readTVar p.pool >>= traverse Persist.snapshot . map_filter (isJust . (.authId))) <*> readTVar p.written
   for_ (map_toList live) \(sid, v) ->
     when (map_lookup sid before /= Just v) (p.store.put (sessionKey sid) v)
   for_ (map_keys before) \sid ->

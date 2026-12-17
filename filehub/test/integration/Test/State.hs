@@ -78,11 +78,21 @@ spec = describe "Sessions in the state file" do
     run env2 (Session.restoreSession expired) `shouldReturn` False
     run env2 (Session.restoreSession loggedOut) `shouldReturn` False
 
+  it "a session no one is logged in to isn't kept" do
+    env <- defaultEnv
+    _ <- run env Session.newSession
+    Session.flushSessions env.sessionPool
+    (env.store.collection Sessions).list `shouldReturn` []
+
   it "only what changed is written again" do
     env <- defaultEnv
-    sid <- run env ((.sessionId) <$> Session.newSession)
+    sid <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just (authIdFromText "bob") }
+      pure s.sessionId
     Session.flushSessions env.sessionPool
     before <- (env.store.collection Sessions).get (sessionKey sid)
+    isJust before `shouldBe` True
     run env (Session.extendSession sid)              -- same minute: nothing worth writing
     Session.flushSessions env.sessionPool
     (env.store.collection Sessions).get (sessionKey sid) `shouldReturn` before
