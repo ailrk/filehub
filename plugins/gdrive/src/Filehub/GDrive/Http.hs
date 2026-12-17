@@ -22,7 +22,8 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
 import Data.ByteString (ByteString)
 import Data.ByteString.Lazy qualified as LBS
-import Data.IORef (newIORef, readIORef, writeIORef)
+import Control.Monad (unless)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -90,10 +91,14 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
             , responseTimeout = responseTimeoutMicro (120 * 1000000)
             }
       started <- newIORef False
-      r <- try $ bracket_ (waitQSem api.slots) (signalQSem api.slots) $ withResponse req api.manager \resp -> do
+      -- A slot is held until the answer starts, not while its body is read:
+      -- long downloads mustn't keep every other call waiting.
+      released <- newIORef False
+      let release = atomicModifyIORef' released (True,) >>= \was -> unless was (signalQSem api.slots)
+      r <- try $ bracket_ (waitQSem api.slots) release $ withResponse req api.manager \resp -> do
         let code = statusCode (responseStatus resp)
         if code < 300 || code == 308
-          then writeIORef started True >> Right <$> k resp
+          then writeIORef started True >> release >> Right <$> k resp
           else Left . (code,) . LBS.fromChunks <$> brConsume (responseBody resp)
       case r of
         Right (Right a) -> pure a
