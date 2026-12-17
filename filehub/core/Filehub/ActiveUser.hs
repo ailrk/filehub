@@ -13,9 +13,8 @@ module Filehub.ActiveUser
   where
 
 import Filehub.Prelude
+import Control.Concurrent.STM (stateTVar)
 import Control.Monad.Reader (MonadReader, asks)
-import Data.HashTable.IO (BasicHashTable)
-import Data.HashTable.IO qualified as HashTable
 import Filehub.Auth.Types (Auth, AuthId, authIdKey)
 import Filehub.Session.Persist (StoredUser(..), storedUser, userAuth)
 import Filehub.Store (Collection(..), getDoc, putDoc)
@@ -32,7 +31,7 @@ data ActiveUser = ActiveUser
 
 
 data Pool = Pool
-  { pool  :: BasicHashTable AuthId ActiveUser
+  { pool  :: TVar (Map AuthId ActiveUser)
   , store :: Collection        -- ^ who's logged in, kept between runs (Filehub.Session.Persist)
   }
 
@@ -43,7 +42,7 @@ class HasActiveUsers env where
 
 new :: MonadIO m => Collection -> m Pool
 new store = do
-  table <- liftIO HashTable.new
+  table <- newTVarIO mempty
   pure Pool { pool = table, store }
 
 
@@ -55,9 +54,9 @@ add
   => ActiveUser -> m ()
 add activeUser = do
   p <- asks getActiveUsersPool
-  isNew <- liftIO $ HashTable.mutate p.pool activeUser.authId \mExisting -> case mExisting of
-    Nothing       -> (Just activeUser, True)
-    Just existing -> (Just existing { sessions = activeUser.sessions <> existing.sessions }, False)
+  isNew <- atomically $ stateTVar p.pool \m -> case map_lookup activeUser.authId m of
+    Nothing       -> (True, map_insert activeUser.authId activeUser m)
+    Just existing -> (False, map_insert activeUser.authId existing { sessions = activeUser.sessions <> existing.sessions } m)
   when isNew $ liftIO $
     putDoc p.store (authIdKey activeUser.authId) (storedUser activeUser.loginAt activeUser.auth)
 
@@ -69,13 +68,13 @@ removeSession
   => AuthId -> SessionId -> m ()
 removeSession authId sessionId = do
   p <- asks getActiveUsersPool
-  gone <- liftIO $ HashTable.mutate p.pool authId \mUser -> case mUser of
-    Nothing   -> (Nothing, False)
+  gone <- atomically $ stateTVar p.pool \m -> case map_lookup authId m of
+    Nothing   -> (False, m)
     Just user ->
       let remaining = filter (/= sessionId) user.sessions
       in if null remaining
-           then (Nothing, True)
-           else (Just user { sessions = remaining }, False)
+           then (True, map_delete authId m)
+           else (False, map_insert authId user { sessions = remaining } m)
   when gone $ liftIO $ p.store.delete (authIdKey authId)
 
 
@@ -86,15 +85,16 @@ restoreSession
   => AuthId -> SessionId -> m Bool
 restoreSession authId sessionId = do
   p <- asks getActiveUsersPool
-  liftIO (HashTable.lookup p.pool authId) >>= \case
-    Just user -> do
-      liftIO $ HashTable.insert p.pool authId user { sessions = sessionId : user.sessions }
-      pure True
-    Nothing -> liftIO (getDoc (\_ -> pure ()) p.store (authIdKey authId)) >>= \case
+  let addTo user = user { sessions = sessionId : filter (/= sessionId) user.sessions }
+  known <- atomically $ stateTVar p.pool \m -> case map_lookup authId m of
+    Just user -> (True, map_insert authId (addTo user) m)
+    Nothing   -> (False, m)
+  if known then pure True else
+    liftIO (getDoc (\_ -> pure ()) p.store (authIdKey authId)) >>= \case
       Nothing -> pure False
       Just stored -> do
-        liftIO $ HashTable.insert p.pool authId ActiveUser
-          { authId, loginAt = stored.loginAt, sessions = [sessionId], auth = userAuth stored }
+        let fresh = ActiveUser { authId, loginAt = stored.loginAt, sessions = [], auth = userAuth stored }
+        atomically $ modifyTVar' p.pool (map_alter (Just . addTo . fromMaybe fresh) authId)
         pure True
 
 
@@ -103,4 +103,4 @@ lookupUser
   => AuthId -> m (Maybe ActiveUser)
 lookupUser authId = do
   p <- asks getActiveUsersPool
-  liftIO $ HashTable.lookup p.pool authId
+  map_lookup authId <$> readTVarIO p.pool
