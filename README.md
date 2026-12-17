@@ -316,11 +316,20 @@ rights that hold there and below:
 
 A user sees only the targets they hold a grant in, and inside one only the way down to what
 they were granted. Every request is checked where it reaches storage, whatever the backend,
-plugins' included. Removing a user, or changing their password, logs them out everywhere.
-Settings (targets, plugins, defaults) is for admins.
+plugins' included. A symlink in a granted folder doesn't lead out of the grant: what it
+points to must be granted too. Settings (targets, plugins, defaults) is for admins.
+
+- **Share links** can do no more than whoever made them. A link reads its file or folder
+  and nothing else, and stops working when its maker may no longer share that file (the
+  right was taken away, or they were removed).
+- **History** shows a user their own operations. Admins see everyone's, and whose each was.
+- **Sessions:** the Users tool shows where each user is signed in, and can log them out
+  everywhere. Removing a user, or changing their password, does that too.
 
 A user signs in with a password the admin sets, or through OIDC: then the admin adds them by
-**email**, and only emails added (or named in the config) get in.
+**email**, and only emails added (or named in the config) get in. A sign-in whose provider
+says the email isn't verified (`email_verified: false`) is refused. Filehub can only go by
+what the provider says: use one that checks its users' emails.
 
 ```toml
 admins = ["me@example.com"]   # OIDC emails that are admins without being added first

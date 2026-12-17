@@ -390,6 +390,7 @@ test-suite filehub_test_integration
                           Test.Access
                           Util.Env
   build-depends:          QuickCheck
+                        , lucid
                         , bcrypt
                         , conduit
                         , bytestring

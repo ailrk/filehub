@@ -4,19 +4,29 @@
 module Test.Access (spec) where
 
 import Filehub.Prelude
-import Data.ClientPath (AbsPath(..))
+import Data.ByteString qualified as B
+import Data.ByteString.Lazy qualified as LB
+import Data.ClientPath (AbsPath(..), ClientPath(..))
+import Filehub.Handler (ConfirmLogin(..))
+import Filehub.History (Operation(..), recordHistory)
+import Data.Aeson qualified as Aeson
+import Filehub.Server.Admin qualified as Admin
+import Filehub.Server.History qualified as History
+import Filehub.Server.SharedLink (linkStorage)
+import Filehub.SharedLink (SharedLink(..), SharedLinkType(..), createSharedLink)
+import Lucid (renderBS)
 import Data.File (File(..), FileContent(..), defaultFileWithContent)
 import Data.Set qualified as Set
 import Filehub.Access (Access(..), Grant(..), Right(..), User(..), allows, visible, within)
-import Filehub.Auth.Types (AuthId, PasswordHash(..), SimpleAuthUserDB(..), Username(..))
+import Filehub.Auth.Types (AuthId, PasswordHash(..), SimpleAuthUserDB(..), Username(..), authIdKey)
 import Filehub.Error (FilehubError(..), Error'(..))
 import Filehub.Monad (Filehub, runFilehub)
 import Filehub.Session qualified as Session
-import Filehub.Session.Types (Session(..), SessionId, TargetView(..))
+import Filehub.Session.Types (Session(..), SessionId)
 import Filehub.Storage (Storage(..))
 import Filehub.Types (Env(..))
 import Filehub.Users qualified as Users
-import System.Directory (createDirectoryIfMissing, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
 import Test.Hspec
 import Util.Env (defaultEnv, root, tid)
 
@@ -111,6 +121,114 @@ spec = describe "Access" do
     deniedIn env (st.delete (AbsPath (root <> "docs/new.txt"))) `shouldReturn` True
     deniedIn env (st.mv [(AbsPath (root <> "docs/new.txt"), AbsPath (root <> "private/new.txt"))]) `shouldReturn` True
     deniedIn env (st.write defaultFileWithContent { path = AbsPath (root <> "private/x"), content = FileContentRaw "x" }) `shouldReturn` True
+
+  it "a symlink in a granted folder doesn't lead out of the grant" do
+    (env, _) <- setup
+    createFileLink (root <> "private/secret.txt") (root <> "docs/shortcut.txt")
+    createDirectoryLink (root <> "private") (root <> "docs/way-out")
+    sid <- sessionOf env "reader" [("docs", [List, Read])]
+    st <- storageOf env sid
+    -- The links are there to see, but not to follow.
+    names <- run env (map (.path) <$> st.ls (AbsPath (root <> "docs")))
+    length names `shouldBe` 3
+    link <- run env (st.get (AbsPath (root <> "docs/shortcut.txt")))
+    deniedIn env (st.readStream link Nothing Nothing) `shouldReturn` True
+    deniedIn env (st.download (AbsPath (root <> "docs/shortcut.txt"))) `shouldReturn` True
+    deniedIn env (st.ls (AbsPath (root <> "docs/way-out"))) `shouldReturn` True
+    run env (st.isDirectory (AbsPath (root <> "docs/way-out"))) `shouldReturn` False
+    -- A file that's really in the grant still reads.
+    f <- run env (st.get (AbsPath (root <> "docs/a.txt")))
+    deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+
+  it "a grant on a folder that is a symlink covers what it leads to" do
+    (env, _) <- setup
+    createDirectoryLink (root <> "private") (root <> "alias")
+    sid <- sessionOf env "viaLink" [("alias", [List, Read])]
+    st <- storageOf env sid
+    inside <- run env (map (.path) <$> st.ls (AbsPath (root <> "alias")))
+    inside `shouldBe` [AbsPath (root <> "alias/secret.txt")]
+    f <- run env (st.get (AbsPath (root <> "alias/secret.txt")))
+    deniedIn env (st.readStream f Nothing Nothing) `shouldReturn` False
+
+  it "a share link can do no more than its maker, and goes with their right" do
+    (env, _) <- setup
+    writeFile (root <> "docs/b.txt") "b"
+    createFileLink (root <> "private/secret.txt") (root <> "docs/shortcut.txt")
+    sharer <- sessionOf env "sharer" [("docs", [List, Read, Share])]
+    Just target <- lookup tid <$> readTVarIO env.targets
+    let maker = Users.passwordUserId "sharer"
+        linkTo path = do
+          st   <- storageOf env sharer
+          file <- run env (st.get (AbsPath path))
+          (\l -> (l :: SharedLink) { creator = Just maker }) <$> createSharedLink file tid Indefinite True Nothing
+    link <- linkTo (root <> "docs")
+    st   <- run env (linkStorage link target)
+    -- The folder, and what's in it: nothing beside it, nothing a symlink leads to.
+    inside <- run env (map (.path) <$> st.ls (AbsPath (root <> "docs")))
+    length inside `shouldBe` 3
+    deniedIn env (st.ls (AbsPath root)) `shouldReturn` False        -- the way down only…
+    run env (map (.path) <$> st.ls (AbsPath root)) `shouldReturn` [AbsPath (root <> "docs")]
+    deniedIn env (st.get (AbsPath (root <> "private/secret.txt"))) `shouldReturn` True
+    shortcut <- run env (st.get (AbsPath (root <> "docs/shortcut.txt")))
+    deniedIn env (st.readStream shortcut Nothing Nothing) `shouldReturn` True
+    -- Read only, whatever its maker may do.
+    deniedIn env (st.delete (AbsPath (root <> "docs/b.txt"))) `shouldReturn` True
+    -- A link to one file is that file.
+    one <- linkTo (root <> "docs/a.txt")
+    stOne <- run env (linkStorage one target)
+    deniedIn env (stOne.get (AbsPath (root <> "docs/b.txt"))) `shouldReturn` True
+    -- The right taken away: the link stops working. Given back: it works again.
+    let refused l = runFilehub env (linkStorage l target) <&> \case { Left (HTTPError _) -> True; _ -> False }
+    _ <- sessionOf env "sharer" [("docs", [List, Read])]
+    refused link `shouldReturn` True
+    _ <- sessionOf env "sharer" [("docs", [List, Read, Share])]
+    refused link `shouldReturn` False
+    -- Its maker removed: gone for good.
+    run env (Users.removeUser maker)
+    refused link `shouldReturn` True
+    -- A link without a maker (made without logins, or before makers): as before.
+    refused link { creator = Nothing } `shouldReturn` False
+
+  it "history: a user sees their own operations, an admin everyone's and whose" do
+    (env, admin) <- setup
+    alice <- sessionOf env "alice" [("docs", [List, Read, Write])]
+    bob   <- sessionOf env "bob"   [("docs", [List, Read, Write])]
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    run env do
+      recordHistory alice (OpNewFile tid (ClientPath "docs%2Falices.txt")) True
+      recordHistory bob   (OpNewFile tid (ClientPath "docs%2Fbobs.txt")) True
+    let shown sid = LB.toStrict . renderBS <$> run env (History.history sid ConfirmLogin)
+        has needle page = needle `B.isInfixOf` page
+    a <- shown alice
+    (has "alices.txt" a, has "bobs.txt" a) `shouldBe` (True, False)
+    b <- shown bob
+    (has "alices.txt" b, has "bobs.txt" b) `shouldBe` (False, True)
+    all' <- shown adminSession
+    (has "alices.txt" all', has "bobs.txt" all', has ">alice<" all', has ">bob<" all') `shouldBe` (True, True, True, True)
+
+  it "an admin sees where a user is signed in, and can log them out everywhere" do
+    (env, admin) <- setup
+    carol <- sessionOf env "carol" [("docs", [List])]
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    let key = authIdKey (Users.passwordUserId "carol")
+        sessionsIn state = LB.toStrict (Aeson.encode state)
+    signedIn <- run env (Admin.adminState adminSession ConfirmLogin)
+    ("\"sessions\":[{" `B.isInfixOf` sessionsIn signedIn) `shouldBe` True
+    -- Not for anyone but an admin.
+    deniedIn env (Admin.adminLogoutUser key carol ConfirmLogin) `shouldReturn` True
+    signedOut <- run env (Admin.adminLogoutUser key adminSession ConfirmLogin)
+    ("\"sessions\":[]" `B.isInfixOf` sessionsIn signedOut) `shouldBe` True
+    -- Logged out, but still a user with their grants.
+    gone <- runFilehub env (Session.makeStorageForTargetId carol tid)
+    either (const True) (const False) gone `shouldBe` True
+    users <- readTVarIO env.users
+    map_member (Users.passwordUserId "carol") users `shouldBe` True
 
   it "a grant changed, or a user removed, takes effect at once" do
     (env, _) <- setup
