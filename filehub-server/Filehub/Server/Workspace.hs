@@ -1,5 +1,7 @@
 module Filehub.Server.Workspace (getWorkspaceState, putWorkspaceState) where
 
+import Filehub.Store (Store(..), Collection(..), CollectionName(Workspaces))
+import Filehub.Auth.Types (authIdKey)
 import Filehub.Prelude
 import Filehub.Notification.Notifier qualified as Notifier
 import Data.Aeson qualified as Aeson
@@ -48,6 +50,9 @@ putWorkspaceState sessionId _ payload = do
             merged' = mergeStored (snd <$> stored) payload
         writeTVar env.workspaceStates (map_insert aid (oldVer + 1, merged') m)
         pure (oldVer + 1, merged')
+      -- Kept in the state file too, so a restart doesn't lose it.
+      liftIO $ (env.store.collection Workspaces).put (authIdKey aid)
+        (Aeson.object ["version" .= newVer, "state" .= merged])
       broadcastToOtherSessions sessionId aid (WorkspaceStateChanged newVer merged)
       pure (Aeson.object ["serverVersion" .= newVer, "state" .= merged])
 

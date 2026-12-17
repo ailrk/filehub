@@ -29,11 +29,16 @@ import Data.ClientPath (ClientPath(..))
 import Data.Foldable (toList)
 import Data.Sequence qualified as Seq
 import Filehub.Error (FilehubError)
-import Filehub.Session.Types (SessionId)
-import Filehub.SharedLink (SharedLinkHash)
+import Filehub.Session.Types (SessionId, sessionKey)
+import Filehub.Store (Log(..))
+import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.=))
+import Data.Aeson qualified as Aeson
+import Data.Aeson.Types qualified as Aeson.Types
+import Filehub.SharedLink (SharedLinkHash(..))
 import Network.URI.Encode qualified as URI.Encode
 import System.FilePath (takeFileName)
-import Target.Types (TargetId)
+import Target.Types (TargetId, toText)
+import Servant (parseUrlPiece)
 
 
 maxHistory :: Int
@@ -57,30 +62,47 @@ data Operation
 data HistoryEntry = HistoryEntry
   { entryId   :: Int
   , timestamp :: UTCTime
-  , sessionId :: SessionId
+  , session   :: Text          -- ^ the session's key (Session.Types.sessionKey): who, without the secret
   , operation :: Operation
   , succeeded :: Bool
   } deriving (Show)
 
 
+-- | The latest operations: the last `maxHistory` in memory, for the history
+-- window; in the state file, the last `keptHistory`, as an audit trail.
 data History = History
   { entries :: TVar (Seq HistoryEntry)
   , counter :: TVar Int
+  , log     :: Log
   }
+
+
+keptHistory :: Int
+keptHistory = 10000
 
 
 class HasHistory env where
   getHistoryHandle :: env -> History
 
 
-newHistory :: IO History
-newHistory = History <$> newTVarIO Seq.empty <*> newTVarIO 0
+-- | The history, with the latest entries the state file kept.
+newHistory :: Log -> IO History
+newHistory entriesLog = do
+  stored <- mapMaybe (\v -> case Aeson.fromJSON v of { Aeson.Success (StoredEntry e) -> Just e; _ -> Nothing }) <$> entriesLog.recent maxHistory
+  History <$> newTVarIO (Seq.fromList stored)
+          <*> newTVarIO (maybe 0 ((+ 1) . (.entryId)) (lastMaybe stored))
+          <*> pure entriesLog
+  where lastMaybe xs = if null xs then Nothing else Just (last xs)
 
 
 addEntry :: History -> HistoryEntry -> IO ()
-addEntry h entry = atomically $ modifyTVar' h.entries \s ->
-  let s' = if Seq.length s >= maxHistory then Seq.drop 1 s else s
-   in s' Seq.|> entry
+addEntry h entry = do
+  atomically $ modifyTVar' h.entries \s ->
+    let s' = if Seq.length s >= maxHistory then Seq.drop 1 s else s
+     in s' Seq.|> entry
+  h.log.append entry.timestamp (Aeson.toJSON (StoredEntry entry))
+  -- Now and then, not every time: trimming scans the log.
+  when (entry.entryId `mod` 100 == 0) (h.log.trim keptHistory)
 
 
 getHistory :: History -> IO [HistoryEntry]
@@ -107,7 +129,7 @@ recordHistory sessionId op succeeded = do
   h   <- asks getHistoryHandle
   now <- liftIO time_now
   eid <- liftIO (nextId h)
-  let entry = HistoryEntry { entryId = eid, timestamp = now, sessionId
+  let entry = HistoryEntry { entryId = eid, timestamp = now, session = sessionKey sessionId
                            , operation = op, succeeded }
   liftIO $ addEntry h entry
 
@@ -144,3 +166,52 @@ clientName = takeFileName . decodeCP
 
 clientFullPath :: ClientPath -> String
 clientFullPath = decodeCP
+
+
+-- In the state file: an entry as JSON, its operation by name.
+newtype StoredEntry = StoredEntry HistoryEntry
+
+instance ToJSON StoredEntry where
+  toJSON (StoredEntry e) = object
+    [ "id" .= e.entryId, "time" .= e.timestamp, "session" .= e.session, "ok" .= e.succeeded
+    , "op" .= opName, "target" .= toText target, "args" .= args ]
+    where
+      p (ClientPath c) = Aeson.toJSON c
+      (opName, target, args) = case e.operation of
+        OpRename t a b       -> ("rename" :: Text, t, [p a, p b])
+        OpNewFile t a        -> ("newFile", t, [p a])
+        OpNewFolder t a      -> ("newFolder", t, [p a])
+        OpMove t as b        -> ("move", t, [Aeson.toJSON (map (.unClientPath) as), p b])
+        OpDelete t as        -> ("delete", t, [Aeson.toJSON (map (.unClientPath) as)])
+        OpUpload t a         -> ("upload", t, [p a])
+        OpCopy t n           -> ("copy", t, [Aeson.toJSON n])
+        OpPaste t a ns       -> ("paste", t, [p a, Aeson.toJSON ns])
+        OpShare t a (SharedLinkHash h) -> ("share", t, [p a, Aeson.toJSON h])
+        OpRevokeLink t (SharedLinkHash h) -> ("revokeLink", t, [Aeson.toJSON h])
+
+instance FromJSON StoredEntry where
+  parseJSON = withObject "history entry" \o -> do
+    entryId   <- o .: "id"
+    timestamp <- o .: "time"
+    session   <- o .: "session"
+    succeeded <- o .: "ok"
+    name      <- o .: "op"
+    t         <- o .: "target" >>= either (fail . txt_unpack) pure . parseUrlPiece
+    args      <- o .: "args" :: Aeson.Types.Parser [Aeson.Value]
+    let arg :: FromJSON a => Int -> Aeson.Types.Parser a
+        arg n = maybe (fail "missing argument") parseJSON (listToMaybe (drop n args))
+        cp n = ClientPath <$> arg n
+        cps n = map ClientPath <$> arg n
+    operation <- case name :: Text of
+      "rename"     -> OpRename t <$> cp 0 <*> cp 1
+      "newFile"    -> OpNewFile t <$> cp 0
+      "newFolder"  -> OpNewFolder t <$> cp 0
+      "move"       -> OpMove t <$> cps 0 <*> cp 1
+      "delete"     -> OpDelete t <$> cps 0
+      "upload"     -> OpUpload t <$> cp 0
+      "copy"       -> OpCopy t <$> arg 0
+      "paste"      -> OpPaste t <$> cp 0 <*> arg 1
+      "share"      -> OpShare t <$> cp 0 <*> (SharedLinkHash <$> arg 1)
+      "revokeLink" -> OpRevokeLink t . SharedLinkHash <$> arg 0
+      other        -> fail ("unknown operation " <> txt_unpack other)
+    pure (StoredEntry HistoryEntry { entryId, timestamp, session, operation, succeeded })

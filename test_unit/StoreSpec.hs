@@ -9,6 +9,15 @@ import System.Directory (getTemporaryDirectory, removeFile, doesFileExist)
 import System.FilePath ((</>))
 import Database.SQLite.Simple qualified as Sqlite
 import Test.Hspec
+import Data.ClientPath (ClientPath(..))
+import Data.UUID qualified as UUID
+import Filehub.History qualified as History
+import Filehub.Session.Types (SessionId(..), sessionKey)
+import Target.Types (TargetId(..))
+
+
+tid :: TargetId
+tid = TargetId UUID.nil
 
 
 spec :: Spec
@@ -40,6 +49,25 @@ spec = describe "Filehub.Store.SQLite" do
     s.history.recent 3 `shouldReturn` map Number [8, 9, 10]
     s.history.trim 4
     s.history.recent 100 `shouldReturn` map Number [7, 8, 9, 10]
+    s.close
+
+  it "history lasts: a restart keeps the entries, numbering on, no session id in them" do
+    s <- SQLite.open ":memory:"
+    h1 <- History.newHistory s.history
+    let Just sidUuid = UUID.fromText "5e55105e-0000-4000-8000-000000000001"
+        sid = SessionId sidUuid
+    for_ [1 .. 3 :: Int] \n -> do
+      eid <- History.nextId h1
+      now <- getCurrentTime
+      History.addEntry h1 History.HistoryEntry
+        { entryId = eid, timestamp = now, session = sessionKey sid, succeeded = True
+        , operation = History.OpRename tid (ClientPath "/a") (ClientPath ("/b" <> show n)) }
+    h2 <- History.newHistory s.history
+    entries <- History.getHistory h2
+    map (.operation) entries `shouldBe` [ History.OpRename tid (ClientPath "/a") (ClientPath ("/b" <> show n)) | n <- [3, 2, 1 :: Int] ]
+    History.nextId h2 `shouldReturn` 3
+    raw <- s.history.recent 10
+    any (txt_isInfixOf (UUID.toText sidUuid) . txt_show) raw `shouldBe` False
     s.close
 
   it "a state file lasts, with auto_vacuum on and its schema version set" do

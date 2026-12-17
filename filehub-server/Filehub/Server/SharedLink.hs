@@ -246,8 +246,8 @@ sharedAuthPost sessionId _ SharedLinkAuth { hash = hashText, passcode = submitte
       case link.passcode of
         Nothing ->
           autoIssue sessionId hash link
-        Just (SharedLinkPasscode expected) ->
-          if submittedPasscode == expected
+        Just expected ->
+          if checkPasscode expected submittedPasscode
             then do
               cookie <- performIssue sessionId hash
               when (link.linkType == SingleUse) do
@@ -421,10 +421,11 @@ updateLink _ _ upd = do
     ShareExpiry     -> do
       let hours = maybe 24 id upd.expiryHours
       pure (Expiry (fromIntegral (hours * 3600) `time_add` now))
+  newPasscode <- traverse (hashPasscode . SharedLinkPasscode) upd.passcode
   let modifier :: SharedLink -> SharedLink
       modifier link = link
         { linkType = newLinkType
-        , passcode = SharedLinkPasscode <$> upd.passcode
+        , passcode = newPasscode
         , readonly = upd.readonly
         }
   updateSharedLink upd.hash modifier env.sharedLinkPool

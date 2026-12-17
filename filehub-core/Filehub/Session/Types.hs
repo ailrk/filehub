@@ -2,6 +2,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 module Filehub.Session.Types
   ( SessionId(..)
+  , sessionKey
   , Session(..)
   , Selected(..)
   , Storage(..)
@@ -14,6 +15,9 @@ module Filehub.Session.Types
   )
   where
 
+import Crypto.Hash.SHA256 qualified as SHA256
+import Text.Printf (printf)
+import Data.UUID qualified as UUID
 import Filehub.Prelude
 import Data.ClientPath (AbsPath, ClientPath)
 import Data.File (FileInfo)
@@ -38,6 +42,12 @@ import Web.FormUrlEncoded (FromForm(..), parseAll)
 newtype SessionId = SessionId UUID
   deriving (Show, Eq, Ord)
   deriving newtype (Hashable)
+
+
+-- | How the state file knows a session: a hash of its id. The id is the
+-- cookie, a secret; the file never holds it.
+sessionKey :: SessionId -> Text
+sessionKey (SessionId uuid) = txt_pack (concatMap (printf "%02x") (bs_unpack (SHA256.hash (UUID.toASCIIBytes uuid))))
 
 
 data Session = Session

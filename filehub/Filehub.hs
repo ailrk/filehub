@@ -10,6 +10,8 @@
 module Filehub (main , mainDev)
   where
 
+import Data.Aeson qualified as Aeson
+import Filehub.Auth.Types (authIdFromKey)
 import Filehub.Prelude
 import Cache.InMemory
 import Filehub.ActiveUser qualified as ActiveUser
@@ -22,7 +24,8 @@ import Filehub.Config.Options (Options(..))
 import Filehub.Config.Options qualified as Config.Options
 import Filehub.Config.Toml qualified as Config.Toml
 import Filehub.State qualified as State
-import Filehub.Store (Store(..))
+import Filehub.Store (Store(..), allDocs)
+import Filehub.Store qualified as Store
 import Filehub.Store.SQLite qualified as Store.SQLite
 import Filehub.Env (Env(..))
 import Filehub.GC qualified as GC
@@ -158,13 +161,16 @@ main = Log.withColoredStdoutLogger \logger -> do
       localeVar  <- newTVarIO locale
 
       simpleAuthUserDB <- Auth.Simple.createSimpleAuthUserDB simpleAuthLoginUsers.unSimpleAuthUserRecords
-      sharedLinkPool   <- SharedLink.newShareLinkPool
+      sharedLinkPool   <- SharedLink.newShareLinkPool (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.SharedLinks)
       lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
       cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
       httpManager      <- newTlsManager
-      history          <- History.newHistory
+      history          <- History.newHistory store.history
       rateLimiters     <- RateLimit.newRateLimiters
-      workspaceStates  <- newTVarIO map_empty
+      -- Workspace state per user, as the state file kept it.
+      storedWorkspaces <- allDocs (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Workspaces)
+      workspaceStates  <- newTVarIO $ map_fromList
+        [ (aid, (ver, st)) | (k, StoredWorkspace ver st) <- storedWorkspaces, Just aid <- [authIdFromKey k] ]
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
@@ -253,3 +259,10 @@ mainDev args = do
   hSetBuffering stdout NoBuffering
   hSetBuffering stderr NoBuffering
   withArgs (words args) main
+
+
+-- | A user's workspace state in the state file: { version, state }.
+data StoredWorkspace = StoredWorkspace Int Aeson.Value
+
+instance Aeson.FromJSON StoredWorkspace where
+  parseJSON = Aeson.withObject "workspace" \o -> StoredWorkspace <$> o Aeson..: "version" <*> o Aeson..: "state"

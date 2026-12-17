@@ -7,6 +7,8 @@ module Filehub.Auth.Types
   ( -- * AuthId
     AuthId(..)
   , authIdFromText
+  , authIdKey
+  , authIdFromKey
     -- * Auth
   , Auth(..)
     -- * Simple auth
@@ -59,6 +61,14 @@ import Web.JWT qualified as JWT
 newtype AuthId = AuthId UUID
   deriving (Show, Eq, Ord)
   deriving newtype (Hashable)
+
+
+-- | An AuthId as the state file's key, and back.
+authIdKey :: AuthId -> Text
+authIdKey (AuthId uuid) = UUID.toText uuid
+
+authIdFromKey :: Text -> Maybe AuthId
+authIdFromKey = fmap AuthId . UUID.fromText
 
 
 -- | Derive a stable AuthId from an identity string (username or OIDC sub).

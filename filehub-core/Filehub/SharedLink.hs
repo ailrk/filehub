@@ -3,6 +3,9 @@ module Filehub.SharedLink
   ( SharedLinkType (..)
   , SharedLinkHash (..)
   , SharedLinkPasscode (..)
+  , PasscodeHash
+  , hashPasscode
+  , checkPasscode
   , SharedLinkPermit (..)
   , SharedLinkPermitSet (..)
   , SharedLink (..)
@@ -32,6 +35,11 @@ import Data.UUID.V4 qualified as UUID
 import Data.Vector (Vector)
 import Data.Vector qualified as V
 import Servant (FromHttpApiData(..), ToHttpApiData(..))
+import Crypto.BCrypt qualified as BCrypt
+import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.:?), (.=))
+import Filehub.Sidecar.Shapes (fileInfoFromJSON, fileInfoToJSON)
+import Filehub.Store (Collection(..), allDocs, putDoc)
+import Target.Types (toText)
 
 
 data SharedLinkType
@@ -57,6 +65,11 @@ newtype SharedLinkPasscode = SharedLinkPasscode Text
   deriving (Show, Eq, Ord)
 
 
+-- | A bcrypt hash of a link's passcode.
+newtype PasscodeHash = PasscodeHash ByteString
+  deriving (Show, Eq, Ord)
+
+
 -- | An uuid that proofs the client has the permission to access the shared link.
 -- Once the client authenticated through the passcode, the SharedLinkPermit will be sent to the client as cookie,
 -- hence subsequent requests can skip the authentication process.
@@ -74,7 +87,7 @@ data SharedLink = SharedLink
   , createdAt   :: UTCTime
   , linkType    :: SharedLinkType
   , accessCount :: Int
-  , passcode    :: Maybe SharedLinkPasscode
+  , passcode    :: Maybe PasscodeHash
   , readonly    :: Bool
   , revoked     :: Bool
   , targetId    :: TargetId
@@ -82,7 +95,8 @@ data SharedLink = SharedLink
 
 
 data SharedLinkPool = SharedLinkPool
-  { pool :: TVar (Map SharedLinkHash SharedLink)
+  { pool  :: TVar (Map SharedLinkHash SharedLink)
+  , store :: Collection        -- ^ where the links are kept between runs
   }
 
 
@@ -117,6 +131,7 @@ createSharedLink :: MonadIO m => FileInfo -> TargetId -> SharedLinkType -> Bool 
 createSharedLink file tgtId linkType readonly mPasscode = do
   now <- liftIO time_now
   salt <- liftIO UUID.nextRandom
+  passcode <- traverse hashPasscode mPasscode
   let hash = mkSharedLinkHash (coerce bs_packChars file.path <> bs_packChars (show salt))
   pure SharedLink
     { file        = file
@@ -124,24 +139,38 @@ createSharedLink file tgtId linkType readonly mPasscode = do
     , createdAt   = now
     , linkType    = linkType
     , accessCount = 0
-    , passcode    = mPasscode
+    , passcode    = passcode
     , readonly    = readonly
     , revoked     = False
     , targetId    = tgtId
     }
 
 
+-- | Only a hash of a passcode is kept: the state file holds links.
+hashPasscode :: MonadIO m => SharedLinkPasscode -> m PasscodeHash
+hashPasscode (SharedLinkPasscode p) = liftIO do
+  BCrypt.hashPasswordUsingPolicy BCrypt.slowerBcryptHashingPolicy (txt_encode p)
+    >>= maybe (throwIO (userError "can't hash the passcode")) (pure . PasscodeHash)
+
+
+checkPasscode :: PasscodeHash -> Text -> Bool
+checkPasscode (PasscodeHash h) attempt = BCrypt.validatePassword h (txt_encode attempt)
+
+
+-- The pool is in memory, and every change is written to the state file at
+-- once (Filehub.Store): links last across restarts.
+
 revokeSharedLink :: MonadIO m => SharedLinkHash -> SharedLinkPool -> m ()
-revokeSharedLink hash (SharedLinkPool pool) = atomically do
-  modifyTVar' pool \m -> do
-    map_update (\link -> Just (link { revoked = True })) hash m
+revokeSharedLink hash pool = changed pool [hash] do
+  modifyTVar' pool.pool (map_update (\link -> Just (link { revoked = True })) hash)
 
 
+-- | The link, counting this access; an expired one is gone.
 lookupSharedLink :: MonadIO m => SharedLinkHash -> SharedLinkPool -> m (Maybe SharedLink)
-lookupSharedLink hash (SharedLinkPool pool) = do
+lookupSharedLink hash pool = do
   now <- liftIO time_now
-  atomically do
-    m <- readTVar pool
+  changed pool [hash] do
+    m <- readTVar pool.pool
     case map_lookup hash m of
       Just link@SharedLink { linkType, accessCount } -> do
         case linkType of
@@ -149,59 +178,115 @@ lookupSharedLink hash (SharedLinkPool pool) = do
           Expiry date -> do
             if date < now
                then do
-                 writeTVar pool (map_delete hash m)
+                 writeTVar pool.pool (map_delete hash m)
                  pure Nothing
                else do
                  let newLink = link { accessCount = accessCount + 1}
-                 writeTVar pool (map_insert hash newLink m)
+                 writeTVar pool.pool (map_insert hash newLink m)
                  pure (Just newLink)
           Indefinite -> do
             let newLink = link { accessCount = accessCount + 1}
-            writeTVar pool (map_insert hash newLink m)
+            writeTVar pool.pool (map_insert hash newLink m)
             pure (Just newLink)
       Nothing -> pure Nothing
 
 
 getSharedLink :: MonadIO m => SharedLinkHash -> SharedLinkPool -> m (Maybe SharedLink)
-getSharedLink hash (SharedLinkPool pool) =
-  map_lookup hash <$> atomically (readTVar pool)
+getSharedLink hash pool =
+  map_lookup hash <$> atomically (readTVar pool.pool)
 
 
 getAllSharedLinks :: MonadIO m => SharedLinkPool -> m [SharedLink]
-getAllSharedLinks (SharedLinkPool pool) =
-  map_elems <$> atomically (readTVar pool)
+getAllSharedLinks pool =
+  map_elems <$> atomically (readTVar pool.pool)
 
 
 consumeSharedLink :: MonadIO m => SharedLinkHash -> SharedLinkPool -> m ()
-consumeSharedLink hash (SharedLinkPool pool) = atomically do
-  modifyTVar' pool $ map_adjust (\l -> l { accessCount = l.accessCount + 1 }) hash
+consumeSharedLink hash pool = changed pool [hash] do
+  modifyTVar' pool.pool $ map_adjust (\l -> l { accessCount = l.accessCount + 1 }) hash
 
 
 updateSharedLink :: MonadIO m => SharedLinkHash -> (SharedLink -> SharedLink) -> SharedLinkPool -> m ()
-updateSharedLink hash f (SharedLinkPool pool) = atomically do
-  modifyTVar' pool (map_adjust f hash)
+updateSharedLink hash f pool = changed pool [hash] do
+  modifyTVar' pool.pool (map_adjust f hash)
 
 
 addSharedLink :: MonadIO m => SharedLink -> SharedLinkPool -> m ()
-addSharedLink link (SharedLinkPool pool) = atomically do
-  modifyTVar' pool (map_insert link.hash link)
+addSharedLink link pool = changed pool [link.hash] do
+  modifyTVar' pool.pool (map_insert link.hash link)
 
 
-newShareLinkPool :: MonadIO m => m SharedLinkPool
-newShareLinkPool = do
-  tvar <- newTVarIO mempty
-  pure $ SharedLinkPool tvar
+-- | The pool, with the links the store kept.
+newShareLinkPool :: MonadIO m => (Text -> IO ()) -> Collection -> m SharedLinkPool
+newShareLinkPool warn store = liftIO do
+  links <- allDocs warn store
+  tvar <- newTVarIO (map_fromList [ (l.hash, l) | (_, StoredLink l) <- links ])
+  pure SharedLinkPool { pool = tvar, store }
 
 
+-- | Revoked and expired links go.
 gcSweep :: MonadIO m => SharedLinkPool -> m ()
-gcSweep (SharedLinkPool pool) = do
+gcSweep pool = do
   now <- liftIO time_now
-  atomically $ modifyTVar' pool $ map_filter \link ->
-    not link.revoked &&
-    case link.linkType of
-      SingleUse   -> True
-      Indefinite  -> True
-      Expiry date -> date > now
+  let keep link = not link.revoked && case link.linkType of
+        SingleUse   -> True
+        Indefinite  -> True
+        Expiry date -> date > now
+  gone <- atomically do
+    m <- readTVar pool.pool
+    let (kept, dropped) = map_partition keep m
+    writeTVar pool.pool kept
+    pure (map_keys dropped)
+  liftIO $ for_ gone \(SharedLinkHash h) -> pool.store.delete h
+
+
+-- | Run a change, then write the links it touched as they are now (or
+-- delete them from the store, if they're gone).
+changed :: MonadIO m => SharedLinkPool -> [SharedLinkHash] -> STM a -> m a
+changed pool hashes stm = liftIO do
+  (r, now) <- atomically do
+    r <- stm
+    m <- readTVar pool.pool
+    pure (r, [ (h, map_lookup h m) | h <- hashes ])
+  for_ now \(SharedLinkHash h, mLink) -> case mLink of
+    Just l  -> putDoc pool.store h (StoredLink l)
+    Nothing -> pool.store.delete h
+  pure r
+
+
+newtype StoredLink = StoredLink SharedLink
+
+instance ToJSON StoredLink where
+  toJSON (StoredLink l) = object
+    [ "file"        .= fileInfoToJSON l.file
+    , "hash"        .= coerce @_ @Text l.hash
+    , "createdAt"   .= l.createdAt
+    , "type"        .= case l.linkType of { SingleUse -> "single" :: Text; Expiry _ -> "expiry"; Indefinite -> "indefinite" }
+    , "expires"     .= case l.linkType of { Expiry t -> Just t; _ -> Nothing }
+    , "accessCount" .= l.accessCount
+    , "passcode"    .= fmap (\(PasscodeHash h) -> txt_decode h) l.passcode
+    , "readonly"    .= l.readonly
+    , "revoked"     .= l.revoked
+    , "target"      .= toText l.targetId
+    ]
+
+instance FromJSON StoredLink where
+  parseJSON = withObject "shared link" \o -> do
+    file        <- o .: "file" >>= either (fail . txt_unpack) pure . fileInfoFromJSON
+    hash        <- SharedLinkHash <$> o .: "hash"
+    createdAt   <- o .: "createdAt"
+    kind        <- o .: "type"
+    linkType    <- case kind :: Text of
+      "single"     -> pure SingleUse
+      "indefinite" -> pure Indefinite
+      "expiry"     -> Expiry <$> o .: "expires"
+      other        -> fail ("unknown link type " <> txt_unpack other)
+    accessCount <- o .: "accessCount"
+    passcode    <- fmap (PasscodeHash . txt_encode) <$> o .:? "passcode"
+    readonly    <- o .: "readonly"
+    revoked     <- o .: "revoked"
+    targetId    <- o .: "target" >>= either (fail . txt_unpack) pure . parseUrlPiece
+    pure (StoredLink SharedLink { file, hash, createdAt, linkType, accessCount, passcode, readonly, revoked, targetId })
 
 
 newSharedLinkPermit :: MonadIO m => m SharedLinkPermit

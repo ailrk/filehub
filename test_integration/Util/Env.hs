@@ -18,6 +18,7 @@ import Filehub.Session qualified as Session
 import Filehub.SharedLink qualified as SharedLink
 import Filehub.Theme (Theme(..))
 import Filehub.Store.SQLite qualified as Store.SQLite
+import Filehub.Store (Store(..), CollectionName(..))
 import LockManager.Local qualified
 import Log (mkLogger, LogMessage(..), Logger, LogLevel (..))
 import Network.HTTP.Client.TLS (newTlsManager)
@@ -41,9 +42,10 @@ defaultEnv = do
                                   }
                                 )
                               ]
-  sharedLinkPool <- SharedLink.newShareLinkPool
+  store          <- Store.SQLite.open ":memory:"
+  sharedLinkPool <- SharedLink.newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
   rateLimiters   <- RateLimit.newRateLimiters
-  history        <- History.newHistory
+  history        <- History.newHistory store.history
   themeVar       <- newTVarIO Dark
   localeVar      <- newTVarIO EN
   pluginsVar     <- newTVarIO []
@@ -51,7 +53,6 @@ defaultEnv = do
   addedJsVar     <- newTVarIO []
   dynTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
-  store          <- Store.SQLite.open ":memory:"
   let env =
         Env
           { port              = 0

@@ -19,7 +19,8 @@ import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Database.SQLite.Simple (Connection, Only(..), Query(..))
 import Database.SQLite.Simple qualified as Sqlite
 import Filehub.Store
-import UnliftIO.Directory (createDirectoryIfMissing, emptyPermissions, setOwnerReadable, setOwnerWritable, setPermissions)
+import UnliftIO.Directory (createDirectoryIfMissing)
+import System.Posix.Files (ownerReadMode, ownerWriteMode, setFileMode, unionFileModes)
 import System.FilePath (takeDirectory)
 
 
@@ -32,7 +33,7 @@ open path = do
   -- It holds sessions and share links: only Filehub's user may read it (its
   -- -wal and -shm files are made with the same permissions).
   when (path /= ":memory:") $
-    setPermissions path (setOwnerReadable True (setOwnerWritable True emptyPermissions))
+    setFileMode path (ownerReadMode `unionFileModes` ownerWriteMode)
   -- Before any table: auto_vacuum can only be chosen for an empty file.
   Sqlite.execute_ conn "PRAGMA auto_vacuum = FULL"
   Sqlite.execute_ conn "PRAGMA journal_mode = WAL"

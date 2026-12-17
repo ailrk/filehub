@@ -1,5 +1,7 @@
 module Test.SharedLink (spec) where
 
+import Filehub.Store (Store(..), CollectionName(..))
+import Filehub.Store.SQLite qualified as Store.SQLite
 import Filehub.Prelude
 import Data.Time (getCurrentTime, addUTCTime)
 import Data.ClientPath (AbsPath(..))
@@ -58,28 +60,43 @@ spec = do
       l2 <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
       l1.hash `shouldNotBe` l2.hash
 
-    it "passcode is stored as supplied" do
-      let pc = Just (SharedLinkPasscode "secret")
-      link <- createSharedLink sampleFile dummyTargetId Indefinite False pc
-      link.passcode `shouldBe` pc
+    it "a passcode is kept only as a hash, which checks the passcode" do
+      link <- createSharedLink sampleFile dummyTargetId Indefinite False (Just (SharedLinkPasscode "secret"))
+      fmap (`checkPasscode` "secret") link.passcode `shouldBe` Just True
+      fmap (`checkPasscode` "wrong") link.passcode `shouldBe` Just False
+
+    it "links last: a new pool over the same store has them, as they were" do
+      store <- Store.SQLite.open ":memory:"
+      pool1 <- newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
+      link <- createSharedLink sampleFile dummyTargetId Indefinite True (Just (SharedLinkPasscode "pw"))
+      addSharedLink link pool1
+      _ <- lookupSharedLink link.hash pool1          -- one access
+      revoked <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
+      addSharedLink revoked pool1
+      revokeSharedLink revoked.hash pool1
+      gcSweep pool1                                  -- the revoked one goes, from the store too
+      pool2 <- newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
+      links <- getAllSharedLinks pool2
+      map (\l -> (l.hash, l.accessCount, l.readonly, l.file.path)) links `shouldBe` [(link.hash, 1, True, sampleFile.path)]
+      fmap (`checkPasscode` "pw") . (.passcode) <$> listToMaybe links `shouldBe` Just (Just True)
 
 
   describe "SharedLinkPool" do
 
     it "empty pool returns Nothing on lookup" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       result <- lookupSharedLink (SharedLinkHash "nosuchkey") pool
       isNothing result `shouldBe` True
 
     it "SingleUse: lookup returns the link" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       link <- createSharedLink sampleFile dummyTargetId SingleUse False Nothing
       insertLink pool link
       result <- lookupSharedLink link.hash pool
       isJust result `shouldBe` True
 
     it "SingleUse: pool does not auto-consume — repeated lookups still return the link" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       link <- createSharedLink sampleFile dummyTargetId SingleUse False Nothing
       insertLink pool link
       _ <- lookupSharedLink link.hash pool
@@ -87,7 +104,7 @@ spec = do
       isJust result `shouldBe` True
 
     it "Indefinite: repeated lookups all return the link" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       link <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
       insertLink pool link
       r1 <- lookupSharedLink link.hash pool
@@ -96,7 +113,7 @@ spec = do
       isJust r2 `shouldBe` True
 
     it "Indefinite: accessCount increments on each lookup" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       link <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
       insertLink pool link
       _ <- lookupSharedLink link.hash pool
@@ -107,7 +124,7 @@ spec = do
         Just l  -> l.accessCount `shouldBe` 2
 
     it "Expiry: past expiry date returns Nothing" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       now  <- getCurrentTime
       let past = addUTCTime (-3600) now
       link <- createSharedLink sampleFile dummyTargetId (Expiry past) False Nothing
@@ -116,7 +133,7 @@ spec = do
       isNothing result `shouldBe` True
 
     it "Expiry: future expiry date returns the link" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       now  <- getCurrentTime
       let future = addUTCTime 3600 now
       link <- createSharedLink sampleFile dummyTargetId (Expiry future) False Nothing
@@ -125,7 +142,7 @@ spec = do
       isJust result `shouldBe` True
 
     it "revokeSharedLink sets revoked = True in the pool" do
-      pool <- newShareLinkPool
+      pool <- freshPool
       link <- createSharedLink sampleFile dummyTargetId Indefinite False Nothing
       insertLink pool link
       revokeSharedLink link.hash pool
@@ -145,8 +162,14 @@ dummyTargetId :: TargetId
 dummyTargetId = TargetId UUID.nil
 
 insertLink :: MonadIO m => SharedLinkPool -> SharedLink -> m ()
-insertLink (SharedLinkPool poolVar) link =
-  atomically $ modifyTVar' poolVar (map_insert link.hash link)
+insertLink pool link =
+  atomically $ modifyTVar' pool.pool (map_insert link.hash link)
 
 poolMap :: MonadIO m => SharedLinkPool -> m (Map.Map SharedLinkHash SharedLink)
-poolMap (SharedLinkPool poolVar) = atomically (readTVar poolVar)
+poolMap pool = atomically (readTVar pool.pool)
+
+
+freshPool :: IO SharedLinkPool
+freshPool = do
+  store <- Store.SQLite.open ":memory:"
+  newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
