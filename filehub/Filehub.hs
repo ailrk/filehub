@@ -42,7 +42,7 @@ import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
 import Log (logInfo_, logAttention_, runLogT)
-import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin)
+import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin, stopPlugin)
 import Control.Handle.Cache qualified as Cache
 import Control.Handle.EvtLog qualified as EvtLog
 import Control.Handle.LockManager qualified as LockManager
@@ -123,90 +123,93 @@ main = Log.withColoredStdoutLogger \logger -> do
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: never the dynamic config Settings writes
 
-  env <- do
-    sessionPool    <- Session.newPool
-    activeUserPool <- ActiveUser.new
+  -- Stopped as Filehub stops (Ctrl+C included), while the logger is still there:
+  -- otherwise their supervisors outlive it, and start them again.
+  flip finally (traverse_ stopPlugin backendPluginsList) do
+    env <- do
+      sessionPool    <- Session.newPool
+      activeUserPool <- ActiveUser.new
 
-    -- Home virtual target — always present, always first
-    let homeTarget = newHomeTarget
-    let homeEntry = (getTargetId (AnyTarget homeTarget), AnyTarget homeTarget)
+      -- Home virtual target — always present, always first
+      let homeTarget = newHomeTarget
+      let homeEntry = (getTargetId (AnyTarget homeTarget), AnyTarget homeTarget)
 
-    -- Static targets from CLI + file config
-    targetsList    <- runLogT "targets" logger verbosity
-                        $ fromTargetConfig backendPluginsList targetConfigs.unTargets
-    let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
+      -- Static targets from CLI + file config
+      targetsList    <- runLogT "targets" logger verbosity
+                          $ fromTargetConfig backendPluginsList targetConfigs.unTargets
+      let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
 
-    -- Dynamic targets previously saved by the settings UI
-    dynTargetsList <- runLogT "targets" logger verbosity
-                        $ fromTargetConfig backendPluginsList dynFileConfig.targets.unTargets
-    targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
-    dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
+      -- Dynamic targets previously saved by the settings UI
+      dynTargetsList <- runLogT "targets" logger verbosity
+                          $ fromTargetConfig backendPluginsList dynFileConfig.targets.unTargets
+      targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
+      dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
 
-    let basePlugins = plugins.unStaticPlugins
-    let dynPlugins  = dynFileConfig.plugins.unStaticPlugins
-    pluginsVar      <- newTVarIO (basePlugins ++ dynPlugins)
-    dynPluginsVar   <- newTVarIO dynPlugins
-    addedJsVar      <- newTVarIO dynFileConfig.jsPlugins
+      let basePlugins = plugins.unStaticPlugins
+      let dynPlugins  = dynFileConfig.plugins.unStaticPlugins
+      pluginsVar      <- newTVarIO (basePlugins ++ dynPlugins)
+      dynPluginsVar   <- newTVarIO dynPlugins
+      addedJsVar      <- newTVarIO dynFileConfig.jsPlugins
 
-    themeVar   <- newTVarIO theme
-    localeVar  <- newTVarIO locale
+      themeVar   <- newTVarIO theme
+      localeVar  <- newTVarIO locale
 
-    simpleAuthUserDB <- Auth.Simple.createSimpleAuthUserDB simpleAuthLoginUsers.unSimpleAuthUserRecords
-    sharedLinkPool   <- SharedLink.newShareLinkPool
-    lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
-    cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
-    httpManager      <- newTlsManager
-    evtLogHandle     <- EvtLog.initialize "" 100
-    history          <- History.newHistory
-    rateLimiters     <- RateLimit.newRateLimiters
-    workspaceStates  <- newTVarIO map_empty
+      simpleAuthUserDB <- Auth.Simple.createSimpleAuthUserDB simpleAuthLoginUsers.unSimpleAuthUserRecords
+      sharedLinkPool   <- SharedLink.newShareLinkPool
+      lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
+      cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
+      httpManager      <- newTlsManager
+      evtLogHandle     <- EvtLog.initialize "" 100
+      history          <- History.newHistory
+      rateLimiters     <- RateLimit.newRateLimiters
+      workspaceStates  <- newTVarIO map_empty
 
-    let persistCallback = buildPersistCallback
-          dynamicConfigPath themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar
+      let persistCallback = buildPersistCallback
+            dynamicConfigPath themeVar localeVar dynPluginsVar addedJsVar dynTargetsVar
 
-    pure Env
-      { port              = port
-      , theme             = themeVar
-      , sessionPool       = sessionPool
-      , sessionDuration   = time_fromSeconds (60 * 60)
-      , targets           = targetsVar
-      , readOnly          = readOnly
-      , locale            = localeVar
-      , logger            = logger
-      , logLevel          = verbosity
-      , enableWAILog      = True
-      , customThemeDark   = (.unCustomThemeDark) <$> customThemeDark
-      , customThemeLight  = (.unCustomThemeLight) <$> customThemeLight
-      , simpleAuthUserDB  = simpleAuthUserDB
-      , oidcAuthProviders = OIDCAuthProviders (oidcAuthProviders.unOidcAuthProviders)
-      , sharedLinkPool    = sharedLinkPool
-      , activeUsers       = activeUserPool
-      , httpManager       = httpManager
-      , cache             = cache
-      , lockManager       = lockManager
-      , evtLogHandle      = evtLogHandle
-      , history           = history
-      , basePlugins       = basePlugins
-      , plugins           = pluginsVar
-      , dynamicPlugins    = dynPluginsVar
-      , addedJsPlugins    = addedJsVar
-      , backendPlugins    = backendPluginsList
-      , dynamicTargets    = dynTargetsVar
-      , staticTargetIds   = staticTids
-      , persistDynConfig  = persistCallback
-      , dynamicConfigPath = dynamicConfigPath
-      , rateLimiters      = rateLimiters
-      , pluginJsFiles     = jsFileContents
-      , workspaceStates   = workspaceStates
-      }
+      pure Env
+        { port              = port
+        , theme             = themeVar
+        , sessionPool       = sessionPool
+        , sessionDuration   = time_fromSeconds (60 * 60)
+        , targets           = targetsVar
+        , readOnly          = readOnly
+        , locale            = localeVar
+        , logger            = logger
+        , logLevel          = verbosity
+        , enableWAILog      = True
+        , customThemeDark   = (.unCustomThemeDark) <$> customThemeDark
+        , customThemeLight  = (.unCustomThemeLight) <$> customThemeLight
+        , simpleAuthUserDB  = simpleAuthUserDB
+        , oidcAuthProviders = OIDCAuthProviders (oidcAuthProviders.unOidcAuthProviders)
+        , sharedLinkPool    = sharedLinkPool
+        , activeUsers       = activeUserPool
+        , httpManager       = httpManager
+        , cache             = cache
+        , lockManager       = lockManager
+        , evtLogHandle      = evtLogHandle
+        , history           = history
+        , basePlugins       = basePlugins
+        , plugins           = pluginsVar
+        , dynamicPlugins    = dynPluginsVar
+        , addedJsPlugins    = addedJsVar
+        , backendPlugins    = backendPluginsList
+        , dynamicTargets    = dynTargetsVar
+        , staticTargetIds   = staticTids
+        , persistDynConfig  = persistCallback
+        , dynamicConfigPath = dynamicConfigPath
+        , rateLimiters      = rateLimiters
+        , pluginJsFiles     = jsFileContents
+        , workspaceStates   = workspaceStates
+        }
 
-  _gc <- GC.start 60
-    [ Session.sweepPool env.sessionPool
-    , SharedLink.gcSweep env.sharedLinkPool
-    , RateLimit.sweepAll env.rateLimiters
-    ]
+    _gc <- GC.start 60
+      [ Session.sweepPool env.sessionPool
+      , SharedLink.gcSweep env.sharedLinkPool
+      , RateLimit.sweepAll env.rateLimiters
+      ]
 
-  go env `catch` handler
+    go env `catch` handler
   where
     go env = do
       putStr "[Filehub server is up and running]\n" >> hFlush stdout

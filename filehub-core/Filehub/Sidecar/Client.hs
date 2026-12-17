@@ -110,7 +110,10 @@ startTimeout      = 15 * 1000000
 
 -- | Start a plugin and shake hands. Left says why it couldn't.
 startPlugin :: (Text -> IO ()) -> PluginConfig -> IO (Either Text Plugin)
-startPlugin logLine cfg = do
+startPlugin logLine0 cfg = do
+  stopVar <- newTVarIO False
+  -- Once Filehub is stopping, its logger may be gone: lines from a dying plugin go nowhere.
+  let logLine t = readTVarIO stopVar >>= \stopping -> unless stopping (void (tryAny (logLine0 t)))
   started <- spawn logLine cfg
   case started of
     Left e -> pure (Left e)
@@ -121,7 +124,6 @@ startPlugin logLine cfg = do
         Right manifest -> do
           connVar   <- newTVarIO (Just c)
           openedVar <- newTVarIO mempty
-          stopVar   <- newTVarIO False
           let plugin = Plugin { config = cfg, manifest, conn = connVar, opened = openedVar, log = logLine, stopping = stopVar }
           _ <- forkIO (supervise plugin c)
           pure (Right plugin)
@@ -140,10 +142,15 @@ supervise plugin c = do
       unless stop do
         plugin.log [i|backend plugin "#{nameOf plugin}" stopped; starting it again in #{backoff} s|]
         threadDelay (backoff * 1000000)
-        started <- reconnect
-        case started of
-          Right c' -> atomically (writeTVar plugin.conn (Just c')) >> supervise plugin c'
-          Left e   -> plugin.log e >> restart (min 60 (backoff * 2))
+        -- Filehub may have stopped while this waited, or while it was starting.
+        stopNow <- readTVarIO plugin.stopping
+        unless stopNow do
+          started <- reconnect
+          stopLate <- readTVarIO plugin.stopping
+          case started of
+            Right c' | stopLate -> stopConnection c'
+                     | otherwise -> atomically (writeTVar plugin.conn (Just c')) >> supervise plugin c'
+            Left e   -> plugin.log e >> restart (min 60 (backoff * 2))
 
     -- Start it, shake hands, reopen the targets it had.
     reconnect = spawn plugin.log plugin.config >>= \case
