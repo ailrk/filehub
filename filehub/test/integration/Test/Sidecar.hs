@@ -184,11 +184,15 @@ spec = describe "Backend plugins" do
     setEnv "FILEHUB_TEST_ALLOWED" "1"
     setEnv "FILEHUB_TEST_SECRET" "2"
     cmd <- patched "import os; folder.METHODS['target/open'] = lambda p: {'name': 'env', 'location': ','.join(sorted(os.environ))}"
-    withPlugin cmd ["FILEHUB_TEST_ALLOWED"] \p -> do
-      Right t <- open env p "/"
-      let seen = maybe [] (txt_splitOn "," . (.location)) (targetDisplay t)
-      ("FILEHUB_TEST_ALLOWED" `elem` seen, "FILEHUB_TEST_SECRET" `elem` seen) `shouldBe` (True, False)
-      all (`elem` ["FILEHUB_TEST_ALLOWED", "PATH", "HOME", "LC_CTYPE"]) seen `shouldBe` True
+    let seenWith allowed = withPlugin cmd allowed \p -> do
+          Right t <- open env p "/"
+          pure (maybe [] (txt_splitOn "," . (.location)) (targetDisplay t))
+    -- With nothing named: only PATH, HOME and what the interpreter sets for
+    -- itself (LC_CTYPE, Nix's PYTHONNOUSERSITE, …). Naming one adds just it.
+    bare   <- seenWith []
+    named  <- seenWith ["FILEHUB_TEST_ALLOWED"]
+    filter (`elem` ["FILEHUB_TEST_ALLOWED", "FILEHUB_TEST_SECRET"]) bare `shouldBe` []
+    filter (`notElem` bare) named `shouldBe` ["FILEHUB_TEST_ALLOWED"]
 
   it "a plugin that crashes is started again, its targets reopened" do
     env <- defaultEnv
