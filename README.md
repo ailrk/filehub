@@ -13,8 +13,10 @@ It's a single binary with no database. Configure it with command line flags or a
 
 ## What it does
 
-- **Local folders, S3 buckets and WebDAV servers in one place.** Each one shows up as a
-  tab in the sidebar. S3 buckets are browsed by folder, like a normal disk.
+- **Local folders, S3 buckets, WebDAV servers and Google Drive in one place.** Each one
+  shows up as a tab in the sidebar. S3 buckets are browsed by folder, like a normal disk.
+- **Backend plugins** for any other storage: a program in any language that Filehub
+  starts and talks to over stdin and stdout.
 - **The usual file operations:** upload (button or drag and drop), new file or folder,
   rename, delete, copy, cut and paste, drag files into folders. Copy and paste works
   between folders and buckets too.
@@ -147,8 +149,9 @@ reported right away. Usage shows in the sidebar if the server reports a quota.
 
 ### Backend plugins
 
-For storage Filehub doesn't support natively, a **backend plugin** adds a target type: a
-program Filehub starts and talks to over its stdin and stdout. It can be written in any
+For storage Filehub doesn't support natively, a **backend plugin** (a *sidecar*, in the
+code: `Filehub.Sidecar.*`) adds a target type: a program Filehub starts and talks to over
+its stdin and stdout. It can be written in any
 language. [`examples/backend-plugin/folder.py`](examples/backend-plugin/folder.py) is a
 complete one in about 250 lines of standard-library Python.
 
@@ -471,6 +474,9 @@ The NixOS module runs one systemd service per entry in `services.filehub`:
 ```
 
 `extraConfigs` adds more TOML files, and `plugins` declares TOML plugins in Nix.
+`backendPlugins` declares [backend plugins](#backend-plugins), and `gdrive.enable` with
+`gdrive.targets` adds [Google Drive](#google-drive). `nix build .#filehub-gdrive` builds the
+Drive plugin on its own.
 
 ## Development
 
