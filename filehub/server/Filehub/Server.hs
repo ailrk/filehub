@@ -90,6 +90,7 @@ server env = Api
   , listen                = Filehub.Server.Notification.listen
   , loginPage             = Filehub.Server.Login.loginPage
   , loginToggleTheme      = Filehub.Server.Login.loginToggleTheme
+  , setup                 = Filehub.Server.Login.setup
   , loginAuthSimple       = Filehub.Server.Login.loginAuthSimple
   , loginAuthOIDCRedirect = Filehub.Server.Login.loginAuthOIDCRedirect
   , loginAuthOIDCCallback = Filehub.Server.Login.loginAuthOIDCCallback

@@ -5,7 +5,7 @@ module Filehub.Server.History (history) where
 import Filehub.Prelude
 import Control.Monad.Reader (ask)
 import Filehub.Access (User(..))
-import Filehub.Auth.Types (SimpleAuthUserDB(..), Username(..), authIdFromText, authIdKey)
+import Filehub.Auth.Types (authIdKey)
 import Filehub.Env (Env(..), hasNoLogin)
 import Filehub.Handler (ConfirmLogin)
 import Filehub.History (HistoryEntry(..), getHistory)
@@ -31,11 +31,7 @@ history sessionId _ = do
   (locale, me) <- withSession sessionId \s -> pure (s.locale, authIdKey <$> s.authId)
   entries <- liftIO (getHistory env.history)
   let labelOf tid = fromMaybe "?" (lookup tid targets >>= \t -> Just (targetLabel t))
-      SimpleAuthUserDB logins = env.simpleAuthUserDB
-      -- Who an entry's user is: someone an admin made, or a login of the config.
-      names = map_fromList $
-        [ (authIdKey (authIdFromText n), n) | Username n <- map_keys logins ]
-        <> [ (authIdKey aid, u.name) | (aid, u) <- map_toList users ]
+      names = map_fromList [ (authIdKey aid, u.name) | (aid, u) <- map_toList users ]
       whoOf e = maybe "" (\k -> map_findWithDefault "(removed user)" k names) e.user
   pure if admin
     -- An admin sees everyone's, and whose each is (where there are logins at all).

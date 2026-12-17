@@ -199,7 +199,7 @@ linkStorage link target = do
   let scope  = Only [(link.file.path, Set.fromList [List, Read])]
       makers = case link.creator of
         Nothing  -> Everything
-        Just aid -> accessFor (hasNoLogin env) env.configAdmins users (Just aid) link.targetId (targetRoot target)
+        Just aid -> accessFor (hasNoLogin env) users (Just aid) link.targetId (targetRoot target)
   unless (allows makers Share link.file.path) do
     throwIO (HTTPError err403 { errBody = "This link no longer works: whoever made it may not share this any more" })
   guardStorage scope . guardStorage makers <$> targetStorageOf target

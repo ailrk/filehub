@@ -18,7 +18,9 @@ import Filehub.Session (SessionId(..), Session(..), withSession, modifySession, 
 import Filehub.Template (runTemplate, TemplateContext(..), makeTemplateContext)
 import Filehub.Template.Login qualified as Template.Login
 import Filehub.Theme qualified as Theme
-import Filehub.Types (LoginForm(..) , FilehubEvent (..))
+import Filehub.Types (LoginForm(..), SetupForm(..), FilehubEvent (..))
+import Filehub.Access (User(..))
+import Filehub.Users qualified as Users
 import Log (logInfo_, logAttention_)
 import Lucid hiding (for_)
 import Network.HTTP.Types.Header (hLocation)
@@ -86,6 +88,30 @@ loginAuthSimple sessionId _ scheme form@(LoginForm username _) =  do
 
     Nothing -> do
       noHeader . noHeader <$> (pure failed)
+
+
+-- | The setup page's form: make the first admin (or one more, when
+-- recovering), and log them in if they have a password. An admin who signs
+-- in through OIDC is sent to the login page to do that.
+setup :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> SetupForm
+      -> Filehub (Headers '[ Header "Set-Cookie" SetCookie, Header "HX-Redirect" Text ] (Html ()))
+setup sessionId confirm scheme form = do
+  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  ctx      <- makeTemplateContext sessionId targetId
+  let refused why = noHeader . noHeader <$> pure (runTemplate ctx (Template.Login.loginFailed (Just (txt_pack why))))
+      name = txt_strip form.name
+  -- An email makes an admin who signs in through OIDC; else a password one.
+  password <- if isJust form.email then pure Nothing else traverse Users.hashPassword form.password
+  made <- Users.setUp form.secret User
+    { name, email = txt_toLower . txt_strip <$> form.email, provider = Nothing, password, admin = True, grants = [] }
+  case (made, form.password) of
+    (Left why, _) -> refused why
+    (Right _, Just p) | isNothing form.email -> do
+      logInfo_ [i|[st7up1] Admin #{name} made with the setup secret|]
+      loginAuthSimple sessionId confirm scheme (LoginForm name p)
+    (Right _, _) -> do
+      logInfo_ [i|[st7up1] Admin #{name} made with the setup secret|]
+      noHeader . addHeader "/login" <$> pure mempty
 
 
 loginAuthOIDCRedirect :: SessionId -> ConfirmRateLimitLogin -> Text -> Filehub NoContent

@@ -18,7 +18,8 @@ import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
 import Filehub.Desktop (setDesktop)
 import Data.Aeson.Types (parseEither)
 import Filehub.Access (Grant(..), User(..), rightName)
-import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), SimpleAuthUserDB(..), Username(..), authIdFromKey, authIdKey)
+import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), authIdFromKey, authIdKey)
+import Filehub.Env (hasNoLogin)
 import Filehub.Backend (TargetDisplay(..), targetDisplay)
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
@@ -33,15 +34,14 @@ import Target.Types (toText)
 
 
 -- | Everything the plugin shows: the users, the targets a grant can name,
--- the rights there are, and the config's own admins (not to be edited).
+-- and the rights there are.
 adminState :: SessionId -> ConfirmLogin -> Filehub Value
 adminState sessionId _ = do
   requireAdmin sessionId
   env     <- ask
   users   <- readTVarIO env.users
   targets <- readTVarIO env.targets
-  let SimpleAuthUserDB logins = env.simpleAuthUserDB
-      shown s = object [ "browser" .= s.browser, "device" .= s.device, "address" .= s.address
+  let shown s = object [ "browser" .= s.browser, "device" .= s.device, "address" .= s.address
                        , "lastSeen" .= s.lastSeen, "current" .= s.current ]
   -- Where each user is signed in right now.
   signedIn <- map_fromList <$> for (map_keys users) \aid -> (aid,) . map shown <$> sessionsOf sessionId aid
@@ -49,21 +49,13 @@ adminState sessionId _ = do
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
-                 -- Made before the config had a login of the same name: now
-                 -- that login, with no way in of their own.
-                 , "shadowed" .= (isNothing u.email && map_member (Username u.name) logins)
                  , "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
-    , "configAdmins" .= [ name | Username name <- map_keys logins ]
-    -- Everyone who can be put on a shared desktop (Filehub.Desktop), and
-    -- which one they're on: the config's logins, then the users made here.
+    -- Who is on which shared desktop (Filehub.Desktop).
     , "people" .=
-        [ object [ "id" .= authIdKey aid, "name" .= name, "desktop" .= map_lookup aid desktops ]
-        | (aid, name) <- map_toList . map_fromList $
-            -- By id, so someone who is both (see "shadowed") is listed once, as the config's.
-            [ (aid, u.name) | (aid, u) <- map_toList users ]
-            <> [ (Users.passwordUserId name, name) | Username name <- map_keys logins ] ]
+        [ object [ "id" .= authIdKey aid, "name" .= u.name, "desktop" .= map_lookup aid desktops ]
+        | (aid, u) <- map_toList users ]
     -- The OIDC providers a user can be made for.
     , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
     , "targets" .=
@@ -83,8 +75,10 @@ adminPutUser sessionId login body = do
   env   <- ask
   users <- readTVarIO env.users
   form  <- either (bad . ("Bad request: " <>)) pure (parseEither parser body)
-  let SimpleAuthUserDB logins = env.simpleAuthUserDB
-      name  = txt_strip form.name
+  -- Without logins everyone is an admin: users made then would lock everyone
+  -- out at the next start, with no admin among them and no secret to make one.
+  when (hasNoLogin env) (bad "Filehub isn't asking for logins: set setup_secret in the config, and make the first admin with it")
+  let name  = txt_strip form.name
       email = txt_toLower . txt_strip <$> mfilter (not . txt_null . txt_strip) form.email
   existing <- case form.id of
     Nothing -> pure Nothing
@@ -99,15 +93,15 @@ adminPutUser sessionId login body = do
       -- The name is what a password user logs in with, and who an OIDC user
       -- is shown as: it stays as made.
       when (name /= u.name) (bad "A user's name can't be changed: remove them and add them again")
+      when (not form.admin && Users.isLastAdmin users aid) (bad "This is the only admin: make someone else an admin first")
       pure aid
     Nothing -> do
       when (isJust email && maybe False (`notElem` map (.name) providers) provider) (bad "No such OIDC provider")
       let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
-      when (isNothing email && map_member (Username name) logins) (bad "That name is a login of the config file")
       when (map_member aid users) (bad "That user already exists")
       -- One name, one person: names are how people are told apart (here, in
       -- History), whatever they sign in with.
-      let taken = map fold' ([ n | Username n <- map_keys logins ] <> map (.name) (map_elems users))
+      let taken = map (fold' . (.name)) (map_elems users)
           fold' = txt_toCaseFold . txt_strip
       when (fold' name `elem` taken) (bad "Someone already has that name")
       when (isNothing email && maybe True txt_null form.password) (bad "A user needs a password, or an email to sign in with")
@@ -140,6 +134,10 @@ adminDeleteUser :: Text -> SessionId -> ConfirmLogin -> Filehub Value
 adminDeleteUser key sessionId login = do
   requireAdmin sessionId
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  env   <- ask
+  users <- readTVarIO env.users
+  when (Users.isLastAdmin users aid) do
+    throwIO (HTTPError err400 { errBody = "This is the only admin: make someone else an admin first" })
   Users.removeUser aid
   setDesktop aid Nothing
   adminState sessionId login

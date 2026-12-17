@@ -28,8 +28,47 @@ login = do
     html
 
 
+-- | The login form; or, while there's no admin, the form that makes one.
 login' :: Template (Html ())
 login' = do
+  needsSetup <- asks (.needsSetup)
+  if needsSetup then setup' else signIn'
+
+
+-- | Making the first admin (Filehub.Users): the setup secret from the config
+-- proves who may, then a name and a password. Where OIDC is configured, an
+-- email instead of a password makes an admin who signs in through it.
+-- (In English only: it's seen once, by whoever installs Filehub.)
+setup' :: Template (Html ())
+setup' = do
+  OIDCAuthProviders providers <- asks (.oidcAuthProviders)
+  themeBtn' <- themeBtn
+  pure do
+    div_ [ id_ "login" ] do
+      div_ [ id_ "top-bar" ] themeBtn'
+      div_ [ id_ "login-form" ] do
+        div_ [ class_ "login-brand" ] do
+          img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "login-brand-logo" ]
+          span_ "Set up Filehub"
+        form_ [ hxPost @Text "/setup"
+              , hxTarget "#login-error"
+              , hxSwap OuterHTML
+              , class_ "panel "
+              , autocomplete_ "off"
+              ] do
+          p_ [ class_ "login-hint" ] "Make the admin account. The setup secret is the one in Filehub's config (setup_secret)."
+          div_ $ input_ [ type_ "password", name_ "secret", placeholder_ "Setup secret", autocomplete_ "off", required_ "" ]
+          div_ $ input_ [ type_ "text", name_ "name", placeholder_ "Your name", autocomplete_ "username", required_ "" ]
+          div_ $ input_ [ type_ "password", name_ "password", placeholder_ "A password", autocomplete_ "new-password" ]
+          unless (null providers) do
+            div_ $ input_ [ type_ "email", name_ "email", placeholder_ "Or your email, to sign in with SSO instead" ]
+          div_ [ id_ "login-error", hxTarget "this", hxSwap OuterHTML ] mempty
+          div_ do
+            button_ [ class_ "login-submit" ] "Create admin"
+
+
+signIn' :: Template (Html ())
+signIn' = do
   OIDCAuthProviders providers <- asks (.oidcAuthProviders)
   Phrase
     { login_button

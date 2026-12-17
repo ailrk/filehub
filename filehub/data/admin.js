@@ -27,7 +27,7 @@
   function open(ui) {
     const win = ui.window({ title: 'Users', width: 640, height: 480 });
     win.body.style.cssText += 'display:flex;flex-direction:column;height:100%;box-sizing:border-box;font-size:13px;overflow:auto;padding:12px;gap:12px;';
-    let state = { users: [], configAdmins: [], people: [], providers: [], targets: [], rights: [] };
+    let state = { users: [], people: [], providers: [], targets: [], rights: [] };
 
     const send = async (method, path, body) => {
       const r = await ui.fetch(path, {
@@ -107,8 +107,6 @@
         if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
       };
       return h('div', { style: 'border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:6px' },
-        draft.shadowed ? h('div', { style: 'color:var(--danger)' },
-          `The config file now has a login named "${draft.name}". That login is an admin; this user can no longer sign in with their own password. Remove them.`) : null,
         h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
           h('strong', {}, draft.name),
           h('span', { style: 'color:var(--muted)' }, draft.email
@@ -174,13 +172,9 @@
       win.body.replaceChildren(
         newUserForm(),
         ...(state.users.length === 0
-          ? [h('div', { style: 'color:var(--muted)' }, 'No users yet. A new user can do nothing until granted something.')]
+          ? [h('div', { style: 'color:var(--muted)' }, 'No users yet.')]
           : [...state.users].sort((a, b) => a.name.localeCompare(b.name)).map(userCard)),
-        ...(state.people.length > 1 ? [desktops()] : []),
-        h('div', { style: 'color:var(--muted);margin-top:auto' },
-          state.configAdmins.length
-            ? `Admins from the config file: ${state.configAdmins.join(', ')}. They are changed there, not here.`
-            : 'Admins are the logins of the config file.'));
+        ...(state.people.length > 1 ? [desktops()] : []));
     };
 
     win.show();

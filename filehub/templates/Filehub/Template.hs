@@ -10,7 +10,8 @@ module Filehub.Template
 import Filehub.Prelude
 import Control.Monad.Reader (ReaderT, runReader, asks, MonadReader (..))
 import Data.ClientPath (AbsPath, Root)
-import Filehub.Auth.Types (OIDCAuthProviders, SimpleAuthUserDB)
+import Filehub.Auth.Types (OIDCAuthProviders)
+import Filehub.Users qualified as Users
 import Filehub.Env qualified as Env
 import Filehub.Locale (Locale)
 import Filehub.Monad (Filehub)
@@ -34,6 +35,7 @@ import Filehub.Types (Display(..), Env)
 data TemplateContext = TemplateContext
   { readOnly          :: ~Bool
   , noLogin           :: ~Bool
+  , needsSetup        :: ~Bool    -- ^ there's no admin yet: the login page is the setup page (Filehub.Users)
   , display           :: ~Display
   , sidebarCollapsed  :: ~Bool
   , layout            :: ~Layout
@@ -45,7 +47,6 @@ data TemplateContext = TemplateContext
   , currentDir        :: ~AbsPath
   , currentTarget     :: ~TargetView
   , root              :: ~Root
-  , simpleAuthUserDB  :: ~SimpleAuthUserDB
   , oidcAuthProviders :: ~OIDCAuthProviders
   , plugins           :: ~[StaticPlugin]
   , pluginJsFiles     :: ~[PluginJsFile]
@@ -64,7 +65,7 @@ makeTemplateContext sessionId targetId = do
   env <- ask
   readOnly          <- asks (.readOnly)
   noLogin           <- Env.hasNoLogin <$> ask @Env
-  simpleAuthUserDB  <- asks (.simpleAuthUserDB)
+  needsSetup        <- Users.needsSetup
   oidcAuthProviders <- asks (.oidcAuthProviders)
   plugins           <- readTVarIO =<< asks (.plugins)
   pluginJsFiles     <- Session.pluginJsFilesFor sessionId
@@ -82,6 +83,7 @@ makeTemplateContext sessionId targetId = do
     pure TemplateContext
       { readOnly           = readOnly
       , noLogin            = noLogin
+      , needsSetup         = needsSetup
       , display            = display
       , sidebarCollapsed   = s.sidebarCollapsed
       , layout             = s.layout
@@ -93,7 +95,6 @@ makeTemplateContext sessionId targetId = do
       , locale             = s.locale
       , currentDir         = currentDir
       , currentTarget      = currentTarget
-      , simpleAuthUserDB   = simpleAuthUserDB
       , oidcAuthProviders  = oidcAuthProviders
       , plugins            = plugins
       , pluginJsFiles      = pluginJsFiles
