@@ -275,7 +275,7 @@ function applyToWindow(id: string, open: ManagedWindow, win: Live<WindowFields>)
     open.workspaceId = win.meta.workspaceId;
     ensureWorkspaceLayer(open.workspaceId).appendChild(root);
   }
-  setMinimized(id, win.minimized);
+  setMinimized(id, win.minimized, true);
 }
 
 function renderCables(doc: WorkspaceDoc): void {
@@ -457,7 +457,9 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   if (!chipContainer) return createWindow(opts);  // before init
 
   const workspaceId = reopeningInWorkspace ?? activeWorkspaceId;
-  const handle = createWindow({ ...opts, container: ensureWorkspaceLayer(workspaceId) });
+  // A window that comes from the document (someone else opened it, or this
+  // page just loaded) doesn't take the focus from what the person is doing.
+  const handle = createWindow({ ...opts, container: ensureWorkspaceLayer(workspaceId), background: reopeningInWorkspace !== null });
   const id = handle.id;
 
   const mw: ManagedWindow = {
@@ -585,8 +587,12 @@ function closeWindowNow(id: string): void {
   mw.handle.close();
 }
 
-/** Show or hide a window as minimised. Screen only; callers decide whether to write. */
-function setMinimized(id: string, minimized: boolean): void {
+/**
+ * Show or hide a window as minimised. Screen only; callers decide whether to
+ * write. `background`: the change came from the document, so a window coming
+ * back doesn't take the focus.
+ */
+function setMinimized(id: string, minimized: boolean, background = false): void {
   const mw = windows.get(id);
   if (!mw || mw.minimized === minimized) return;
   mw.minimized = minimized;
@@ -594,7 +600,7 @@ function setMinimized(id: string, minimized: boolean): void {
     mw.handle.root.style.display = 'none';
     if (focusedWindowId === id) focusedWindowId = null;
   } else {
-    mw.handle.restore();  // display='', bring to front, focus, windowmoved
+    mw.handle.restore(background);
   }
   Presence.moved();
   updateChip(id);

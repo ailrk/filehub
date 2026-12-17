@@ -181,11 +181,25 @@ document.addEventListener('keydown', (e) => {
 let _topZ = 800;
 const Z_BAND = 10; // each window occupies +0 (body) and +1 (per-window overlays)
 const Z_WIN_MAX = 4900; // must stay below Z_MODAL in CSS
-function bringToFront(el) {
+let _front = null;
+function stackOnTop(el) {
     _topZ = Math.min(_topZ + Z_BAND, Z_WIN_MAX);
-    el.focus({ preventScroll: true });
     el.style.zIndex = String(_topZ);
     el.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+}
+function bringToFront(el) {
+    _front = el;
+    el.focus({ preventScroll: true });
+    stackOnTop(el);
+}
+/**
+ * Put a window just behind the one in front, and leave the focus where it is:
+ * for windows that appear without the person asking (someone else opened it).
+ */
+function placeBehindFront(el) {
+    stackOnTop(el);
+    if (_front?.isConnected && _front !== el)
+        stackOnTop(_front);
 }
 export function createWindow(opts = {}) {
     const id = opts.id ?? uid();
@@ -293,9 +307,7 @@ export function createWindow(opts = {}) {
                 win.style.top = Math.round((window.innerHeight - h) / 2) + 'px';
             }
             win.style.visibility = '';
-            bringToFront(win);
-            handle.onFocus?.();
-            win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+            raise(opts.background ?? false);
             win.dispatchEvent(new CustomEvent('noodleos:windowshown'));
             // zoomIn animation uses transform:scale which skews getBoundingClientRect;
             // fire again after animation so ports get the correct final rect.
@@ -322,14 +334,20 @@ export function createWindow(opts = {}) {
             badgeEl.setAttribute('aria-label', badge.label);
             badgeEl.dataset.tone = badge.tone ?? 'normal';
         },
-        restore() {
+        restore(background = false) {
             win.style.display = '';
             void win.offsetWidth; // force reflow so getBoundingClientRect is accurate when ports reposition
-            bringToFront(win);
-            handle.onFocus?.();
-            win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+            raise(background);
         },
     };
+    function raise(background) {
+        if (background) {
+            placeBehindFront(win);
+            return;
+        }
+        bringToFront(win);
+        handle.onFocus?.();
+    }
     return handle;
 }
 export function makeTabs(tabs) {

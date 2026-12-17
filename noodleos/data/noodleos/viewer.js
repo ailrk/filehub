@@ -319,7 +319,13 @@ class Viewer {
             }
         }
         if (this._winHandle) {
-            this._winHandle.root.focus({ preventScroll: true });
+            // Keep the keys coming to this window when its content was replaced,
+            // but don't take the focus from another window (this one may have
+            // been opened by someone else).
+            const root = this._winHandle.root;
+            const active = document.activeElement;
+            if (!active || active === document.body || root.contains(active))
+                root.focus({ preventScroll: true });
         }
         else {
             this.currentContent.focus();

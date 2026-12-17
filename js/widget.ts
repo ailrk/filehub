@@ -191,11 +191,27 @@ let _topZ = 800;
 const Z_BAND = 10; // each window occupies +0 (body) and +1 (per-window overlays)
 const Z_WIN_MAX = 4900; // must stay below Z_MODAL in CSS
 
-function bringToFront(el: HTMLElement) {
+let _front: HTMLElement | null = null;
+
+function stackOnTop(el: HTMLElement) {
   _topZ = Math.min(_topZ + Z_BAND, Z_WIN_MAX);
-  el.focus({ preventScroll: true });
   el.style.zIndex = String(_topZ);
   el.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+}
+
+function bringToFront(el: HTMLElement) {
+  _front = el;
+  el.focus({ preventScroll: true });
+  stackOnTop(el);
+}
+
+/**
+ * Put a window just behind the one in front, and leave the focus where it is:
+ * for windows that appear without the person asking (someone else opened it).
+ */
+function placeBehindFront(el: HTMLElement) {
+  stackOnTop(el);
+  if (_front?.isConnected && _front !== el) stackOnTop(_front);
 }
 
 /** A small icon at the start of the titlebar, with a tooltip. */
@@ -215,7 +231,8 @@ export interface WindowHandle {
   show(): void;
   close(): void;
   minimize(): void;
-  restore(): void;
+  /** Un-minimise. In front and focused, unless `background`. */
+  restore(background?: boolean): void;
   /** Show a badge in the titlebar, or remove it with null. */
   setBadge(badge: WindowBadge | null): void;
 }
@@ -229,6 +246,8 @@ export interface WindowOptions {
   y?:         number;
   container?: HTMLElement;
   transient?: boolean;
+  /** Shown behind the window in front, without taking the focus. */
+  background?: boolean;
 }
 
 export function createWindow(opts: WindowOptions = {}): WindowHandle {
@@ -349,9 +368,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
         win.style.top  = Math.round((window.innerHeight - h) / 2) + 'px';
       }
       win.style.visibility = '';
-      bringToFront(win);
-      handle.onFocus?.();
-      win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+      raise(opts.background ?? false);
       win.dispatchEvent(new CustomEvent('noodleos:windowshown'));
       // zoomIn animation uses transform:scale which skews getBoundingClientRect;
       // fire again after animation so ports get the correct final rect.
@@ -377,14 +394,18 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
       badgeEl.dataset.tone = badge.tone ?? 'normal';
     },
 
-    restore() {
+    restore(background = false) {
       win.style.display = '';
       void win.offsetWidth; // force reflow so getBoundingClientRect is accurate when ports reposition
-      bringToFront(win);
-      handle.onFocus?.();
-      win.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
+      raise(background);
     },
   };
+
+  function raise(background: boolean) {
+    if (background) { placeBehindFront(win); return; }
+    bringToFront(win);
+    handle.onFocus?.();
+  }
 
   return handle;
 }
