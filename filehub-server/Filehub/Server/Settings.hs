@@ -33,7 +33,7 @@ import Filehub.Types
 import Lucid (Html, with, term)
 import Servant (Headers, Header, addHeader, err400, errBody)
 import System.Directory (doesFileExist)
-import Filehub.Backend (lookupBackend, openTarget, targetRoot)
+import Filehub.Backend (allBackends, lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
 import Filehub.Template.Settings qualified as Template
@@ -55,7 +55,7 @@ settingsPanel sessionId _ = do
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
   addedJs    <- readTVarIO env.addedJsPlugins
-  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles) addedJs
+  pure $ Template.settingsPanel profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
     allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 
@@ -261,10 +261,10 @@ settingsAddTarget sessionId _ form = do
   -- The form has the backend and the settings it asks for (Backend.fields).
   let typ      = form.targetType
       settings = map_fromList [ (k, TString (txt_strip v)) | (k, v) <- form.targetSettings ]
-  tgt <- case lookupBackend typ of
+  tgt <- case lookupBackend env.backendPlugins typ of
     Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
     Just _  ->
-      openTarget typ settings >>= either
+      openTarget env.backendPlugins typ settings >>= either
         (\e -> throwIO (HTTPError (err400 { errBody = [i|#{e}|] })))
         pure
 

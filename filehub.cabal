@@ -229,6 +229,9 @@ library filehub-core
                           Filehub.Backend.File
                           Filehub.Backend.S3
                           Filehub.Backend.WebDAV
+                          Filehub.Sidecar.Protocol
+                          Filehub.Sidecar.Client
+                          Filehub.Backend.Sidecar
                           Filehub.Cookie
                           Filehub.Display
                           Filehub.Env
@@ -261,6 +264,7 @@ library filehub-core
                           Target.File
                           Target.S3
                           Target.WebDAV
+                          Target.Sidecar
                           Target.Types
 
 library filehub-server
@@ -371,9 +375,11 @@ test-suite filehub_test_integration
                           Test.Api.Workspace
                           Test.Api.Settings
                           Test.Api.Storage
+                          Test.Sidecar
                           Util.Env
   build-depends:          QuickCheck
                         , bcrypt
+                        , conduit
                         , bytestring
                         , containers
                         , cookie
@@ -411,6 +417,7 @@ test-suite filehub_test_unit
                           NotifierSpec
                           WorkspaceDocSpec
                           TomlSpec
+                          SidecarProtocolSpec
                           BackendSpec
                           WebDAVSpec
   build-depends:          QuickCheck

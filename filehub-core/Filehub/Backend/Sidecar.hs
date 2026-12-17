@@ -1,0 +1,128 @@
+{-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE LambdaCase #-}
+-- | Backend plugins as backends: each plugin is a `Backend Sidecar`, made
+-- from what it said in the handshake. Storage operations become requests to
+-- the plugin (Filehub.Sidecar.Client), and every answer is checked: a plugin
+-- is untrusted, and may not name a path outside the folder it was asked about.
+module Filehub.Backend.Sidecar (backendFor) where
+
+import Filehub.Prelude
+import Conduit (yield)
+import Control.Monad ((>=>))
+import Data.Aeson ((.:), (.:?), (.=), Value(..), object)
+import Data.Aeson.Types (parseEither, withObject)
+import Data.ClientPath (AbsPath(..), Root(..))
+import Data.DiskUsage (DiskUsage(..))
+import Data.File (File(..), FileContent(..), FileType(..))
+import Data.Vector qualified as Vector
+import Filehub.Backend.Types
+import Filehub.Error (FilehubError(..), Error'(..))
+import Filehub.Monad (Filehub)
+import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), request, requestEither, requestRead, requestWrite)
+import Filehub.Sidecar.Protocol (RpcError(..), fileInfoFromJSON)
+import Filehub.Storage (Storage(..), invalidFileName, zipFolder)
+import System.FilePath (takeDirectory, takeFileName, normalise)
+import Target.Sidecar (Sidecar, Target(..), Config(..))
+import Target.Sidecar qualified as Target
+import Target.Types (toText)
+
+
+backendFor :: Plugin -> Backend Sidecar
+backendFor plugin = Backend
+  { name         = plugin.config.typeName
+  , label        = plugin.manifest.label
+  , fields       = [ Field { key = f.key, label = f.label, placeholder = f.placeholder, required = f.required } | f <- plugin.manifest.fields ]
+  , decode       = \tbl -> Right SidecarConfig { plugin, settings = tbl }
+  , encode       = \t -> t.settings
+  , initialize   = Target.initialize
+  , root         = const (Root (AbsPath "/"))
+  , display      = \t -> TargetDisplay { icon = plugin.manifest.icon, name = t.name, location = t.location }
+  , storage      = storage
+  , usage        = usage
+  , capabilities = Capabilities { symlinks = plugin.manifest.supports.symlinks, folders = plugin.manifest.supports.folders }
+  }
+  where
+    supports = plugin.manifest.supports
+
+    usage t
+      | not supports.usage = pure Nothing
+      | otherwise = do
+          v <- liftIO (request plugin "usage" (object [ "target" .= toText t.targetId ]))
+          pure case parseEither (withObject "usage" \o -> (,) <$> o .: "used" <*> o .:? "total") v of
+            Right (used, total) | used >= 0 -> Just DiskUsage { used, total = fromMaybe 0 total }
+            _                               -> Nothing
+
+
+storage :: Target Sidecar -> Storage Filehub
+storage t = Storage
+  { get         = \path -> do
+      call "stat" (at path) >>= fileInfo >>= sameAs path
+  , ls          = \dir -> do
+      v <- call "list" (at dir)
+      case v of
+        Array xs -> traverse (fileInfo >=> inside dir) (Vector.toList xs)
+        _        -> badAnswer "list" "not a list"
+  , isDirectory = \path -> exists path >>= pure . maybe False (\f -> f.content == Dir)
+  , doesExist   = \path -> isJust <$> exists path
+  , readStream  = \file off len -> pure $ requestRead plugin "read" \s ->
+      object ([ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]
+              <> [ "offset" .= o | Just o <- [off] ] <> [ "length" .= l | Just l <- [len] ])
+  , write       = \file -> do
+      source <- case file.content of
+        FileContentRaw bytes      -> pure (yield bytes)
+        FileContentConduit source -> pure source
+        FileContentNull           -> pure (pure ())
+        FileContentDir _          -> throwIO (FilehubError WriteError "a folder isn't written as a file")
+      void $ liftIO $ requestWrite plugin "write"
+        (\s -> object [ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]) source
+  , mv          = \moves -> void $ call "move" (object [ "target" .= tid, "moves" .= [ [a.unAbsPath, b.unAbsPath] | (a, b) <- moves ] ])
+  , copyLink    = \from to ->
+      if supports.symlinks
+        then void $ call "copyLink" (object [ "target" .= tid, "from" .= from.unAbsPath, "to" .= to.unAbsPath ])
+        else throwIO (FilehubError CopyError "this backend has no symlinks")
+  , rename      = \path name -> void $ call "rename" (object [ "target" .= tid, "path" .= path.unAbsPath, "name" .= name ])
+  , delete      = \path -> void $ call "delete" (at path)
+  , new         = \path -> call "newFile" (at path) >>= fileInfo >>= sameAs path
+  , newFolder   = \path ->
+      if supports.folders
+        then call "newFolder" (at path) >>= fileInfo >>= sameAs path
+        else throwIO (FilehubError WriteError "this backend can't make empty folders")
+  , download    = \path -> do
+      info <- call "stat" (at path) >>= fileInfo
+      case info.content of
+        Regular -> pure (requestRead plugin "read" \s -> object [ "target" .= tid, "path" .= path.unAbsPath, "stream" .= s ])
+        Dir | supports.zip -> pure (requestRead plugin "zip" \s -> object [ "target" .= tid, "path" .= path.unAbsPath, "stream" .= s ])
+            | otherwise    -> zipFolder (storage t) path
+  }
+  where
+    plugin   = t.plugin
+    supports = plugin.manifest.supports
+    tid      = toText t.targetId
+    at path  = object [ "target" .= tid, "path" .= path.unAbsPath ]
+    call method params = liftIO (request plugin method params)
+
+    -- Stat it; Nothing if the plugin says it's not there.
+    exists path = liftIO (requestEither plugin "stat" (at path)) >>= \case
+      Right v -> Just <$> (fileInfo v >>= sameAs path)
+      Left e | e.kind == Just "not_found" -> pure Nothing
+      Left e  -> throwIO (FilehubError TargetError (txt_unpack (txt_take 500 e.message)))
+
+    fileInfo v = either (badAnswer "a file" . txt_unpack) pure (fileInfoFromJSON v)
+
+    -- The answer is about the path asked for.
+    sameAs path info
+      | norm info.path == norm path = pure info { path = path }
+      | otherwise = badAnswer "stat" ("answered about " <> info.path.unAbsPath <> " when asked about " <> path.unAbsPath)
+
+    -- An entry of a listing is a valid name directly inside the folder.
+    inside dir info =
+      let p = norm info.path
+          n = takeFileName p
+      in if takeDirectory p == norm dir && isNothing (invalidFileName n) && n /= "." && n /= ".."
+           then pure info { path = AbsPath p }
+           else badAnswer "list" ("named " <> info.path.unAbsPath <> ", which isn't in " <> dir.unAbsPath)
+
+    norm (AbsPath p) = normalise ("/" <> dropWhile (== '/') p)
+
+    badAnswer :: String -> String -> Filehub a
+    badAnswer what why = throwIO (FilehubError TargetError ("the backend plugin " <> txt_unpack plugin.config.typeName <> " gave a bad answer to " <> what <> ": " <> why))

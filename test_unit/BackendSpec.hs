@@ -17,7 +17,7 @@ spec = describe "Filehub.Backend" do
   it "lists each backend once, by the name a [[target]] table uses" do
     let names = [ b.name | SomeBackend b <- backends ]
     names `shouldBe` ["fs", "s3", "webdav"]
-    for_ names \n -> fmap (\(SomeBackend b) -> b.name) (lookupBackend n) `shouldBe` Just n
+    for_ names \n -> fmap (\(SomeBackend b) -> b.name) (lookupBackend [] n) `shouldBe` Just n
 
   it "loads a [[target]] through its backend, and saves it back the same" do
     withConfigFile "[[target]]\ntype = \"fs\"\nroot = \"/srv/files\"\n" \path -> do
@@ -27,27 +27,33 @@ spec = describe "Filehub.Backend" do
         again <- parseConfigFile (Just path')
         again.targets.unTargets `shouldBe` cfg.targets.unTargets
 
-  it "refuses an unknown type, or a missing setting, when the config loads" do
-    withConfigFile "[[target]]\ntype = \"ftp\"\nhost = \"x\"\n" \path ->
-      void (parseConfigFile (Just path)) `shouldThrow` anyIOException
+  it "refuses a built-in type's missing setting when the config loads" do
     withConfigFile "[[target]]\ntype = \"fs\"\n" \path ->
       void (parseConfigFile (Just path)) `shouldThrow` anyIOException
+
+  it "refuses an unknown type when targets are opened (it may be a backend plugin's)" do
+    -- Loads: plugins aren't started yet, and the dynamic config never names them.
+    withConfigFile "[[target]]\ntype = \"ftp\"\nhost = \"x\"\n" \path ->
+      void (parseConfigFile (Just path))
+    logger <- mkLogger "" (\_ -> pure ())
+    r <- runLogT "test" logger LogAttention (openTarget [] "ftp" (map_singleton "host" (TString "x")))
+    either (txt_unpack) (const "opened") r `shouldContain` "no [[backend_plugin]] provides it"
 
   it "opens a filesystem target, and answers for it without looking inside" do
     tmp <- getTemporaryDirectory
     logger <- mkLogger "" (\_ -> pure ())
-    Right t <- runLogT "test" logger LogAttention (openTarget "fs" (map_singleton "root" (TString (txt_pack tmp))))
+    Right t <- runLogT "test" logger LogAttention (openTarget [] "fs" (map_singleton "root" (TString (txt_pack tmp))))
     targetRoot t `shouldBe` Root (AbsPath tmp)
     fmap (.location) (targetDisplay t) `shouldBe` Just (txt_pack tmp)
     fmap (.symlinks) (targetCapabilities t) `shouldBe` Just True
     targetConfig t `shouldBe` Just ("fs", map_singleton "root" (TString (txt_pack tmp)))
-    Left _ <- runLogT "test" logger LogAttention (openTarget "nope" mempty)
+    Left _ <- runLogT "test" logger LogAttention (openTarget [] "nope" mempty)
     pure ()
 
   it "takes a WebDAV username from the URL, and never saves a password" do
     logger <- mkLogger "" (\_ -> pure ())
     Right t <- runLogT "test" logger LogAttention
-      (openTarget "webdav" (map_singleton "url" (TString "https://me@example.com:pw@cloud.test/dav/files/")))
+      (openTarget [] "webdav" (map_singleton "url" (TString "https://me@example.com:pw@cloud.test/dav/files/")))
     targetConfig t `shouldBe` Just ("webdav", map_fromList
       [ ("url", TString "https://cloud.test/dav/files"), ("username", TString "me@example.com") ])
   where

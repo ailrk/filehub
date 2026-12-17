@@ -20,7 +20,7 @@ import Filehub.Plugin qualified as Plugin
 import Filehub.Theme (Theme(..))
 import Filehub.Template.Profile (ProfileView, profileTab)
 import Lucid
-import Filehub.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), backends, targetConfig, targetDisplay)
+import Filehub.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
 import Target.Types (AnyTarget, TargetId)
 import Web.HttpApiData (toUrlPiece)
 import Filehub.Routes (Api(..), apiLinks)
@@ -97,6 +97,7 @@ settingsPanel
   :: ProfileView
   -> [Text]           -- ^ the JS plugin files (plugin_js), by name
   -> [JsPluginSource] -- ^ JavaScript added here
+  -> [SomeBackend]    -- ^ every backend, the plugins' too: Add Target offers them
   -> [StaticPlugin]
   -> Set Text
   -> [(TargetId, AnyTarget)]
@@ -104,7 +105,7 @@ settingsPanel
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel profile jsFiles addedJs allPlugins dynNames allTargets staticTids theme locale =
+settingsPanel profile jsFiles addedJs allBackends' allPlugins dynNames allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -135,7 +136,7 @@ settingsPanel profile jsFiles addedJs allPlugins dynNames allTargets staticTids 
 
       panel "targets" do
         settingsTargetsSection allTargets staticTids
-        addTargetForm
+        addTargetForm allBackends'
 
       panel "appearance" do
         section_ [class_ "settings-section"] do
@@ -497,8 +498,8 @@ targetRow staticTids (tid, t) =
       _ -> (mempty, mempty)
 
 
-addTargetForm :: Html ()
-addTargetForm =
+addTargetForm :: [SomeBackend] -> Html ()
+addTargetForm backends =
   form_ [ class_ "add-target-form"
         , term "hx-post" settingsAddTargetUrl
         , term "hx-target" ("#" <> targetsListId)

@@ -1,6 +1,7 @@
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE MultiWayIf #-}
 -- |
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
@@ -40,7 +41,8 @@ import System.Environment (withArgs)
 import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
-import Log (logInfo_, runLogT)
+import Log (logInfo_, logAttention_, runLogT)
+import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin)
 import Control.Handle.Cache qualified as Cache
 import Control.Handle.EvtLog qualified as EvtLog
 import Control.Handle.LockManager qualified as LockManager
@@ -104,6 +106,23 @@ main = Log.withColoredStdoutLogger \logger -> do
     logInfo_ [i|debug:     true|]
 #endif
 
+  -- Backend plugins first: their targets are opened below. A plugin that won't
+  -- start, or claims a type that's taken, is logged and left out.
+  backendPluginsList <- runLogT "plugins" logger verbosity do
+    let logLine t = runLogT "plugins" logger verbosity (logInfo_ t)
+    foldM (\started cfg -> do
+      let typ = cfg.typeName
+      if | isJust (Backend.lookupBackend started typ) -> do
+             logAttention_ [i|backend_plugin "#{typ}": that target type is already taken; not starting it|]
+             pure started
+         | otherwise -> liftIO (startPlugin logLine cfg) >>= \case
+             Left e  -> logAttention_ e >> pure started
+             Right p -> do
+               let label = p.manifest.label
+               logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
+               pure (started <> [p]))
+      [] fileConfig.backendPlugins   -- config files only: never the dynamic config Settings writes
+
   env <- do
     sessionPool    <- Session.newPool
     activeUserPool <- ActiveUser.new
@@ -114,12 +133,12 @@ main = Log.withColoredStdoutLogger \logger -> do
 
     -- Static targets from CLI + file config
     targetsList    <- runLogT "targets" logger verbosity
-                        $ fromTargetConfig targetConfigs.unTargets
+                        $ fromTargetConfig backendPluginsList targetConfigs.unTargets
     let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
 
     -- Dynamic targets previously saved by the settings UI
     dynTargetsList <- runLogT "targets" logger verbosity
-                        $ fromTargetConfig dynFileConfig.targets.unTargets
+                        $ fromTargetConfig backendPluginsList dynFileConfig.targets.unTargets
     targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
     dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
 
@@ -171,6 +190,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       , plugins           = pluginsVar
       , dynamicPlugins    = dynPluginsVar
       , addedJsPlugins    = addedJsVar
+      , backendPlugins    = backendPluginsList
       , dynamicTargets    = dynTargetsVar
       , staticTargetIds   = staticTids
       , persistDynConfig  = persistCallback
@@ -194,9 +214,9 @@ main = Log.withColoredStdoutLogger \logger -> do
       runSettings settings (application env)
     handler (e :: SomeException) = putStrLn ("server is down " <> show e) >> hFlush stdout
 
-    fromTargetConfig opts = traverse transform opts
+    fromTargetConfig plugins opts = traverse transform opts
       where
-        transform c = Backend.openTarget c.backend c.settings >>= \case
+        transform c = Backend.openTarget plugins c.backend c.settings >>= \case
           Right t -> pure (getTargetId t, t)
           Left e  -> liftIO (throwIO (userError (txt_unpack ("target " <> c.backend <> ": " <> e))))
 

@@ -14,6 +14,7 @@ import Filehub.Auth.Types qualified as Auth.Simple
 import Filehub.Config
 import Filehub.Locale (Locale(..))
 import Filehub.Plugin qualified as Plugin
+import Filehub.Sidecar.Client (PluginConfig(..))
 import Filehub.Plugin (StaticPlugins(..))
 import Filehub.Theme (Theme (..), CustomTheme(..))
 import Data.Map.Strict qualified as Map
@@ -67,6 +68,8 @@ decodeConfig tbl = do
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
   jsPluginTbls          <- Toml.getArrayOfTables "js_plugin" tbl
   jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
+  backendPluginTbls     <- Toml.getArrayOfTables "backend_plugin" tbl
+  backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
@@ -85,6 +88,7 @@ decodeConfig tbl = do
     , plugins               = plugins
     , pluginJsFiles         = pluginJsFiles
     , jsPlugins             = jsPlugins
+    , backendPlugins        = backendPlugins
     }
 
 
@@ -92,8 +96,21 @@ decodeTarget :: TomlTable -> Either TomlError TargetConfig
 decodeTarget tbl = do
   typ <- Toml.getText "type" tbl
   let settings = Map.delete "type" tbl
-  Backend.checkTarget typ settings   -- a bad target fails at load, not later
+  -- A bad target of a built-in type fails at load; other types may be backend
+  -- plugins', checked when the plugin opens them.
+  sequence_ (Backend.checkTarget typ settings)
   pure TargetConfig { backend = typ, settings = settings }
+
+
+-- | A [[backend_plugin]]: the target type it provides, the program to start,
+-- and the environment variables it may see.
+decodeBackendPlugin :: TomlTable -> Either TomlError PluginConfig
+decodeBackendPlugin tbl = do
+  typ     <- Toml.getText "type" tbl
+  command <- Toml.getStringArray "command" tbl
+  env     <- Toml.getStringArray "env" tbl
+  when (null command) (Left (TomlError ("backend_plugin " <> typ <> ": command is empty")))
+  pure PluginConfig { typeName = typ, command = command, env = env }
 
 
 decodeLogin :: TomlTable -> Either TomlError Auth.Simple.UserRecord

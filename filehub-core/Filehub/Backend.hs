@@ -1,14 +1,20 @@
 {-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE NamedFieldPuns #-}
 -- | The storage backends, and what the app asks of a target through them.
 --
 -- This is the one list of backends. To add one, write a `Backend` (see
--- Filehub.Backend.Types and the two below) and put it in `backends`: config,
+-- Filehub.Backend.Types and the ones below) and put it in `backends`: config,
 -- Settings, the sidebar, paste and sessions all go through here, so nothing
 -- else changes. Home is a target but not a backend: it has no storage.
+--
+-- Backend plugins (programs Filehub starts, Filehub.Sidecar.Client) add
+-- backends at startup: `allBackends plugins`. Their targets all have one
+-- Haskell type, so a plugin target's backend comes from its own plugin.
 module Filehub.Backend
   ( module Filehub.Backend.Types
   , backends
+  , allBackends
   , lookupBackend
   , withBackend
   , targetRoot
@@ -27,11 +33,14 @@ import Data.DiskUsage (DiskUsage)
 import Filehub.Backend.File qualified as File
 import Filehub.Backend.S3 qualified as S3
 import Filehub.Backend.WebDAV qualified as WebDAV
+import Filehub.Backend.Sidecar qualified as Sidecar
+import Filehub.Sidecar.Client (Plugin(..))
 import Filehub.Backend.Types
 import Filehub.Monad (Filehub)
 import Filehub.Storage (Storage)
 import Log (MonadLog)
 import Target.Types (AnyTarget(..), Target, TargetHandler(..), handleTarget)
+import Target.Sidecar (Sidecar, Target(..))
 import Text.Toml (TomlTable, TomlError(..))
 
 
@@ -43,13 +52,21 @@ backends =
   ]
 
 
-lookupBackend :: Text -> Maybe SomeBackend
-lookupBackend n = find (\(SomeBackend b) -> b.name == n) backends
+-- | The built-in backends, then one per backend plugin.
+allBackends :: [Plugin] -> [SomeBackend]
+allBackends plugins = backends <> [ SomeBackend (Sidecar.backendFor p) | p <- plugins ]
+
+
+-- | The backend of a [[target]] `type`, among the built-in ones and the plugins'.
+lookupBackend :: [Plugin] -> Text -> Maybe SomeBackend
+lookupBackend plugins n = find (\(SomeBackend b) -> b.name == n) (allBackends plugins)
 
 
 -- | Use a target with its backend. Nothing for Home.
 withBackend :: AnyTarget -> (forall a. Backend a -> Target a -> r) -> Maybe r
-withBackend t k = handleTarget t [ TargetHandler (k b) | SomeBackend b <- backends ]
+withBackend t k = handleTarget t $
+  TargetHandler (\(s :: Target Sidecar) -> k (Sidecar.backendFor s.plugin) s)
+  : [ TargetHandler (k b) | SomeBackend b <- backends ]
 
 
 -- | Every path of the target is under this. Home's is empty.
@@ -78,17 +95,18 @@ targetConfig :: AnyTarget -> Maybe (Text, TomlTable)
 targetConfig t = withBackend t \b x -> (b.name, b.encode x)
 
 
--- | Whether a [[target]] table (`type` aside) is one a backend can make.
-checkTarget :: Text -> TomlTable -> Either TomlError ()
-checkTarget typ tbl = case lookupBackend typ of
-  Nothing                -> Left (TomlError ("unknown target type: " <> typ))
-  Just (SomeBackend b)   -> void (b.decode tbl)
+-- | Whether a [[target]] table (`type` aside) is one a built-in backend can
+-- make. Other types may be backend plugins', known once they've started: Nothing.
+checkTarget :: Text -> TomlTable -> Maybe (Either TomlError ())
+checkTarget typ tbl = case lookupBackend [] typ of
+  Nothing              -> Nothing
+  Just (SomeBackend b) -> Just (void (b.decode tbl))
 
 
 -- | Make a target from its backend's name and its table.
-openTarget :: (MonadLog m, MonadIO m) => Text -> TomlTable -> m (Either Text AnyTarget)
-openTarget typ tbl = case lookupBackend typ of
-  Nothing              -> pure (Left ("unknown target type: " <> typ))
+openTarget :: (MonadLog m, MonadIO m) => [Plugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
+openTarget plugins typ tbl = case lookupBackend plugins typ of
+  Nothing              -> pure (Left ("unknown target type: " <> typ <> " (not built in, and no [[backend_plugin]] provides it)"))
   -- Matched, not b.initialize: a field polymorphic in m has no HasField.
   Just (SomeBackend Backend { decode, initialize }) -> case decode tbl of
     Left (TomlError e) -> pure (Left e)

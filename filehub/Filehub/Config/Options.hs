@@ -175,6 +175,7 @@ config =
   <*> pure mempty
   <*> many pluginJsFile
   <*> pure []   -- JavaScript added in Settings: dynamic config only
+  <*> pure []   -- backend plugins: config files only
 
 
 options :: Parser Options

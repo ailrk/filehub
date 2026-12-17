@@ -23,6 +23,7 @@ import Filehub.Session.Types qualified as Session
 import Filehub.SharedLink (SharedLinkPool)
 import Filehub.Theme (Theme, CustomTheme)
 import Log (Logger, LogLevel)
+import Filehub.Sidecar.Client (Plugin)
 import Network.HTTP.Client qualified as HTTP
 import Target.Types (AnyTarget, TargetId)
 import Control.Handle.Cache (Cache)
@@ -85,6 +86,8 @@ data Env = Env
   , dynamicPlugins    :: TVar [StaticPlugin]
     -- JavaScript plugins added in Settings (kept in the dynamic config).
   , addedJsPlugins    :: TVar [JsPluginSource]
+    -- Backend plugins Filehub started ([[backend_plugin]]): more target types.
+  , backendPlugins    :: [Plugin]
     -- Dynamic targets added via the settings UI (also present in `targets`).
   , dynamicTargets    :: TVar [AnyTarget]
     -- TargetIds present at startup (from file/CLI config); cannot be removed via UI.

@@ -12,6 +12,7 @@ import Test.Hspec.Runner
 import Test.Middleware qualified
 import Test.RateLimit qualified
 import Test.SharedLink qualified
+import Test.Sidecar qualified
 
 
 main :: IO ()
@@ -30,3 +31,4 @@ main = hspecWith
     Test.Cache.spec
     Test.SharedLink.spec
     Test.RateLimit.spec
+    Test.Sidecar.spec

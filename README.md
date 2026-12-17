@@ -145,6 +145,75 @@ Settings → Targets asks for the URL, the username and the name of the password
 variable. A target is checked when you add it, so a wrong login, URL or bucket name is
 reported right away. Usage shows in the sidebar if the server reports a quota.
 
+### Backend plugins
+
+For storage Filehub doesn't support natively, a **backend plugin** adds a target type: a
+program Filehub starts and talks to over its stdin and stdout. It can be written in any
+language. [`examples/backend-plugin/folder.py`](examples/backend-plugin/folder.py) is a
+complete one in about 250 lines of standard-library Python.
+
+```toml
+[[backend_plugin]]
+type    = "folder"                                    # the [[target]] type it provides
+command = ["python3", "examples/backend-plugin/folder.py"]
+env     = ["FOLDER_TOKEN"]                            # the only variables it sees (plus PATH and HOME)
+
+[[target]]
+type = "folder"            # every key but `type` is passed to the plugin as is
+root = "/srv/photos"
+```
+
+Plugins are started by Filehub, so it controls their lifetime and resources. They're only
+listed in config files: Settings can add targets of a plugin's type, never a plugin. A
+plugin that crashes is started again, and its targets reopened.
+
+**Protocol.** Messages are frames: headers, a blank line, a body, as in LSP.
+
+```
+Content-Length: 77
+Content-Type: application/json
+
+{"jsonrpc":"2.0","id":7,"method":"list","params":{"target":"t1","path":"/a"}}
+```
+
+JSON bodies are [JSON-RPC 2.0](https://www.jsonrpc.org/specification). File contents
+travel in binary frames (`Content-Type: application/octet-stream`, with a `Stream: n`
+header), ending with an empty one. Filehub may send several requests without waiting; a
+plugin may answer in any order, or one at a time.
+
+1. `initialize {protocol: 1}`: the plugin answers with its `label`, an `icon` (a
+   [Boxicons](https://boxicons.com) class), the `fields` Settings asks for
+   (`{key, label, placeholder, required}`), and what it `supports`:
+   `{folders, symlinks, usage, zip}`.
+2. `target/open {target, config}`: check a target's settings; answer `{name, location}`.
+3. Storage requests. Paths are always inside the target, `/a/b` from its root:
+
+| Method      | Params                        | Answer                          |
+|-------------|-------------------------------|---------------------------------|
+| `stat`      | `path`                        | a file                          |
+| `list`      | `path`                        | the files in a folder           |
+| `read`      | `path`, `offset?`, `length?`, `stream` | data frames of `stream`, an empty one, then the answer |
+| `write`     | `path`, `stream`              | Filehub sends the data frames right after the request, then an empty one |
+| `move`      | `moves: [[from, to]]`         |                                 |
+| `rename`    | `path`, `name`                |                                 |
+| `delete`    | `path`                        |                                 |
+| `newFile`   | `path`                        | the file                        |
+| `newFolder` | `path`                        | the folder (if `folders`)       |
+| `copyLink`  | `from`, `to`                  | (if `symlinks`)                 |
+| `zip`       | `path`, `stream`              | a folder as a zip (if `zip`; otherwise Filehub zips it) |
+| `usage`     |                               | `{used, total?}` (if `usage`)   |
+
+Every request but `initialize` has `target`. A file is
+`{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
+Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
+`denied`, `unsupported` or `internal`; their message is shown to the user. The only
+message a plugin may send unasked is a `log` notification. A plugin exits when its stdin
+closes.
+
+Filehub checks every answer: a path outside the folder asked about, a name that isn't
+valid, oversized frames and requests that take too long are refused, so a plugin can't
+reach past its own targets.
+
 ### Login
 
 With no `[[login]]` or `[[oidc]]` entries, anyone who can reach the server can use it.

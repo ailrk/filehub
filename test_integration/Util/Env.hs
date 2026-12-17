@@ -79,6 +79,7 @@ defaultEnv = do
           , plugins           = pluginsVar
           , dynamicPlugins    = dynPluginsVar
           , addedJsPlugins    = addedJsVar
+          , backendPlugins    = []
           , dynamicTargets    = dynTargetsVar
           , staticTargetIds   = set_singleton tid
           , persistDynConfig  = pure ()
