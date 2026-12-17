@@ -58,6 +58,7 @@ storage s3 =
         True  -> zipFolder (storage s3) path
         False -> S3.download s3 path
     , isDirectory = S3.isDirectory s3
+    , resolve     = pure
     , doesExist   = \path -> do
         isDir <- S3.isDirectory s3 path
         if isDir then pure True else S3.exists s3 path

@@ -561,6 +561,8 @@ makeStorageDummy mockFS =
           Just (File { content = FileContentDir _ }) -> pure True
           _                                          -> pure False
 
+    , resolve = pure
+
     , doesExist = \path -> pure $ case lookup path mockFS of
         Just _  -> True
         Nothing -> False
@@ -583,6 +585,7 @@ makeStorageHome =
     , readStream  = \_ _ _ -> throwIO (FilehubError TargetError "Home target is read-only")
     , ls          = \_ -> pure []
     , isDirectory = \_ -> pure False
+    , resolve     = pure
     , doesExist   = \_ -> pure False
     , write       = \_ -> throwIO (FilehubError TargetError "Home target is read-only")
     , mv          = \_ -> throwIO (FilehubError TargetError "Home target is read-only")

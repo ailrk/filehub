@@ -50,6 +50,7 @@ storage FileBackend { root } =
     , readStream  = \file mOff mLen -> followable file.path >> File.readStream file mOff mLen
     , ls          = \dir -> followable dir >> File.ls dir
     , isDirectory = \dir -> followable dir >> File.isDirectory dir
+    , resolve     = File.resolveInRoot root
     , doesExist   = File.doesExist
     , write       = \file -> followable file.path >> File.write file
     , mv          = File.mv

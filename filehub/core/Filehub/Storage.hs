@@ -55,6 +55,11 @@ data Storage m = Storage
 
   , isDirectory :: AbsPath -> m Bool
 
+    -- | Where a path really is, as a path of the same target: symlinks
+    -- followed, on backends that have them; the path itself elsewhere. What
+    -- access is checked against, besides the path as named (Filehub.Access).
+  , resolve     :: AbsPath -> m AbsPath
+
   , doesExist   :: AbsPath -> m Bool
   }
 

@@ -79,5 +79,6 @@ storage dav =
         True  -> zipFolder (storage dav) path
         False -> DAV.download dav path
     , isDirectory = DAV.isDirectory dav
+    , resolve     = pure
     , doesExist   = DAV.doesExist dav
     }

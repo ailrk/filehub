@@ -1,6 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE TupleSections #-}
 -- | Access, enforced: what a session may do in a target (from its user's
 -- grants), and a target's storage wrapped so that nothing else gets through.
 -- Every request reaches files through such a storage, whatever the backend.
@@ -47,14 +48,19 @@ denied what = throwIO (FilehubError PermissionDenied ("You don't have permission
 
 
 -- | The storage, letting through only what the access allows.
+--
+-- What follows a path (reading, listing, entering, writing) needs the right
+-- where the path really is too (`Storage.resolve`), not only as it's named:
+-- a symlink in a granted folder doesn't lead out of the grant.
 guardStorage :: Access -> Storage Filehub -> Storage Filehub
 guardStorage Everything s = s
-guardStorage a s = Storage
+guardStorage a@(Only grants) s = Storage
   { get         = \p -> see p >> s.get p
-  , isDirectory = \p -> if visible a p then s.isDirectory p else pure False
+  , isDirectory = \p -> if visible a p then (lands p >>= \ok -> if ok then s.isDirectory p else pure False) else pure False
+  , resolve     = s.resolve
   , doesExist   = \p -> if visible a p then s.doesExist p else pure False
   , ls          = \dir ->
-      if | allows a List dir -> s.ls dir
+      if | allows a List dir -> need List "see this folder" dir >> s.ls dir
          -- Above something granted: only the way down to it.
          | visible a dir     -> filter (\f -> visible a f.path) <$> s.ls dir
          | otherwise         -> denied "see this folder"
@@ -75,4 +81,18 @@ guardStorage a s = Storage
   }
   where
     see p = unless (visible a p) (denied "see this")
-    need right what p = unless (allows a right p) (denied what)
+    need right what p = do
+      unless (allows a right p) (denied what)
+      ok <- real right p
+      unless ok (denied what)
+    -- Is where `p` really is covered by the right? By a grant as named, or by
+    -- one that is itself reached through a link (so resolved the same way).
+    real right p = do
+      there <- s.resolve p
+      if there == p || allows a right there then pure True else do
+        realGrants <- traverse (\(root, rs) -> (, rs) <$> s.resolve root) grants
+        pure (allows (Only realGrants) right there)
+    -- Entering a folder: wherever it leads must be somewhere that may be seen.
+    lands p = do
+      there <- s.resolve p
+      pure (there == p || visible a there)

@@ -66,6 +66,7 @@ storage t = Storage
         Array xs -> traverse (fileInfo >=> inside dir) (Vector.toList xs)
         _        -> badAnswer "list" "not a list"
   , isDirectory = \path -> exists path >>= pure . maybe False (\f -> f.content == Dir)
+  , resolve     = pure
   , doesExist   = \path -> isJust <$> exists path
   , readStream  = \file off len -> open >> pure (requestRead plugin "read" \s ->
       object ([ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]

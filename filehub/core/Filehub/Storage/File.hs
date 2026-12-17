@@ -39,7 +39,7 @@ import Filehub.Monad (Filehub)
 import Log (logAttention, logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
-import System.FilePath ((</>), takeDirectory, takeFileName, dropTrailingPathSeparator)
+import System.FilePath ((</>), makeRelative, takeDirectory, takeFileName, dropTrailingPathSeparator)
 import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
@@ -56,6 +56,19 @@ resolvesWithinRoot (Root (AbsPath root)) (AbsPath path) = do
   realRoot <- canonicalizePath root
   realPath <- canonicalizePath path
   pure (withinRoot (Root (AbsPath realRoot)) (AbsPath realPath))
+
+
+-- | Where a path really is, as a path under the root again: symlinks
+-- followed (also when the root itself is reached through one). A path that
+-- leads outside the root stays as resolved: nothing is granted there.
+resolveInRoot :: Root -> AbsPath -> Filehub AbsPath
+resolveInRoot (Root (AbsPath root)) (AbsPath path) = do
+  realRoot <- canonicalizePath root
+  realPath <- canonicalizePath path
+  pure . AbsPath $
+    if withinRoot (Root (AbsPath realRoot)) (AbsPath realPath)
+      then case makeRelative realRoot realPath of { "." -> root; rel -> root </> rel }
+      else realPath
 
 
 -- | Whether the folder a path lives in, with symlinks resolved, is inside the
