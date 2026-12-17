@@ -30,7 +30,7 @@ import Data.UUID qualified as UUID
 import Filehub.Cookie qualified as Cookies
 import Filehub.Env (Env (..))
 import Filehub.Error ( FilehubError(..), Error' (..) )
-import Filehub.Handler (ConfirmLogin, clientIP)
+import Filehub.Handler (ConfirmLogin, RequestScheme(..), clientIP, requestScheme)
 import Filehub.Handler qualified
 import Filehub.Monad
 import Filehub.QQ qualified
@@ -72,7 +72,7 @@ import Prelude hiding (readFile)
 import Servant (Context (..), Header, Headers, addHeader, err400, err500, serveWithContextT, errBody)
 import Servant.Server.Generic (AsServerT)
 import Target.Types (TargetId)
-import Web.Cookie (SetCookie (..), defaultSetCookie)
+import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteLax)
 import Network.HTTP.Headers.Extended (parseHeader')
 
 
@@ -314,7 +314,10 @@ sessionMiddleware env app req respond = toIO onErr env do
             , setCookieHttpOnly = True
 #endif
             , setCookiePath     = Just "/"
-            , setCookieSecure   = False
+              -- Over HTTPS, only ever sent over HTTPS. Lax: other sites' requests
+              -- don't carry it, but a link to Filehub (a shared one) still does.
+            , setCookieSecure   = requestScheme req == Https
+            , setCookieSameSite = Just sameSiteLax
             }
       let sessionId@(SessionId sid) = session.sessionId
       let setCookieHeader           = ("Set-Cookie", Cookies.renderSetCookie sessionIdSetCookie)
