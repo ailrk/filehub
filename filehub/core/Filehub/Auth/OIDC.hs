@@ -273,6 +273,10 @@ authenticateSession sessionId (TokenVerified token) = do
   env   <- ask
   users <- readTVarIO env.users
   email <- maybe (throwIO (FilehubError LoginFailed "Your sign-in gave no email address")) pure user.email
+  -- The email is who they are here: one the provider says it never checked
+  -- could be anyone's.
+  when (user.emailVerified == Just False) $
+    throwIO (FilehubError LoginFailed ("Your provider hasn't verified " <> txt_unpack email))
   unless (oidcAllowed env.configAdmins users email) $
     throwIO (FilehubError LoginFailed ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
   let authId = oidcUserId email

@@ -220,6 +220,15 @@ instance HasField "preferredUsername" User (Maybe Text) where
 instance HasField "email" User (Maybe Text) where
   getField = textClaim "email"
 
+-- | What the provider says of the email: checked, or not. Nothing when it
+-- doesn't say (some send "true" as text).
+instance HasField "emailVerified" User (Maybe Bool) where
+  getField (User (Token { idToken })) =
+    case map_lookup "email_verified" (JWT.unClaimsMap (JWT.unregisteredClaims (JWT.claims idToken))) of
+      Just (Aeson.Bool b)   -> Just b
+      Just (Aeson.String t) -> Just (txt_toLower t == "true")
+      _                     -> Nothing
+
 instance HasField "picture" User (Maybe Text) where
   getField = textClaim "picture"
 
