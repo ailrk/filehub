@@ -10,7 +10,7 @@ import Data.ByteString.Char8 qualified as BC
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileContent(..), FileType(..), defaultFileWithContent)
 import Data.DiskUsage (DiskUsage(..))
-import Filehub.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, targetDisplay, targetStorage, targetUsage, TargetDisplay(..))
+import Filehub.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, openTargetAtStartup, targetDisplay, targetStorage, targetUsage, TargetDisplay(..))
 import Filehub.Error (FilehubError(..), Error'(..))
 import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), Supports(..), startPlugin, stopPlugin)
 import Filehub.Storage (Storage(..))
@@ -91,6 +91,25 @@ spec = describe "Backend plugins" do
     withPlugin examplePlugin [] \p -> do
       r <- try @_ @FilehubError (open env p "/no/such/folder")
       either show (const "opened") r `shouldContain` "no such folder"
+
+  it "at startup, a target that won't open is kept, not connected, and works once it can" do
+    env <- defaultEnv
+    withPlugin examplePlugin [] \p -> withFolder \dir -> do
+      let later = dir </> "later"
+      Right t <- runLogT "test" env.logger LogAttention
+        (openTargetAtStartup [p] "folder" (map_singleton "root" (TString (txt_pack later))))
+      fmap (.location) (targetDisplay t) `shouldSatisfy` maybe False ("not connected" `txt_isPrefixOf`)
+      Just st <- pure (targetStorage t)
+      runFilehub env (st.ls (AbsPath "/")) >>= \case
+        Left (FilehubError TargetError m) -> m `shouldContain` "no such folder"
+        other -> expectationFailure (show other)
+      usage <- run env (targetUsage t)
+      isNothing usage `shouldBe` True      -- the sidebar doesn't keep asking
+      createDirectoryIfMissing True later
+      writeFile (later </> "x.txt") "x"
+      threadDelay 5200000                  -- tried again at most every 5 s
+      names <- run env (map (.path) <$> st.ls (AbsPath "/"))
+      names `shouldBe` [AbsPath "/x.txt"]
 
   it "every storage operation round-trips through the plugin" do
     env <- defaultEnv

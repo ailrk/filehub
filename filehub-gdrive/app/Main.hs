@@ -10,7 +10,7 @@ import Filehub.Sidecar.Plugin (runPlugin)
 import Network.HTTP.Client.TLS (newTlsManager)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
-import System.IO (hPutStrLn, stderr)
+import System.IO (BufferMode(..), hPutStrLn, hSetBuffering, stderr, stdout)
 
 
 main :: IO ()
@@ -20,6 +20,7 @@ main = getArgs >>= \case
     env <- newEnv manager
     runPlugin (plugin env)
   ["login", clientFile, out] -> do
+    hSetBuffering stdout LineBuffering   -- the link shows at once, even piped
     manager <- newTlsManager
     client <- readClient clientFile
     login manager client out

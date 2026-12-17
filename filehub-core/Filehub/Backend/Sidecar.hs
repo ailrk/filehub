@@ -47,7 +47,9 @@ backendFor plugin = Backend
 
     usage t
       | not supports.usage = pure Nothing
-      | otherwise = do
+      | otherwise = liftIO (Target.isConnected t) >>= \case
+         False -> pure Nothing     -- not connected: the sidebar shows no usage, and doesn't keep trying
+         True -> do
           v <- liftIO (request plugin "usage" (object [ "target" .= toText t.targetId ]))
           pure case parseEither (withObject "usage" \o -> (,) <$> o .: "used" <*> o .:? "total") v of
             Right (used, total) | used >= 0 -> Just DiskUsage { used, total = fromMaybe 0 total }
@@ -65,15 +67,16 @@ storage t = Storage
         _        -> badAnswer "list" "not a list"
   , isDirectory = \path -> exists path >>= pure . maybe False (\f -> f.content == Dir)
   , doesExist   = \path -> isJust <$> exists path
-  , readStream  = \file off len -> pure $ requestRead plugin "read" \s ->
+  , readStream  = \file off len -> open >> pure (requestRead plugin "read" \s ->
       object ([ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]
-              <> [ "offset" .= o | Just o <- [off] ] <> [ "length" .= l | Just l <- [len] ])
+              <> [ "offset" .= o | Just o <- [off] ] <> [ "length" .= l | Just l <- [len] ]))
   , write       = \file -> do
       source <- case file.content of
         FileContentRaw bytes      -> pure (yield bytes)
         FileContentConduit source -> pure source
         FileContentNull           -> pure (pure ())
         FileContentDir _          -> throwIO (FilehubError WriteError "a folder isn't written as a file")
+      open
       void $ liftIO $ requestWrite plugin "write"
         (\s -> object [ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]) source
   , mv          = \moves -> void $ call "move" (object [ "target" .= tid, "moves" .= [ [a.unAbsPath, b.unAbsPath] | (a, b) <- moves ] ])
@@ -100,10 +103,12 @@ storage t = Storage
     supports = plugin.manifest.supports
     tid      = toText t.targetId
     at path  = object [ "target" .= tid, "path" .= path.unAbsPath ]
-    call method params = liftIO (request plugin method params)
+    -- Every request opens the target first, if it isn't (Target.Sidecar.ensureOpen).
+    open = liftIO (Target.ensureOpen t)
+    call method params = open >> liftIO (request plugin method params)
 
     -- Stat it; Nothing if the plugin says it's not there.
-    exists path = liftIO (requestEither plugin "stat" (at path)) >>= \case
+    exists path = open >> liftIO (requestEither plugin "stat" (at path)) >>= \case
       Right v -> Just <$> (fileInfo v >>= sameAs path)
       Left e | e.kind == Just "not_found" -> pure Nothing
       Left e  -> throwIO (FilehubError TargetError (txt_unpack (txt_take 500 e.message)))

@@ -153,6 +153,9 @@ tests = hspec do
         (e3.kind, e3.message) `shouldBe` ("denied", "Google refused the credentials: invalid_grant: Token has been expired or revoked.")
         Left e4 <- openWith w [ "credentials" .= w.creds, "folder" .= ("bad id!" :: Text) ]
         e4.kind `shouldBe` "invalid_path"
+        client <- credentialsFile w.port "client" (object [ "installed" .= object [ "client_id" .= ("x" :: Text), "client_secret" .= ("y" :: Text) ] ])
+        Left e5 <- openWith w [ "credentials" .= client ]
+        T.unpack e5.message `shouldContain` "is an OAuth client file"
 
     it "signs in as a service account with a signed JWT, acting as the subject" do
       openssl <- findExecutable "openssl"

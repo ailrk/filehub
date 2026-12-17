@@ -1,9 +1,14 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE LambdaCase #-}
 -- | A target of a backend plugin (Filehub.Sidecar.Client): one Haskell type
 -- for every plugin's targets. The target holds its plugin, the [[target]]
 -- table it was made from (passed to the plugin as is), and how the plugin
 -- said to show it.
+--
+-- A target from the config that won't open when Filehub starts (the network
+-- is down, a token expired) is kept, not connected: using it tries again, and
+-- shows the plugin's error until it works. Filehub starts either way.
 module Target.Sidecar where
 
 import Filehub.Prelude
@@ -12,9 +17,10 @@ import Data.Aeson.Types (parseEither, withObject)
 import Data.UUID (UUID)
 import Data.UUID.V5 qualified as UUID
 import Filehub.Error (FilehubError(..), Error'(..))
-import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), request, rememberTarget)
+import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), request, rememberTarget)
 import Filehub.Sidecar.Shapes (tomlToJSON)
-import Log (logInfo_, MonadLog)
+import Log (logInfo_, logAttention_, MonadLog)
+import Data.Time.Clock (UTCTime, diffUTCTime, getCurrentTime)
 import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..), toText)
 import Text.Debug (Debug(..))
 import Text.Toml (TomlTable)
@@ -30,6 +36,7 @@ instance IsTarget Sidecar where
     , settings :: TomlTable   -- ^ the [[target]] table, `type` aside: saved as is
     , name     :: Text        -- ^ short, as the plugin said: a folder, an account
     , location :: Text        -- ^ in full
+    , state    :: TVar Connected
     }
 
   data instance Config Sidecar = SidecarConfig
@@ -50,6 +57,10 @@ instance HasTargetId (Target Sidecar) where
   getTargetId SidecarTarget { targetId } = targetId
 
 
+-- | Whether the plugin has the target open; if not, why, and when it was last tried.
+data Connected = Connected | NotConnected Text UTCTime
+
+
 targetNs :: UUID
 targetNs = UUID.generateNamed UUID.namespaceDNS (bs_unpack (txt_encode "filehub.target.sidecar"))
 
@@ -57,14 +68,73 @@ targetNs = UUID.generateNamed UUID.namespaceDNS (bs_unpack (txt_encode "filehub.
 -- | Open a target with its plugin. The same plugin type and settings are the
 -- same target. The plugin checks the settings; its error is reported as is.
 initialize :: (MonadLog m, MonadIO m) => Config Sidecar -> m (Target Sidecar)
-initialize SidecarConfig { plugin, settings } = do
-  let typ      = plugin.config.typeName
-      targetId = TargetId (UUID.generateNamed targetNs (bs_unpack (txt_encode (typ <> "|" <> txt_show settings))))
-      config   = tomlToJSON settings
-  answer <- liftIO (request plugin "target/open" (object [ "target" .= toText targetId, "config" .= config ]))
+initialize cfg@SidecarConfig { plugin } = do
+  let tid = targetIdOf cfg
+      typ = plugin.config.typeName
+  (name, location) <- liftIO (openWith plugin tid cfg.settings) >>= either throwIO pure
+  logInfo_ [i|[sc7t2q] Initialized: #{tid} - #{typ} #{location}|]
+  state <- liftIO (newTVarIO Connected)
+  pure SidecarTarget { targetId = tid, plugin, settings = cfg.settings, name, location, state }
+
+
+-- | `initialize`, but a target that won't open is kept, not connected, and
+-- tried again when it's used.
+initializeOrPending :: (MonadLog m, MonadIO m) => Config Sidecar -> m (Target Sidecar)
+initializeOrPending cfg@SidecarConfig { plugin } = do
+  let tid = targetIdOf cfg
+      typ = plugin.config.typeName
+  liftIO (openWith plugin tid cfg.settings) >>= \case
+    Right (name, location) -> do
+      logInfo_ [i|[sc7t2q] Initialized: #{tid} - #{typ} #{location}|]
+      state <- liftIO (newTVarIO Connected)
+      pure SidecarTarget { targetId = tid, plugin, settings = cfg.settings, name, location, state }
+    Left err -> do
+      let why = errorText err
+      logAttention_ [i|[sc7t3r] Not connected: #{tid} - #{typ}: #{why} (trying again when it's used)|]
+      now <- liftIO getCurrentTime
+      state <- liftIO (newTVarIO (NotConnected why now))
+      pure SidecarTarget { targetId = tid, plugin, settings = cfg.settings
+                         , name = plugin.manifest.label, location = "not connected: " <> txt_take 300 why, state }
+
+
+-- | Before using a target: open it, if it isn't. Tried at most every few
+-- seconds; meanwhile, the last error.
+ensureOpen :: Target Sidecar -> IO ()
+ensureOpen t = readTVarIO t.state >>= \case
+  Connected -> pure ()
+  NotConnected why tried -> do
+    now <- getCurrentTime
+    if diffUTCTime now tried < 5
+      then throwIO (FilehubError TargetError (txt_unpack why))
+      else openWith t.plugin t.targetId t.settings >>= \case
+        Right _ -> atomically (writeTVar t.state Connected)
+        Left err -> do
+          atomically (writeTVar t.state (NotConnected (errorText err) now))
+          throwIO err
+
+
+isConnected :: Target Sidecar -> IO Bool
+isConnected t = readTVarIO t.state <&> \case
+  Connected -> True
+  NotConnected _ _ -> False
+
+
+targetIdOf :: Config Sidecar -> TargetId
+targetIdOf SidecarConfig { plugin, settings } =
+  TargetId (UUID.generateNamed targetNs (bs_unpack (txt_encode (plugin.config.typeName <> "|" <> txt_show settings))))
+
+
+-- | Ask the plugin to open it: its name and location, or its error.
+openWith :: Plugin -> TargetId -> TomlTable -> IO (Either FilehubError (Text, Text))
+openWith plugin tid settings = try do
+  let config = tomlToJSON settings
+  answer <- request plugin "target/open" (object [ "target" .= toText tid, "config" .= config ])
   (name, location) <- case parseEither (withObject "target/open result" \o -> (,) <$> o .: "name" <*> o .: "location") answer of
     Left e  -> throwIO (FilehubError TargetError ("the backend plugin answered target/open oddly: " <> e))
     Right x -> pure x
-  liftIO (rememberTarget plugin (toText targetId) config)
-  logInfo_ [i|[sc7t2q] Initialized: #{targetId} - #{typ} #{location}|]
-  pure SidecarTarget { targetId, plugin, settings, name = txt_take 200 name, location = txt_take 500 location }
+  rememberTarget plugin (toText tid) config
+  pure (txt_take 200 name, txt_take 500 location)
+
+
+errorText :: FilehubError -> Text
+errorText (FilehubError _ msg) = txt_pack msg

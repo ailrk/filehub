@@ -22,7 +22,8 @@ module Filehub.GDrive.Auth
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar)
 import Control.Exception (IOException, throwIO, try)
 import Crypto.PubKey.RSA (PrivateKey)
-import Data.Aeson (FromJSON(..), Value, (.:), (.:?), withObject)
+import Data.Aeson (FromJSON(..), Value(Object), (.:), (.:?), withObject)
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (parseEither)
 import Data.ByteString.Lazy qualified as LBS
@@ -72,6 +73,13 @@ readCredentials path subject = do
     Right b -> pure b
   let bad why = failWith "invalid_path" (T.pack path <> " isn't a Google credentials file: " <> why)
   v <- maybe (bad "not JSON") pure (Aeson.decode bytes :: Maybe Value)
+  -- The file the Cloud console downloads for an OAuth client is what `login`
+  -- takes, not what a target uses: say so.
+  case v of
+    Object o | any (`KeyMap.member` o) ["installed", "web"] -> failWith "invalid_path" $
+      T.pack path <> " is an OAuth client file, which signs you in, not credentials. Run "
+      <> "`filehub-gdrive login " <> T.pack path <> " gdrive.json`, then set credentials to gdrive.json."
+    _ -> pure ()
   case parseEither parser v of
     Left e -> bad (T.pack (lastLine e))
     Right (Left (email, keyId, pem, tokenUri)) ->

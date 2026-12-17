@@ -219,7 +219,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
     fromTargetConfig plugins opts = traverse transform opts
       where
-        transform c = Backend.openTarget plugins c.backend c.settings >>= \case
+        transform c = Backend.openTargetAtStartup plugins c.backend c.settings >>= \case
           Right t -> pure (getTargetId t, t)
           Left e  -> liftIO (throwIO (userError (txt_unpack ("target " <> c.backend <> ": " <> e))))
 

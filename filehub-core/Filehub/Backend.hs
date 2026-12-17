@@ -25,6 +25,7 @@ module Filehub.Backend
   , targetConfig
   , checkTarget
   , openTarget
+  , openTargetAtStartup
   ) where
 
 import Filehub.Prelude
@@ -34,13 +35,14 @@ import Filehub.Backend.File qualified as File
 import Filehub.Backend.S3 qualified as S3
 import Filehub.Backend.WebDAV qualified as WebDAV
 import Filehub.Backend.Sidecar qualified as Sidecar
-import Filehub.Sidecar.Client (Plugin(..))
+import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..))
 import Filehub.Backend.Types
 import Filehub.Monad (Filehub)
 import Filehub.Storage (Storage)
 import Log (MonadLog)
 import Target.Types (AnyTarget(..), Target, TargetHandler(..), handleTarget)
-import Target.Sidecar (Sidecar, Target(..))
+import Target.Sidecar (Sidecar, Target(..), Config(..))
+import Target.Sidecar qualified as Target
 import Text.Toml (TomlTable, TomlError(..))
 
 
@@ -104,6 +106,16 @@ checkTarget typ tbl = case lookupBackend [] typ of
 
 
 -- | Make a target from its backend's name and its table.
+-- | `openTarget`, for the targets in the config when Filehub starts: a backend
+-- plugin's target that won't open yet is kept, not connected, and tried again
+-- when it's used (Target.Sidecar), so a network or a token can't stop Filehub.
+openTargetAtStartup :: (MonadLog m, MonadIO m) => [Plugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
+openTargetAtStartup plugins typ tbl = case filter (\p -> p.config.typeName == typ) plugins of
+  (p : _) | isNothing (lookupBuiltin typ) -> Right . AnyTarget <$> Target.initializeOrPending SidecarConfig { plugin = p, settings = tbl }
+  _ -> openTarget plugins typ tbl
+  where lookupBuiltin = lookupBackend []
+
+
 openTarget :: (MonadLog m, MonadIO m) => [Plugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
 openTarget plugins typ tbl = case lookupBackend plugins typ of
   Nothing              -> pure (Left ("unknown target type: " <> typ <> " (not built in, and no [[backend_plugin]] provides it)"))
