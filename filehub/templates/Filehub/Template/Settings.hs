@@ -106,7 +106,7 @@ settingsPanel
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel admin profile jsFiles addedJs allBackends' allPlugins dynNames allTargets staticTids theme locale =
+settingsPanel admin profile jsFiles addedJs allBackends' allPlugins addedNames allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -134,7 +134,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allPlugins dynNames all
                , data_ "files" (txt_intercalate "\n" jsFiles) ] do
             p_ [class_ "settings-hint"] "Loading…"
         pluginGroup "bx-file" "TOML" do
-          pluginsPanel allPlugins dynNames
+          pluginsPanel allPlugins addedNames
 
       when admin $ panel "targets" do
         settingsTargetsSection allTargets staticTids
@@ -160,12 +160,12 @@ settingsPanel admin profile jsFiles addedJs allBackends' allPlugins dynNames all
           h3_ [class_ "settings-section-title"] do
             i_ [class_ "bx bx-export"] mempty; " Export"
           p_ [class_ "settings-hint"]
-            "Download the current dynamic settings as a TOML file."
+            "Download what was changed here as a TOML config file."
           a_ [ href_ settingsExportUrl
              , class_ "btn btn-secondary"
-             , term "download" "dynamic.toml"
+             , term "download" "settings.toml"
              ] do
-            i_ [class_ "bx bx-download"] mempty; " dynamic.toml"
+            i_ [class_ "bx bx-download"] mempty; " settings.toml"
   where
     tab :: Text -> Text -> Text -> Bool -> Html ()
     tab name icon label checked = do
@@ -184,22 +184,22 @@ settingsPanel admin profile jsFiles addedJs allBackends' allPlugins dynNames all
 
 
 pluginsPanel :: [StaticPlugin] -> Set Text -> Html ()
-pluginsPanel ps dynNames =
+pluginsPanel ps addedNames =
   div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow dynNames) ps
+    traverse_ (pluginRow addedNames) ps
     newPluginButton
 
 
 pluginsPanelWithNewForm :: [StaticPlugin] -> Set Text -> Maybe Text -> Text -> Html ()
-pluginsPanelWithNewForm ps dynNames mErr tomlContent =
+pluginsPanelWithNewForm ps addedNames mErr tomlContent =
   div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow dynNames) ps
+    traverse_ (pluginRow addedNames) ps
     newPluginForm mErr tomlContent
 
 
 pluginRow :: Set Text -> StaticPlugin -> Html ()
-pluginRow dynNames p
-  | set_member p.name dynNames = pluginItem p
+pluginRow addedNames p
+  | set_member p.name addedNames = pluginItem p
   | otherwise                  = pluginItemStatic p
 
 
@@ -434,9 +434,9 @@ newJsPluginForm mErr name source =
 
 
 pluginsPanelWithNewJsForm :: [StaticPlugin] -> Set Text -> Maybe Text -> Text -> Text -> Html ()
-pluginsPanelWithNewJsForm ps dynNames mErr name source =
+pluginsPanelWithNewJsForm ps addedNames mErr name source =
   div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow dynNames) ps
+    traverse_ (pluginRow addedNames) ps
     newJsPluginForm mErr name source
 
 

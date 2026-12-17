@@ -61,7 +61,7 @@ data PluginJsFile = PluginJsFile
   } deriving (Show, Eq)
 
 -- | JavaScript added in Settings (a plugin_js file's counterpart), kept in the
--- dynamic config as [[js_plugin]] with its name and source.
+-- state file; in an export, a [[js_plugin]] with its name and source.
 data JsPluginSource = JsPluginSource
   { name   :: Text
   , source :: Text

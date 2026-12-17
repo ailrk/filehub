@@ -38,7 +38,7 @@ spec = describe "Filehub.Backend" do
       void (parseConfigFile (Just path)) `shouldThrow` anyIOException
 
   it "refuses an unknown type when targets are opened (it may be a backend plugin's)" do
-    -- Loads: plugins aren't started yet, and the dynamic config never names them.
+    -- Loads: plugins aren't started yet when the config is read.
     withConfigFile "[[target]]\ntype = \"ftp\"\nhost = \"x\"\n" \path ->
       void (parseConfigFile (Just path))
     logger <- mkLogger "" (\_ -> pure ())

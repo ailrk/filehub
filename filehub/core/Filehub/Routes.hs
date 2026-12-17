@@ -628,7 +628,7 @@ data Api mode = Api
 
   , healthz               :: mode :- "healthz" :> AuthProtect "session" :> Get '[PlainText] Text
 
-  -- Settings panel (dynamic config UI).
+  -- The Settings panel.
   -- Literal segments declared before captures to satisfy the NamedRoutes router.
   , settingsPanel         :: mode
                           :- "settings"

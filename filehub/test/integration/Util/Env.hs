@@ -49,9 +49,9 @@ defaultEnv = do
   themeVar       <- newTVarIO Dark
   localeVar      <- newTVarIO EN
   pluginsVar     <- newTVarIO []
-  dynPluginsVar  <- newTVarIO []
+  addedPluginsVar  <- newTVarIO []
   addedJsVar     <- newTVarIO []
-  dynTargetsVar  <- newTVarIO []
+  addedTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
@@ -81,10 +81,10 @@ defaultEnv = do
           , history           = history
           , basePlugins       = []
           , plugins           = pluginsVar
-          , dynamicPlugins    = dynPluginsVar
+          , addedPlugins    = addedPluginsVar
           , addedJsPlugins    = addedJsVar
           , backendPlugins    = []
-          , dynamicTargets    = dynTargetsVar
+          , addedTargets    = addedTargetsVar
           , staticTargetIds   = set_singleton tid
           , store             = store
           , saveSettings      = pure ()

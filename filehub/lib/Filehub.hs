@@ -132,7 +132,7 @@ main = Log.withColoredStdoutLogger \logger -> do
                let label = p.manifest.label
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
                pure (started <> [p]))
-      [] fileConfig.backendPlugins   -- config files only: never the dynamic config Settings writes
+      [] fileConfig.backendPlugins   -- config files only: Settings can't add one
 
   -- Sessions from before a restart come back when their browser does
   -- (Session.restoreSession); expired ones, and their users, are dropped now.
@@ -167,14 +167,14 @@ main = Log.withColoredStdoutLogger \logger -> do
               logAttention_ [i|a target added in Settings (#{typ}) can't be opened, and is left out: #{why}|]
             pure (Left (key, c))
       let unopenedTargets = [ kc | Left kc <- opened ]
-          dynTargetsList  = filter (\(t, _) -> not (set_member t staticTids)) (concat [ ts | Right ts <- opened ])
-      targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
-      dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
+          addedTargetsList  = filter (\(t, _) -> not (set_member t staticTids)) (concat [ ts | Right ts <- opened ])
+      targetsVar     <- newTVarIO (homeEntry : targetsList ++ addedTargetsList)
+      addedTargetsVar  <- newTVarIO (snd <$> addedTargetsList)
 
       let basePlugins = plugins.unStaticPlugins
-      let dynPlugins  = stored.plugins
-      pluginsVar      <- newTVarIO (basePlugins ++ dynPlugins)
-      dynPluginsVar   <- newTVarIO dynPlugins
+      let addedPlugins  = stored.plugins
+      pluginsVar      <- newTVarIO (basePlugins ++ addedPlugins)
+      addedPluginsVar   <- newTVarIO addedPlugins
       addedJsVar      <- newTVarIO stored.jsPlugins
 
       -- Users admins made, from the state file. The config's own logins, and
@@ -204,9 +204,9 @@ main = Log.withColoredStdoutLogger \logger -> do
       let currentSettings = do
             t   <- readTVarIO themeVar
             l   <- readTVarIO localeVar
-            ps  <- readTVarIO dynPluginsVar
+            ps  <- readTVarIO addedPluginsVar
             js  <- readTVarIO addedJsVar
-            dts <- readTVarIO dynTargetsVar
+            dts <- readTVarIO addedTargetsVar
             pure State.Stored
               { theme = Just t, locale = Just l
               , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ] <> unopenedTargets
@@ -238,10 +238,10 @@ main = Log.withColoredStdoutLogger \logger -> do
         , history           = history
         , basePlugins       = basePlugins
         , plugins           = pluginsVar
-        , dynamicPlugins    = dynPluginsVar
+        , addedPlugins    = addedPluginsVar
         , addedJsPlugins    = addedJsVar
         , backendPlugins    = backendPluginsList
-        , dynamicTargets    = dynTargetsVar
+        , addedTargets    = addedTargetsVar
         , staticTargetIds   = staticTids
         , store             = store
         , saveSettings      = currentSettings >>= State.saveSettings store

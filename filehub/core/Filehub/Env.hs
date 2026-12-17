@@ -85,16 +85,16 @@ data Env = Env
   , history           :: History
     -- Plugins from the static config (immutable after startup).
   , basePlugins       :: [StaticPlugin]
-    -- Merged plugin list (base + dynamic); updated by settings UI without restart.
+    -- Every plugin: the config's and those added in Settings; updated without restart.
   , plugins           :: TVar [StaticPlugin]
-    -- Dynamic-only plugins added via the settings UI.
-  , dynamicPlugins    :: TVar [StaticPlugin]
-    -- JavaScript plugins added in Settings (kept in the dynamic config).
+    -- The plugins added in Settings (kept in the state file).
+  , addedPlugins    :: TVar [StaticPlugin]
+    -- JavaScript plugins added in Settings (kept in the state file).
   , addedJsPlugins    :: TVar [JsPluginSource]
     -- Backend plugins Filehub started ([[backend_plugin]]): more target types.
   , backendPlugins    :: [Plugin]
-    -- Dynamic targets added via the settings UI (also present in `targets`).
-  , dynamicTargets    :: TVar [AnyTarget]
+    -- The targets added in Settings (also in `targets`; kept in the state file).
+  , addedTargets    :: TVar [AnyTarget]
     -- TargetIds present at startup (from file/CLI config); cannot be removed via UI.
   , staticTargetIds   :: Set TargetId
     -- The state file (Filehub.Store): sessions, share links, history, settings.

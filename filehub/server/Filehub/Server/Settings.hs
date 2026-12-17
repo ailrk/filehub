@@ -50,14 +50,14 @@ settingsPanel sessionId _ = do
   env        <- ask
   profile    <- Profile.profileView sessionId
   allPlugins <- readTVarIO env.plugins
-  dynPlugins <- readTVarIO env.dynamicPlugins
+  addedPlugins <- readTVarIO env.addedPlugins
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
   addedJs    <- readTVarIO env.addedJsPlugins
   admin      <- sessionIsAdmin sessionId
   pure $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
-    allPlugins (dynNames dynPlugins) allTargets env.staticTargetIds themeVal localeVal
+    allPlugins (addedNames addedPlugins) allTargets env.staticTargetIds themeVal localeVal
 
 
 ------------------------------------
@@ -88,8 +88,8 @@ settingsCancelNewPlugin sessionId _ = do
   requireAdmin sessionId
   env <- ask
   allPlugins <- readTVarIO env.plugins
-  dynPlugins <- readTVarIO env.dynamicPlugins
-  pure $ Template.pluginsPanel allPlugins (dynNames dynPlugins)
+  addedPlugins <- readTVarIO env.addedPlugins
+  pure $ Template.pluginsPanel allPlugins (addedNames addedPlugins)
 
 
 settingsAddPlugin :: SessionId -> ConfirmLogin -> PluginsTextForm -> Filehub (Html ())
@@ -97,23 +97,23 @@ settingsAddPlugin sessionId _ form = do
   requireAdmin sessionId
   env        <- ask
   allPlugins <- readTVarIO env.plugins
-  dynPlugins <- readTVarIO env.dynamicPlugins
+  addedPlugins <- readTVarIO env.addedPlugins
   case parseExactlyOne form.pluginsToml of
-    Left err -> pure $ Template.pluginsPanelWithNewForm allPlugins (dynNames dynPlugins) (Just err) form.pluginsToml
+    Left err -> pure $ Template.pluginsPanelWithNewForm allPlugins (addedNames addedPlugins) (Just err) form.pluginsToml
     Right p  -> do
       let StaticPlugin { name = pName } = p
       if any (\q -> let StaticPlugin { name = n } = q in n == pName) allPlugins
-        then pure $ Template.pluginsPanelWithNewForm allPlugins (dynNames dynPlugins) (Just [i|Plugin "#{pName}" already exists.|]) form.pluginsToml
+        then pure $ Template.pluginsPanelWithNewForm allPlugins (addedNames addedPlugins) (Just [i|Plugin "#{pName}" already exists.|]) form.pluginsToml
         else do
           atomically do
-            modifyTVar env.dynamicPlugins (++ [p])
+            modifyTVar env.addedPlugins (++ [p])
             modifyTVar env.plugins        (++ [p])
           liftIO env.saveSettings
           allPlugins' <- readTVarIO env.plugins
-          dynPlugins' <- readTVarIO env.dynamicPlugins
+          addedPlugins' <- readTVarIO env.addedPlugins
           targetId <- withSession sessionId \s -> pure (firstTargetId s)
           oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
-          pure $ Template.pluginsPanel allPlugins' (dynNames dynPlugins') <> oob
+          pure $ Template.pluginsPanel allPlugins' (addedNames addedPlugins') <> oob
 
 
 settingsUpdatePlugin :: Text -> SessionId -> ConfirmLogin -> PluginsTextForm -> Filehub (Html ())
@@ -131,7 +131,7 @@ settingsUpdatePlugin oldName sessionId _ form = do
         then pure $ Template.pluginItemError oldName form.pluginsToml [i|Plugin "#{newName}" already exists.|]
         else do
           atomically do
-            modifyTVar env.dynamicPlugins (pluginReplace oldName p)
+            modifyTVar env.addedPlugins (pluginReplace oldName p)
             modifyTVar env.plugins        (pluginReplace oldName p)
           liftIO env.saveSettings
           targetId <- withSession sessionId \s -> pure (firstTargetId s)
@@ -144,14 +144,14 @@ settingsDeletePlugin name sessionId _ = do
   requireAdmin sessionId
   env <- ask
   atomically do
-    modifyTVar env.dynamicPlugins (pluginRemove name)
+    modifyTVar env.addedPlugins (pluginRemove name)
     modifyTVar env.plugins        (pluginRemove name)
   liftIO env.saveSettings
   allPlugins <- readTVarIO env.plugins
-  dynPlugins <- readTVarIO env.dynamicPlugins
+  addedPlugins <- readTVarIO env.addedPlugins
   targetId <- withSession sessionId \s -> pure (firstTargetId s)
   oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
-  pure $ Template.pluginsPanel allPlugins (dynNames dynPlugins) <> oob
+  pure $ Template.pluginsPanel allPlugins (addedNames addedPlugins) <> oob
 
 
 ------------------------------------
@@ -174,12 +174,12 @@ settingsAddJsPlugin sessionId _ form = do
   case checkJsPlugin added Nothing name form.jsSource of
     Just err -> do
       allPlugins <- readTVarIO env.plugins
-      dynPlugins <- readTVarIO env.dynamicPlugins
-      pure $ Template.pluginsPanelWithNewJsForm allPlugins (dynNames dynPlugins) (Just err) name form.jsSource
+      addedPlugins <- readTVarIO env.addedPlugins
+      pure $ Template.pluginsPanelWithNewJsForm allPlugins (addedNames addedPlugins) (Just err) name form.jsSource
     Nothing -> do
       atomically $ modifyTVar env.addedJsPlugins (++ [JsPluginSource { name = name, source = form.jsSource }])
       -- The form sat in the TOML panel's add area: answer with that panel, the list besides.
-      panel <- Template.pluginsPanel <$> readTVarIO env.plugins <*> (dynNames <$> readTVarIO env.dynamicPlugins)
+      panel <- Template.pluginsPanel <$> readTVarIO env.plugins <*> (addedNames <$> readTVarIO env.addedPlugins)
       jsChanged sessionId (Just panel)
 
 
@@ -241,8 +241,8 @@ parseExactlyOne tomlText =
     Right _   -> Left "Expected exactly one [[plugin]] block; got multiple."
 
 
-dynNames :: [StaticPlugin] -> Set Text
-dynNames ps = set_fromList (map (\(StaticPlugin { name }) -> name) ps)
+addedNames :: [StaticPlugin] -> Set Text
+addedNames ps = set_fromList (map (\(StaticPlugin { name }) -> name) ps)
 
 
 pluginRemove :: Text -> [StaticPlugin] -> [StaticPlugin]
@@ -284,7 +284,7 @@ settingsAddTarget sessionId _ form = do
   let tid = getTargetId tgt
   atomically do
     modifyTVar env.targets        ((tid, tgt) :)
-    modifyTVar env.dynamicTargets (tgt :)
+    modifyTVar env.addedTargets (tgt :)
 
   addTargetToAllSessions env tid tgt
   liftIO env.saveSettings
@@ -301,7 +301,7 @@ settingsDeleteTarget tid sessionId _ = do
   env <- ask
   atomically do
     modifyTVar env.targets        (filter ((/= tid) . fst))
-    modifyTVar env.dynamicTargets (filter ((/= tid) . getTargetId))
+    modifyTVar env.addedTargets (filter ((/= tid) . getTargetId))
 
   removeTargetFromAllSessions env tid
   liftIO env.saveSettings
