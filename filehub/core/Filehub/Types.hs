@@ -9,6 +9,7 @@
 -- Where you put your types when you don't know where they belongs to.
 module Filehub.Types
   ( LoginForm(..)
+  , SetupForm(..)
   , Session(..)
   , TargetSessionData(..)
   , SessionId(..)
@@ -57,12 +58,29 @@ import Network.URI (URI)
 import Network.URI qualified as URI
 import Servant ( ToHttpApiData(..), FromHttpApiData(..), Accept (..), MimeRender )
 import Servant.API (MimeRender(..))
-import Web.FormUrlEncoded (FromForm (..), parseUnique, ToForm (..), parseAll, toListStable)
+import Web.FormUrlEncoded (FromForm (..), parseUnique, parseMaybe, ToForm (..), parseAll, toListStable)
 import Lucid.Htmx (IsHtmxCustomEvent (..), asCamelCase)
 import Data.Aeson.Key qualified as Aeson.Key
 
 
 -- | Simple Auth login form
+-- | Making the first admin, on the setup page (Filehub.Users).
+data SetupForm = SetupForm
+  { secret   :: Text
+  , name     :: Text
+  , password :: Maybe Text
+  , email    :: Maybe Text
+  }
+
+instance FromForm SetupForm where
+  fromForm f = SetupForm
+    <$> parseUnique "secret" f
+    <*> parseUnique "name" f
+    <*> (filled <$> parseMaybe "password" f)
+    <*> (filled <$> parseMaybe "email" f)
+    where filled = (>>= \t -> if txt_null (txt_strip t) then Nothing else Just t)
+
+
 data LoginForm = LoginForm
   { username :: Text
   , password :: Text

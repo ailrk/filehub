@@ -73,7 +73,10 @@ decodeConfig tbl = do
   customThemeDark       <- fmap (fmap (Just . CustomThemeDark)) (decodeOptTheme "dark-theme"  tbl)
   customThemeLight      <- fmap (fmap (Just . CustomThemeLight)) (decodeOptTheme "light-theme" tbl)
   targetTbls            <- Toml.getArrayOfTables "target" tbl
-  loginTbls             <- Toml.getArrayOfTables "login"  tbl
+  -- Users aren't in the config any more: say so, and what there is instead.
+  when (Map.member "login" tbl || Map.member "admins" tbl) $
+    Left (TomlError "[[login]] and admins are gone: set setup_secret, open Filehub, and make the first admin there (everyone else is added in its Users tool)")
+  setupSecret           <- Toml.getOptText "setup_secret" tbl
   oidcTbls              <- Toml.getArrayOfTables "oidc"   tbl
   pluginTbls            <- Toml.getArrayOfTables "plugin" tbl
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
@@ -83,9 +86,7 @@ decodeConfig tbl = do
   backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
   stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
   trustProxy            <- Toml.getOptBool "trust_proxy" tbl
-  admins                <- map txt_pack <$> Toml.getStringArray "admins" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
-  simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
   plugins               <- StaticPlugins         <$> traverse Plugin.decodePlugin pluginTbls
   pure Config
@@ -97,7 +98,6 @@ decodeConfig tbl = do
     , customThemeDark       = customThemeDark
     , customThemeLight      = customThemeLight
     , targets               = targets
-    , simpleAuthUserRecords = simpleAuthUserRecords
     , oidcAuthProviders     = oidcAuthProviders
     , plugins               = plugins
     , pluginJsFiles         = pluginJsFiles
@@ -105,7 +105,7 @@ decodeConfig tbl = do
     , backendPlugins        = backendPlugins
     , stateFile             = stateFile
     , trustProxy            = trustProxy
-    , admins                = admins
+    , setupSecret           = setupSecret
     }
 
 
@@ -130,12 +130,6 @@ decodeBackendPlugin tbl = do
   pure PluginConfig { typeName = typ, command = command, env = env }
 
 
-decodeLogin :: TomlTable -> Either TomlError Auth.Simple.UserRecord
-decodeLogin tbl = Auth.Simple.UserRecord
-  <$> Toml.getString "username" tbl
-  <*> Toml.getString "password" tbl
-
-
 decodeOIDC :: TomlTable -> Either TomlError Auth.OIDC.Provider
 decodeOIDC tbl = do
   name         <- Toml.getText      "name"          tbl
@@ -146,7 +140,6 @@ decodeOIDC tbl = do
   allowedUsers <- Toml.getTextArray "allowed_users" tbl
   redirectStr  <- Toml.getText      "redirect_uri"  tbl
   requireVerifiedEmail <- fromMaybe True <$> Toml.getOptBool "require_verified_email" tbl
-  admins       <- if Map.member "admins" tbl then map (txt_toLower . txt_strip) <$> Toml.getTextArray "admins" tbl else pure []
   issuer      <- maybe (Left (TomlError "invalid issuer URI"))
                        Right (URI.parseURI (txt_unpack issuerStr))
   redirectURI <- maybe (Left (TomlError "invalid redirect_uri"))
@@ -160,7 +153,6 @@ decodeOIDC tbl = do
     , allowedUsers = allowedUsers
     , redirectURI  = redirectURI
     , requireVerifiedEmail = requireVerifiedEmail
-    , admins       = admins
     }
 
 
@@ -200,7 +192,6 @@ configToTable cfg = Map.fromList $ concat
   , optKV "state"     (TString . txt_pack)        cfg.stateFile
   , optKV "trust_proxy" TBool                     cfg.trustProxy
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
-  , aoTs  "login"     (map loginToTable   (coerce cfg.simpleAuthUserRecords))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
   , aoTs  "plugin"    (map Plugin.pluginToTable (coerce cfg.plugins))
   , aoTs  "js_plugin" (map Plugin.jsPluginToTable cfg.jsPlugins)
@@ -231,13 +222,6 @@ targetToTable :: TargetConfig -> TomlTable
 targetToTable t = Map.insert "type" (TString t.backend) t.settings
 
 
-loginToTable :: Auth.Simple.UserRecord -> TomlTable
-loginToTable r = Map.fromList
-  [ ("username", TString (txt_pack r.username))
-  , ("password", TString (txt_pack r.password))
-  ]
-
-
 oidcToTable :: Auth.OIDC.Provider -> TomlTable
 oidcToTable p = Map.fromList
   [ ("name",          TString p.name)
@@ -248,7 +232,6 @@ oidcToTable p = Map.fromList
   , ("allowed_users", TArray  (map TString p.allowedUsers))
   , ("redirect_uri",  TString (txt_pack (URI.uriToString id p.redirectURI "")))
   , ("require_verified_email", TBool p.requireVerifiedEmail)
-  , ("admins",        TArray  (map TString p.admins))
   ]
 
 

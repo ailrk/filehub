@@ -20,6 +20,7 @@ import Options.Applicative
   , metavar
   , help
   , eitherReader
+  , switch
   , auto
   , flag'
   , short
@@ -44,6 +45,8 @@ data Options = Options
   -- ^ Paths of toml configuration files (merged in order, last wins for scalars).
   , statePath         :: Maybe FilePath
   -- ^ The state file (SQLite): what Settings changes, sessions, share links...
+  , recover           :: Bool
+  -- ^ --recover: the setup secret makes one more admin.
   }
 
 
@@ -61,24 +64,12 @@ targetConfig = asum [ flagTarget b f | SomeBackend b <- backends, f : _ <- [b.fi
               ])
 
 
-simpleAuthUserRecords :: Parser SimpleAuthUserRecords
-simpleAuthUserRecords = SimpleAuthUserRecords <$> (pure [] <|> some loginUserConfig)
-
-
-loginUserConfig :: Parser Auth.Simple.UserRecord
-loginUserConfig =
-  option parseUserRecord
-      $ mconcat
-      $ [ long "login"
-        , metavar "USERNAME PASSWORD"
-        ]
-
-
-parseUserRecord :: ReadM Auth.Simple.UserRecord
-parseUserRecord = eitherReader $ \s ->
-  case splitOn "," s of
-    [u, p] -> Right $ Auth.Simple.UserRecord u p
-    _      -> Left "Expected USERNAME and PASSWORD separated by space"
+-- | Started to get back in: the setup secret makes one more admin.
+recover :: Parser Bool
+recover = switch $ mconcat
+  [ long "recover"
+  , help "Let the setup secret make one more admin (for a forgotten password)"
+  ]
 
 
 port :: Parser Int
@@ -176,7 +167,6 @@ config =
   <*> pure Nothing
   <*> pure Nothing
   <*> (pure mempty <|> (Targets <$> some targetConfig))
-  <*> simpleAuthUserRecords
   <*> pure mempty
   <*> pure mempty
   <*> many pluginJsFile
@@ -184,11 +174,11 @@ config =
   <*> pure []   -- backend plugins: config files only
   <*> pure Nothing   -- the state file: --state, given apart (Options.statePath)
   <*> optional trustProxy
-  <*> pure []   -- admins: config files only
+  <*> pure Nothing   -- the setup secret: config files or the environment, not a flag (flags show in process lists)
 
 
 options :: Parser Options
-options = Options <$> config <*> many configFilePath <*> statePath
+options = Options <$> config <*> many configFilePath <*> statePath <*> recover
 
 
 parseOptions :: IO Options

@@ -1,4 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE MultiWayIf #-}
 -- | The users admins make (Filehub.Access.Types), kept in the state file:
 -- loading them, changing them, and telling who a login is.
 module Filehub.Users
@@ -10,6 +11,9 @@ module Filehub.Users
   , hashPassword
   , checkPassword
   , oidcSignIn
+  , needsSetup
+  , setUp
+  , isLastAdmin
   ) where
 
 import Filehub.Prelude
@@ -76,8 +80,8 @@ checkPassword users name password =
 --   * it was issued for Filehub (`aud`), and hasn't expired;
 --   * it names an email, and the provider says the email is verified (the
 --     email is who they are here: an unverified one could be anyone's);
---   * the email is one the config names an admin for this provider, or one
---     an admin made a user for, through this provider if they said which.
+--   * the email is one a user was made for, through this provider if it
+--     was said which.
 oidcSignIn :: Provider -> Users -> UTCTime -> OIDC.User -> Either String AuthId
 oidcSignIn provider users now user = do
   unless (provider.clientId `elem` user.aud) (Left "The sign-in wasn't made for Filehub")
@@ -87,10 +91,56 @@ oidcSignIn provider users now user = do
     Just True -> Right ()
     Nothing | not provider.requireVerifiedEmail -> Right ()
     _ -> Left ("Your provider hasn't verified " <> txt_unpack email)
-  let aid     = oidcUserId email
-      isAdmin = email `elem` provider.admins
-      isUser  = case map_lookup aid users of
+  let aid    = oidcUserId email
+      isUser = case map_lookup aid users of
         Just u  -> maybe True (== provider.name) u.provider
         Nothing -> False
-  unless (isAdmin || isUser) (Left ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
+  unless isUser (Left ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
   Right aid
+
+
+------------------------------------------------------------
+-- Setup: the first admin
+--
+-- No one is in the config. Filehub starts without users; whoever has the
+-- setup secret (`setup_secret`, or FILEHUB_SETUP_SECRET) makes the first
+-- admin in the browser, and everyone else comes from an admin. Once there
+-- is an admin the secret does nothing, unless Filehub was started with
+-- --recover: then it makes one more (for a forgotten password).
+
+-- | Is the setup page what the login page should be?
+needsSetup :: Filehub Bool
+needsSetup = do
+  env        <- ask
+  users      <- readTVarIO env.users
+  recovering <- readTVarIO env.recovering
+  pure (env.loginRequired && (recovering || not (any (.admin) (map_elems users))))
+
+
+-- | Make an admin with the setup secret: Right their id, or Left why not.
+setUp :: Text -> User -> Filehub (Either String AuthId)
+setUp secret user = do
+  env   <- ask
+  setup <- needsSetup
+  users <- readTVarIO env.users
+  let aid = maybe (passwordUserId user.name) oidcUserId user.email
+  if | not setup                                  -> pure (Left "Filehub is already set up")
+     | maybe True (not . sameSecret secret) env.setupSecret -> pure (Left "That isn't the setup secret")
+     | txt_null (txt_strip user.name)             -> pure (Left "The admin needs a name")
+     | isNothing user.email && isNothing user.password -> pure (Left "The admin needs a password, or an email to sign in with")
+     -- Recovering: a new admin, not a way to take over someone who's there.
+     | map_member aid users                       -> pure (Left "Someone already has that name")
+     | otherwise -> do
+         putUser aid user { admin = True }
+         atomically (writeTVar env.recovering False)
+         pure (Right aid)
+  where
+    -- Compared in full whatever differs, so timing doesn't tell how much was right.
+    sameSecret a b = txt_length a == txt_length b
+                  && sum (zipWith (\x y -> if x == y then 0 else 1 :: Int) (txt_unpack a) (txt_unpack b)) == 0
+
+
+-- | Would taking this admin away (removing or demoting them) leave no admin?
+isLastAdmin :: Users -> AuthId -> Bool
+isLastAdmin users aid =
+  maybe False (.admin) (map_lookup aid users) && length (filter (.admin) (map_elems users)) == 1

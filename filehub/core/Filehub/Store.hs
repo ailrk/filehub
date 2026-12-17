@@ -35,7 +35,6 @@ data CollectionName
   | SharedLinks    -- ^ link hash → link
   | ActiveUsers    -- ^ auth id → who, since when
   | Workspaces     -- ^ auth id → { version, state }
-  | Logins         -- ^ username → a hash of its password, as the config last had it
   | Users          -- ^ auth id → a user made by an admin: name, password hash or email, grants
   | Desktops       -- ^ auth id → the shared desktop that user is on (its name)
   deriving (Show, Eq, Ord, Enum, Bounded)
@@ -51,7 +50,6 @@ collectionTable = \case
   SharedLinks -> "shared_links"
   ActiveUsers -> "active_users"
   Workspaces  -> "workspaces"
-  Logins      -> "logins"
   Users       -> "users"
   Desktops    -> "desktops"
 

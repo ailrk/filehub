@@ -478,7 +478,7 @@ getTargetViews env s = do
 withAccess :: Env -> Users -> Session -> AnyTarget -> TargetSessionData -> TargetSessionData
 withAccess env users s target td =
   td { access = if isHome target then Everything
-                else accessFor (Env.hasNoLogin env) env.configAdmins users s.authId (getTargetId target) (targetRoot target) }
+                else accessFor (Env.hasNoLogin env) users s.authId (getTargetId target) (targetRoot target) }
 
 
 isHome :: AnyTarget -> Bool
@@ -504,7 +504,7 @@ sessionIsAdmin sessionId = do
   env <- ask
   withSession sessionId \s -> do
     users <- readTVar env.users
-    pure (isAdmin (Env.hasNoLogin env) env.configAdmins users s.authId)
+    pure (isAdmin (Env.hasNoLogin env) users s.authId)
 
 
 -- | The JS plugins a session's page loads: everyone's, and for an admin (where

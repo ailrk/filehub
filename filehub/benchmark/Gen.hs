@@ -144,7 +144,7 @@ mkBenchCtxWith lay = do
     , currentDir       = AbsPath "/bench"
     , currentTarget    = dummyTargetView
     , root             = Root (AbsPath "/bench")
-    , simpleAuthUserDB = error "benchCtx: simpleAuthUserDB not set"
+    , needsSetup       = False
     , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
     , plugins          = ([] :: [StaticPlugin])
     }

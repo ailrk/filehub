@@ -18,7 +18,7 @@ import Filehub.Access.Types (Users)
 import Filehub.Prelude
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.ActiveUser (HasActiveUsers(..))
-import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), SimpleAuthUserDB(..), authIdKey)
+import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), authIdKey)
 import Filehub.Locale (Locale)
 import Data.Aeson (Value)
 import Filehub.Session.Types qualified as Session
@@ -58,12 +58,17 @@ data Env = Env
   , enableWAILog      :: Bool
     -- Default locale for new sessions (mutable so settings UI can change it live).
   , locale            :: TVar Locale
-    -- User credentials for simple auth login mechanism.
-  , simpleAuthUserDB  :: SimpleAuthUserDB
-    -- Users made by admins, with their grants (Filehub.Access): kept in the state file.
+    -- Everyone who can log in, with their grants (Filehub.Access): kept in the
+    -- state file. The first admin is made in the browser with the setup
+    -- secret (Filehub.Users); everyone else by an admin.
   , users             :: TVar Users
-    -- The config file's logins (and `admins`): always admins.
-  , configAdmins      :: Set AuthId
+    -- Does Filehub ask who you are? Not without a setup secret, users or
+    -- OIDC: then anyone who reaches it may do everything. Decided at startup.
+  , loginRequired     :: Bool
+    -- What proves someone may make the first admin (`setup_secret`).
+  , setupSecret       :: Maybe Text
+    -- Started with --recover: the setup secret makes one more admin.
+  , recovering        :: TVar Bool
     -- OIDC configurations for OIDC loging mechanism
   , oidcAuthProviders :: OIDCAuthProviders
     -- Pool of all shared links
@@ -126,8 +131,7 @@ allPluginJsFiles env = (env.pluginJsFiles <>) . map addedJsFile <$> readTVarIO e
 
 
 hasNoLogin :: Env -> Bool
-hasNoLogin (Env { simpleAuthUserDB = SimpleAuthUserDB db
-                , oidcAuthProviders = OIDCAuthProviders providers}) = map_null db && null providers
+hasNoLogin env = not env.loginRequired
 
 
 instance HasHistory Env where

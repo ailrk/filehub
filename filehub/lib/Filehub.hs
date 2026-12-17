@@ -15,8 +15,7 @@ import Filehub.Auth.Types (authIdFromKey)
 import Filehub.Prelude
 import Cache.InMemory
 import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (OIDCAuthProviders(..), Provider(..))
-import Filehub.Auth.Simple qualified as Auth.Simple
+import Filehub.Auth.Types (OIDCAuthProviders(..))
 import Filehub.Config (Config(..), TargetConfig (..), Targets(..))
 import Filehub.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..))
 import Filehub.Config qualified as Config
@@ -26,7 +25,6 @@ import Filehub.Config.Toml qualified as Config.Toml
 import Filehub.State qualified as State
 import Filehub.Users qualified as Users
 import Filehub.Desktop qualified as Desktop
-import Filehub.Auth.Types (UserRecord(..))
 import Filehub.Store (Store(..), allDocs)
 import Filehub.Store qualified as Store
 import Filehub.Store.SQLite qualified as Store.SQLite
@@ -43,7 +41,9 @@ import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp (setPort, defaultSettings, runSettings)
 import Prelude hiding (init, readFile)
 import Servant.Conduit ()
-import System.Environment (withArgs)
+import System.Environment (withArgs, lookupEnv)
+import Control.Monad (mfilter)
+import Filehub.Access.Types (User(..))
 import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
@@ -59,6 +59,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     { configFiles        = configFiles
     , optionConfig
     , statePath
+    , recover
     } <- Config.Options.parseOptions
 
   -- Load static config files (merged, later wins for scalars)
@@ -78,12 +79,11 @@ main = Log.withColoredStdoutLogger \logger -> do
     , verbosity             = Identity verbosity
     , readOnly              = Identity readOnly
     , trustProxy            = trustProxyOpt
-    , admins                = adminEmails
+    , setupSecret           = configSecret
     , locale                = Identity locale
     , customThemeDark       = Identity customThemeDark
     , customThemeLight      = Identity customThemeLight
     , targets               = targetConfigs
-    , simpleAuthUserRecords = simpleAuthLoginUsers
     , oidcAuthProviders     = oidcAuthProviders
     , plugins               = plugins
     , pluginJsFiles         = pluginJsFilePaths
@@ -175,22 +175,30 @@ main = Log.withColoredStdoutLogger \logger -> do
       addedPluginsVar   <- newTVarIO addedPlugins
       addedJsVar      <- newTVarIO stored.jsPlugins
 
-      -- Users admins made, from the state file. The config's own logins, and
-      -- the emails it names `admins`, are admins whatever's stored.
-      usersVar <- liftIO (Users.loadUsers (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Users)) >>= newTVarIO
-      -- The top-level `admins` are admins through any provider; a provider's
-      -- own `admins`, through it alone (checked at sign-in: Users.oidcSignIn).
-      let providers = [ (p :: Provider) { admins = set_toList (set_fromList (p.admins <> map (txt_toLower . txt_strip) adminEmails)) }
-                      | p <- oidcAuthProviders.unOidcAuthProviders ]
-          configAdmins = set_fromList $
-            [ Users.passwordUserId (txt_pack u.username) | u <- simpleAuthLoginUsers.unSimpleAuthUserRecords ]
-            <> [ Users.oidcUserId e | p <- providers, e <- p.admins ]
+      -- Everyone who can log in is in the state file (Filehub.Users). The
+      -- first admin is made in the browser, with the setup secret: from the
+      -- environment (FILEHUB_SETUP_SECRET), else the config's `setup_secret`.
+      users       <- liftIO (Users.loadUsers (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Users))
+      usersVar    <- newTVarIO users
+      envSecret   <- liftIO (lookupEnv "FILEHUB_SETUP_SECRET")
+      let providers     = oidcAuthProviders.unOidcAuthProviders
+          setupSecret   = mfilter (not . txt_null) ((txt_pack <$> envSecret) <|> configSecret)
+          hasAdmin      = any (.admin) (map_elems users)
+          -- Without a secret, users or OIDC, Filehub asks no one who they are.
+          loginRequired = isJust setupSecret || not (map_null users) || not (null providers)
+      when (loginRequired && not hasAdmin && isNothing setupSecret) $
+        throwIO (userError "There's no admin, and no way to make one: set setup_secret in the config (or FILEHUB_SETUP_SECRET), then open Filehub and make the first admin there")
+      when (recover && isNothing setupSecret) $
+        throwIO (userError "--recover needs the setup secret: set setup_secret in the config (or FILEHUB_SETUP_SECRET)")
+      recoveringVar <- newTVarIO recover
+      runLogT "main" logger verbosity do
+        when (loginRequired && not hasAdmin) (logInfo_ "No admin yet: open Filehub and enter the setup secret to make the first one")
+        when recover (logInfo_ "Recovering: open Filehub and enter the setup secret to make a new admin")
 
       themeVar   <- newTVarIO theme
       localeVar  <- newTVarIO locale
 
-      simpleAuthUserDB <- Auth.Simple.createSimpleAuthUserDB simpleAuthLoginUsers.unSimpleAuthUserRecords
-      liftIO $ State.reconcileLogins store simpleAuthLoginUsers.unSimpleAuthUserRecords simpleAuthUserDB (not (null oidcAuthProviders.unOidcAuthProviders))
+      liftIO $ State.forgetOidcLogins store (not (null providers))
       sharedLinkPool   <- SharedLink.newShareLinkPool (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.SharedLinks)
       lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
       cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
@@ -225,7 +233,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         , targets           = targetsVar
         , readOnly          = readOnly
         , users             = usersVar
-        , configAdmins      = configAdmins
+        , loginRequired     = loginRequired
+        , setupSecret       = setupSecret
+        , recovering        = recoveringVar
         , trustProxy        = fromMaybe False trustProxyOpt
         , locale            = localeVar
         , logger            = logger
@@ -233,7 +243,6 @@ main = Log.withColoredStdoutLogger \logger -> do
         , enableWAILog      = True
         , customThemeDark   = (.unCustomThemeDark) <$> customThemeDark
         , customThemeLight  = (.unCustomThemeLight) <$> customThemeLight
-        , simpleAuthUserDB  = simpleAuthUserDB
         , oidcAuthProviders = OIDCAuthProviders providers
         , sharedLinkPool    = sharedLinkPool
         , activeUsers       = activeUserPool

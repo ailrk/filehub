@@ -84,6 +84,7 @@ import Filehub.Types
     , Resolution(..)
     , Manifest
     , LoginForm
+    , SetupForm
     , MoveFile
     , RenameFile
     , PluginsTextForm
@@ -161,6 +162,18 @@ data Api mode = Api
                           :- "login" :> "theme" :> "toggle"
                           :> AuthProtect "session"
                           :> Get '[HTML] (Headers '[ Header "HX-Trigger-After-Settle" FilehubEvent ] (Html ()))
+
+
+  -- Make the first admin, with the setup secret.
+  , setup                 :: mode
+                          :- "setup"
+                          :> AuthProtect "session"
+                          :> AuthProtect "rate-limit-login"
+                          :> AuthProtect "scheme"
+                          :> ReqBody '[FormUrlEncoded] SetupForm
+                          :> Post '[HTML] (Headers '[ Header "Set-Cookie" SetCookie
+                                                    , Header "HX-Redirect" Text
+                                                    ] (Html ()))
 
 
   , loginAuthSimple       :: mode

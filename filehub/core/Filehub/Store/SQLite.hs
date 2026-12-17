@@ -87,9 +87,12 @@ migrations :: [[Query]]
 migrations =
   [ map table [Settings, Targets, TomlPlugins, JsPlugins, Sessions, SharedLinks, ActiveUsers, Workspaces]
     <> [ "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
-  , [ table Logins ]
+  , [ "CREATE TABLE logins (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)" ]
   , [ table Users ]
   , [ table Desktops ]
+    -- Users were once in the config too (`logins` remembered their password
+    -- hashes); now everyone is in `users`.
+  , [ "DROP TABLE logins" ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

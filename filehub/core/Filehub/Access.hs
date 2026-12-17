@@ -26,18 +26,18 @@ import Target.Types (TargetId)
 
 
 -- | Is this who's logged in an admin? `open` is Filehub without logins:
--- everyone is. `configAdmins` are the config file's logins.
-isAdmin :: Bool -> Set AuthId -> Users -> Maybe AuthId -> Bool
-isAdmin open configAdmins users = \case
+-- everyone is.
+isAdmin :: Bool -> Users -> Maybe AuthId -> Bool
+isAdmin open users = \case
   _ | open -> True
   Nothing  -> False
-  Just aid -> set_member aid configAdmins || maybe False (.admin) (map_lookup aid users)
+  Just aid -> maybe False (.admin) (map_lookup aid users)
 
 
 -- | What a session may do in a target.
-accessFor :: Bool -> Set AuthId -> Users -> Maybe AuthId -> TargetId -> Root -> Access
-accessFor open configAdmins users mAuth tid root
-  | isAdmin open configAdmins users mAuth = Everything
+accessFor :: Bool -> Users -> Maybe AuthId -> TargetId -> Root -> Access
+accessFor open users mAuth tid root
+  | isAdmin open users mAuth = Everything
   | otherwise = Only
       [ (fromClientPath root (ClientPath g.path), g.rights)
       | Just aid <- [mAuth], Just u <- [map_lookup aid users], g <- u.grants, g.target == tid ]

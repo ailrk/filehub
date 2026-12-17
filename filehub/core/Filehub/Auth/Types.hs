@@ -14,8 +14,6 @@ module Filehub.Auth.Types
     -- * Simple auth
   , Username(..)
   , PasswordHash(..)
-  , SimpleAuthUserDB(..)
-  , UserRecord(..)
     -- * OIDC auth
   , Provider(..)
   , OIDCAuthProviders(..)
@@ -99,21 +97,8 @@ newtype Username = Username Text
 newtype PasswordHash = PasswordHash ByteString deriving (Show, Eq, Ord)
 
 
-newtype SimpleAuthUserDB = SimpleAuthUserDB (Map Username PasswordHash) deriving (Show, Eq)
-
-
--- | A single user record
-data UserRecord = UserRecord
-  { username :: String
-  , password :: String
-  }
-  deriving (Show, Eq)
-
-
 instance Debug Username where         debug = show
 instance Debug PasswordHash where     debug = show
-instance Debug SimpleAuthUserDB where debug = show
-instance Debug UserRecord where       debug = show
 
 
 --------------------------------------------------------------------------------
@@ -279,9 +264,6 @@ data Provider = Provider
     -- (`email_verified: true`). Off only for a provider known to check its
     -- users' emails without saying so.
   , requireVerifiedEmail :: Bool
-    -- | Emails that are admins when they sign in through this provider
-    -- (lower case; the config's top-level `admins` are in every provider's).
-  , admins       :: [Text]
   }
   deriving (Show, Eq)
 

@@ -4,7 +4,6 @@ module Filehub.Config
   , Targets(..)
   , CustomThemeDark(..)
   , CustomThemeLight(..)
-  , SimpleAuthUserRecords(..)
   , OidcAuthProviders(..)
   , merge
   )
@@ -30,7 +29,6 @@ data Config f = Config
   , customThemeDark       :: f (Maybe CustomThemeDark)
   , customThemeLight      :: f (Maybe CustomThemeLight)
   , targets               :: Targets
-  , simpleAuthUserRecords :: SimpleAuthUserRecords
   , oidcAuthProviders     :: OidcAuthProviders
   , plugins               :: StaticPlugins
   , pluginJsFiles         :: [FilePath]
@@ -38,13 +36,12 @@ data Config f = Config
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs Filehub starts (config files only)
   , stateFile             :: Maybe FilePath     -- ^ `state = "…"`: the state file (--state wins over it)
   , trustProxy            :: Maybe Bool         -- ^ `trust_proxy`: Filehub is behind a reverse proxy; believe X-Forwarded-For
-  , admins                :: [Text]             -- ^ `admins`: emails that are admins when they sign in through OIDC
+  , setupSecret           :: Maybe Text         -- ^ `setup_secret`: makes the first admin, in the browser (or FILEHUB_SETUP_SECRET)
   }
 
 
 -- | New type wrappers for each config.
 newtype Targets               = Targets               { unTargets               :: [TargetConfig] }           deriving newtype (Semigroup, Monoid)
-newtype SimpleAuthUserRecords = SimpleAuthUserRecords { unSimpleAuthUserRecords :: [Auth.Simple.UserRecord] } deriving newtype (Semigroup, Monoid)
 newtype OidcAuthProviders     = OidcAuthProviders     { unOidcAuthProviders     :: [Auth.OIDC.Provider] }     deriving newtype (Semigroup, Monoid)
 newtype CustomThemeDark       = CustomThemeDark       { unCustomThemeDark       :: CustomTheme }              deriving (Show)
 newtype CustomThemeLight      = CustomThemeLight      { unCustomThemeLight      :: CustomTheme }              deriving (Show)
@@ -70,7 +67,6 @@ instance Semigroup (Config Maybe) where
     , customThemeDark       = b.customThemeDark <|> a.customThemeDark
     , customThemeLight      = b.customThemeLight <|> a.customThemeLight
     , targets               = a.targets <> b.targets
-    , simpleAuthUserRecords = a.simpleAuthUserRecords <> b.simpleAuthUserRecords
     , oidcAuthProviders     = a.oidcAuthProviders <> b.oidcAuthProviders
     , plugins               = a.plugins <> b.plugins
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
@@ -78,11 +74,11 @@ instance Semigroup (Config Maybe) where
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
     , stateFile             = b.stateFile <|> a.stateFile
     , trustProxy            = b.trustProxy <|> a.trustProxy
-    , admins                = a.admins <> b.admins
+    , setupSecret           = b.setupSecret <|> a.setupSecret
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing Nothing []
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty [] [] [] Nothing Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -96,7 +92,6 @@ merge cfg1 cfg2 = do
   let customThemeDark      = (join cfg2.customThemeDark <|> join cfg1.customThemeDark)
   let customThemeLight     = (join cfg2.customThemeLight <|> join cfg1.customThemeLight)
   let targets              = mconcat [cfg1.targets, cfg2.targets]
-  let simpleAuthLoginUsers = mconcat [cfg1.simpleAuthUserRecords, cfg2.simpleAuthUserRecords]
   let oidcAuthProviders    = mconcat [cfg1.oidcAuthProviders , cfg2.oidcAuthProviders]
   let plugins              = mconcat [cfg1.plugins, cfg2.plugins]
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
@@ -114,7 +109,6 @@ merge cfg1 cfg2 = do
       , customThemeDark       = Identity customThemeDark
       , customThemeLight      = Identity customThemeLight
       , targets               = targets
-      , simpleAuthUserRecords = simpleAuthLoginUsers
       , oidcAuthProviders     = oidcAuthProviders
       , plugins               = plugins
       , pluginJsFiles         = pluginJsFiles
@@ -122,5 +116,5 @@ merge cfg1 cfg2 = do
       , backendPlugins        = backendPlugins
       , stateFile             = stateFile
       , trustProxy            = trustProxy
-      , admins                = cfg1.admins <> cfg2.admins
+      , setupSecret           = cfg2.setupSecret <|> cfg1.setupSecret
       }
