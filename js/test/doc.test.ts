@@ -36,10 +36,11 @@ const rawDoc: Gen<WorkspaceDoc> = (() => {
   const fieldsOf: Record<TableName, string[]> = {
     workspaces: ['name'],
     windows: ['meta', 'geometry', 'minimized'],
-    hLinks: ['target', 'position', 'label'],
+    hLinks: ['target', 'position', 'label', 'box'],
     cables: ['ends'],
     windowState: ['owner', 'value'],
-    toolIcons: ['owner', 'position'],
+    toolIcons: ['owner', 'position', 'box'],
+    boxes: ['home', 'name', 'position'],
     textRuns: ['owner', 'origin', 'text'],
     textDeletes: ['owner', 'ranges'],
   };
@@ -117,7 +118,7 @@ test('compareJson is a total order that only ties on equal JSON', () => {
 
 test('the merge fixtures shared with the server still match this merge', () => {
   // If this fails after changing the merge: just gen_merge_fixtures, then make
-  // the Haskell merge (noodleOS/WorkspaceDoc.hs) pass test_unit again.
+  // the Haskell merge (NoodleOS/WorkspaceDoc.hs) pass test_unit again.
   const cases = JSON.parse(readFileSync(new URL('./fixtures/workspace-merge.json', import.meta.url), 'utf8')) as
     { a: WorkspaceDoc; b: WorkspaceDoc; merged: unknown }[];
   assert.ok(cases.length >= 50);
@@ -447,6 +448,8 @@ test('removing a workspace removes everything on it, and nothing else', () => {
   doc = Doc.create(doc, 'hLinks', 'h2', link(Doc.DEFAULT_WORKSPACE_ID), at(3));
   doc = Doc.placeToolIcon(doc, 'W', 'tool', { x: 1, y: 1 }, at(3));
   doc = Doc.placeToolIcon(doc, Doc.DEFAULT_WORKSPACE_ID, 'tool', { x: 1, y: 1 }, at(3));
+  doc = Doc.create(doc, 'boxes', 'b1', { home: { workspaceId: 'W' }, name: 'Box', position: { x: 0, y: 0 } }, at(3));
+  doc = Doc.create(doc, 'boxes', 'b2', { home: { workspaceId: Doc.DEFAULT_WORKSPACE_ID }, name: 'Box', position: { x: 0, y: 0 } }, at(3));
 
   const removed = Doc.removeWorkspace(doc, 'W', at(10));
   const ids = (t: TableName) => Doc.live(removed, t).map(e => e.id).sort();
@@ -456,6 +459,7 @@ test('removing a workspace removes everything on it, and nothing else', () => {
   assert.deepEqual(ids('windowState'), [Doc.windowStateId('keep', 'k')]);
   assert.deepEqual(ids('hLinks'), ['h2']);
   assert.deepEqual(ids('toolIcons'), [Doc.toolIconId(Doc.DEFAULT_WORKSPACE_ID, 'tool')]);
+  assert.deepEqual(ids('boxes'), ['b2']);
 
   // Moving one of its windows elsewhere at the same time revives that window
   // (an edit wins over a delete), but it stays hidden: its workspace is gone.
@@ -463,4 +467,24 @@ test('removing a workspace removes everything on it, and nothing else', () => {
   const merged = Doc.mergeDocs(removed, moved);
   assert.deepEqual(Doc.visibleWindows(merged).map(w => w.id), ['keep']);
   assert.deepEqual(Doc.visibleCables(merged), []);
+});
+
+test('a tool icon goes in a box keeping its place; one never moved gets an entry where it stood', () => {
+  const ws = Doc.DEFAULT_WORKSPACE_ID;
+  const at = (wall: number, replica = 'a'): Stamp => ({ wall, counter: 0, replica });
+  const icon = (doc: WorkspaceDoc, tool: string) => Doc.get(doc, 'toolIcons', Doc.toolIconId(ws, tool));
+
+  // Moved before: boxing changes only `box`, and a move made at the same time elsewhere still lands.
+  const placed = Doc.placeToolIcon(Doc.emptyDoc(), ws, 'moved', { x: 5, y: 5 }, at(1));
+  const boxed = Doc.boxToolIcon(placed, ws, 'moved', { x: 99, y: 99 }, 'b', at(2));
+  const movedElsewhere = Doc.placeToolIcon(placed, ws, 'moved', { x: 7, y: 7 }, at(3, 'b'));
+  const both = icon(Doc.mergeDocs(boxed, movedElsewhere), 'moved');
+  assert.deepEqual([both?.position, both?.box], [{ x: 7, y: 7 }, 'b']);
+
+  // Never moved: there's no entry, so one is made, standing where the icon was shown.
+  const fresh = icon(Doc.boxToolIcon(Doc.emptyDoc(), ws, 'fresh', { x: 3, y: 4 }, 'b', at(1)), 'fresh');
+  assert.deepEqual([fresh?.position, fresh?.box], [{ x: 3, y: 4 }, 'b']);
+
+  // Out again.
+  assert.equal(icon(Doc.boxToolIcon(boxed, ws, 'moved', { x: 0, y: 0 }, null, at(4)), 'moved')?.box, null);
 });

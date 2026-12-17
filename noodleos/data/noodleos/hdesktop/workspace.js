@@ -209,7 +209,7 @@ function notifyTextSubscribers() {
     }
 }
 function notifyHomeIfChanged() {
-    const key = activeWorkspaceId + Doc.canonicalJson([getHLinks(), getToolIconPositions()]);
+    const key = activeWorkspaceId + Doc.canonicalJson([getHLinks(), getToolIcons(), getHomeBoxes()]);
     if (key === lastHomeKey)
         return;
     lastHomeKey = key;
@@ -678,13 +678,25 @@ export function addHomeListener(cb) {
 export function getHLinks() {
     if (!store)
         return [];
+    const boxes = liveBoxIds();
     return Doc.live(store.doc(), 'hLinks')
         .filter(h => h.target.workspaceId === activeWorkspaceId)
         .map(h => {
         const { workspaceId: _ws, ...target } = h.target;
-        return { id: h.id, ...target, label: h.label, x: h.position.x, y: h.position.y };
+        return { id: h.id, ...target, label: h.label, x: h.position.x, y: h.position.y, box: inBox(h.box, boxes) };
     });
 }
+/** The active workspace's boxes. */
+export function getHomeBoxes() {
+    if (!store)
+        return [];
+    return Doc.live(store.doc(), 'boxes')
+        .filter(b => b.home.workspaceId === activeWorkspaceId)
+        .map(b => ({ id: b.id, name: b.name, x: b.position.x, y: b.position.y }));
+}
+const liveBoxIds = () => new Set(getHomeBoxes().map(b => b.id));
+/** The box an icon says it's in, if that box is (still) there. */
+const inBox = (box, boxes) => box != null && boxes.has(box) ? box : null;
 export function addHLink(targetId, path, clientPath, mime, icon, mtime, atime, size, label) {
     if (!store)
         return;
@@ -693,6 +705,7 @@ export function addHLink(targetId, path, clientPath, mime, icon, mtime, atime, s
         target: { workspaceId: activeWorkspaceId, targetId, path, clientPath, mime, icon, mtime, atime, size },
         position: freeLinkPosition(),
         label,
+        box: null,
     };
     store.edit((doc, stamp) => Doc.create(doc, 'hLinks', id, fields, stamp));
 }
@@ -704,7 +717,7 @@ function freeLinkPosition() {
     // Starts below the control panel, level with the desktop tools (home.ts).
     const CELL_W = 124, CELL_H = 140, LEFT = 24, TOP = 64;
     const rows = Math.max(1, Math.floor((window.innerHeight - TOP - 80) / CELL_H));
-    const taken = getHLinks();
+    const taken = [...getHLinks().filter(l => l.box === null), ...getHomeBoxes()];
     for (let i = 0;; i++) {
         const x = LEFT + Math.floor(i / rows) * CELL_W;
         const y = TOP + (i % rows) * CELL_H;
@@ -712,44 +725,90 @@ function freeLinkPosition() {
             return { x, y };
     }
 }
-export function moveHLink(id, x, y) {
-    writeHLinkField(id, 'position', { x, y });
-}
 export function relabelHLink(id, label) {
-    writeHLinkField(id, 'label', label);
+    if (!store)
+        return;
+    const current = Doc.get(store.doc(), 'hLinks', id);
+    if (!current || current.label === label)
+        return;
+    store.edit((doc, stamp) => Doc.update(doc, 'hLinks', id, 'label', label, stamp));
 }
 export function removeHLink(id) {
     if (!store || !Doc.get(store.doc(), 'hLinks', id))
         return;
     store.edit((doc, stamp) => Doc.remove(doc, 'hLinks', id, stamp));
 }
-/** Where the active workspace's moved tool icons sit, by tool key. */
-export function getToolIconPositions() {
+/** The active workspace's tool icons that were moved or boxed, by tool key: where, and in which box. */
+export function getToolIcons() {
     if (!store)
         return {};
+    const boxes = liveBoxIds();
     const out = {};
     for (const t of Doc.live(store.doc(), 'toolIcons')) {
         if (t.owner.workspaceId === activeWorkspaceId)
-            out[t.owner.tool] = t.position;
+            out[t.owner.tool] = { ...t.position, box: inBox(t.box, boxes) };
     }
     return out;
 }
-export function moveToolIcon(tool, x, y) {
-    if (!store)
-        return;
-    const position = { x, y };
-    if (sameValue(getToolIconPositions()[tool], position))
+/** Move icons on the desktop. One edit however many, so Home is drawn once. */
+export function placeHomeItems(places) {
+    if (!store || places.length === 0)
         return;
     const ws = activeWorkspaceId;
-    store.edit((doc, stamp) => Doc.placeToolIcon(doc, ws, tool, position, stamp));
+    store.edit((doc, stamp) => places.reduce((d, { ref, x, y }) => {
+        const position = { x, y };
+        switch (ref.kind) {
+            case 'link': return Doc.update(d, 'hLinks', ref.id, 'position', position, stamp);
+            case 'tool': return Doc.placeToolIcon(d, ws, ref.key, position, stamp);
+            case 'box': return Doc.update(d, 'boxes', ref.id, 'position', position, stamp);
+        }
+    }, doc));
 }
-function writeHLinkField(id, field, value) {
+/**
+ * Put links and tools in a box, or (null) back on the desktop. Each comes
+ * with a place: where it stands when it's on the desktop.
+ */
+export function boxHomeItems(places, box) {
+    if (!store || places.length === 0)
+        return;
+    const ws = activeWorkspaceId;
+    store.edit((doc, stamp) => intoBox(doc, ws, places, box, stamp));
+}
+/** Make a box at a place, holding these links and tools. Answers its id. */
+export function addHomeBox(name, at, members) {
     if (!store)
+        return null;
+    const ws = activeWorkspaceId;
+    const id = uid();
+    store.edit((doc, stamp) => intoBox(Doc.create(doc, 'boxes', id, { home: { workspaceId: ws }, name, position: at }, stamp), ws, members, id, stamp));
+    return id;
+}
+export function renameHomeBox(id, name) {
+    if (!store || Doc.get(store.doc(), 'boxes', id)?.name === name)
         return;
-    const current = Doc.get(store.doc(), 'hLinks', id);
-    if (!current || sameValue(current[field], value))
+    store.edit((doc, stamp) => Doc.update(doc, 'boxes', id, 'name', name, stamp));
+}
+/** Take a box away. What was in it is on the desktop again, where it stood before. */
+export function removeHomeBox(id) {
+    if (!store || !Doc.get(store.doc(), 'boxes', id))
         return;
-    store.edit((doc, stamp) => Doc.update(doc, 'hLinks', id, field, value, stamp));
+    store.edit((doc, stamp) => Doc.remove(doc, 'boxes', id, stamp));
+}
+function intoBox(doc, ws, places, box, stamp) {
+    return places.reduce((d, { ref, x, y }) => {
+        const position = { x, y };
+        switch (ref.kind) {
+            case 'link': {
+                const placed = box === null ? Doc.update(d, 'hLinks', ref.id, 'position', position, stamp) : d;
+                return Doc.update(placed, 'hLinks', ref.id, 'box', box, stamp);
+            }
+            case 'tool': {
+                const placed = box === null ? Doc.placeToolIcon(d, ws, ref.key, position, stamp) : d;
+                return Doc.boxToolIcon(placed, ws, ref.key, position, box, stamp);
+            }
+            case 'box': return d; // a box isn't put in a box
+        }
+    }, doc);
 }
 // ---------------------------------------------------------------------------
 // Helpers

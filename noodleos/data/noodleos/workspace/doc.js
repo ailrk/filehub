@@ -10,7 +10,7 @@
  * Model (a state-based CRDT)
  *
  *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons,
- *              textRuns, textDeletes (shared texts, see text.ts)
+ *              boxes, textRuns, textDeletes (shared texts, see text.ts)
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -19,7 +19,7 @@
  * correct clock never produces, are broken by comparing the values with
  * compareJson). Entries, tables and docs merge key by key.
  *
- * The server merges docs too (noodleos/core/noodleOS/WorkspaceDoc.hs). Both
+ * The server merges docs too (noodleos/core/NoodleOS/WorkspaceDoc.hs). Both
  * must pick the same winner for every pair of registers, or a tab and the
  * server could push their own winner back and forth forever; that's why the
  * tie-break is compareJson, which is simple to port exactly. Shared fixtures
@@ -77,7 +77,7 @@ export function observe(clock, doc) {
     });
     return { replica: clock.replica, wall, counter };
 }
-export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'textRuns', 'textDeletes'];
+export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'boxes', 'textRuns', 'textDeletes'];
 export const DOC_VERSION = 2;
 /**
  * Every doc starts with the default workspace, written at GENESIS. Two fresh
@@ -89,7 +89,7 @@ export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 export function emptyDoc() {
     const doc = {
         version: DOC_VERSION,
-        workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, textRuns: {}, textDeletes: {},
+        workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, boxes: {}, textRuns: {}, textDeletes: {},
     };
     return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
@@ -111,7 +111,7 @@ function isStamp(s) {
 }
 /**
  * A total order on JSON values, defined so that it can be ported exactly
- * (the server's copy is in noodleOS/WorkspaceDoc.hs):
+ * (the server's copy is in NoodleOS/WorkspaceDoc.hs):
  *   null < false < true < numbers < strings < arrays < objects
  *   numbers by value; strings by UTF-16 code units (JavaScript's `<`);
  *   arrays element by element, then by length;
@@ -222,7 +222,7 @@ export function remove(doc, table, id, stamp) {
 }
 /**
  * Delete a workspace and everything on it: its windows (with their cables,
- * saved state and shared texts), its Home links and its tool icon places.
+ * saved state and shared texts), its Home links, tool icon places and boxes.
  * Tombstones, like any delete. An edit made at the same time elsewhere
  * revives the entry it edits (see update), but a window whose workspace is
  * gone is never shown (visibleWindows), so the workspace stays deleted.
@@ -239,6 +239,7 @@ export function removeWorkspace(doc, workspaceId, stamp) {
         ...live(doc, 'textDeletes').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textDeletes', t.id]),
         ...live(doc, 'hLinks').filter(h => h.target.workspaceId === workspaceId).map(h => ['hLinks', h.id]),
         ...live(doc, 'toolIcons').filter(t => t.owner.workspaceId === workspaceId).map(t => ['toolIcons', t.id]),
+        ...live(doc, 'boxes').filter(b => b.home.workspaceId === workspaceId).map(b => ['boxes', b.id]),
     ];
     return doomed.reduce((d, [table, id]) => remove(d, table, id, stamp), doc);
 }
@@ -270,6 +271,16 @@ export function toolIconId(workspaceId, tool) {
 /** Move a desktop tool's icon on a workspace's home desktop. */
 export function placeToolIcon(doc, workspaceId, tool, position, stamp) {
     return create(doc, 'toolIcons', toolIconId(workspaceId, tool), { owner: { workspaceId, tool }, position }, stamp);
+}
+/**
+ * Put a tool's icon in a Home box, or (null) back on the desktop. An icon
+ * nobody moved has no entry yet: then one is made, standing at `position`.
+ */
+export function boxToolIcon(doc, workspaceId, tool, position, box, stamp) {
+    const id = toolIconId(workspaceId, tool);
+    return id in doc.toolIcons
+        ? update(doc, 'toolIcons', id, 'box', box, stamp)
+        : create(doc, 'toolIcons', id, { owner: { workspaceId, tool }, position, box }, stamp);
 }
 /** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */
 export function pruneTombstones(doc, now, maxAgeMs) {

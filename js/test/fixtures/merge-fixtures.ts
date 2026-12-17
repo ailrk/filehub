@@ -2,7 +2,7 @@
  * Generates workspace-merge.json: pairs of docs with the result of the
  * TypeScript mergeDocs.
  *
- * The server's merge (noodleos/core/noodleOS/WorkspaceDoc.hs) is tested against
+ * The server's merge (noodleos/core/NoodleOS/WorkspaceDoc.hs) is tested against
  * this file (noodleos/test/unit/WorkspaceDocSpec.hs), and doc.test.ts checks the file
  * still matches the TypeScript merge. Regenerate after changing the merge:
  *

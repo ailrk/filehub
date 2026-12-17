@@ -1,22 +1,39 @@
 /*
- * Home canvas: the home links (file shortcuts) and the desktop tools of the
- * active workspace, each a movable icon whose position is in the workspace doc.
+ * Home canvas: the icons of the active workspace's Home desktop (file links,
+ * desktop tools, boxes; see homeItems.ts), each standing where the workspace
+ * doc says.
+ *
+ * Icons are moved by dragging. Several can be selected (drag a rectangle
+ * over them, or Ctrl/Shift+click) and then move together. A selection can be
+ * put in a box: an icon that holds others, like a folder on a phone's home
+ * screen. Dropping icons on a box adds them; opening a box shows what's in
+ * it, and dragging something out of there puts it back on the desktop.
  */
 
 import * as Workspace from './workspace.js';
-import type { HLink } from './workspace.js';
+import type { HomePlace } from './workspace.js';
+import * as Items from './homeItems.js';
+import type { Item, Leaf } from './homeItems.js';
 import { makeMenu, makeClickItem, showMenu } from './contextmenu.js';
 import { showShareModal } from '../hshared-modal.js';
 import { showFileDetailModal } from './modal.js';
-import Viewer from '../viewer.js';
-import * as Editor from './editor.js';
 import * as Plugins from './pluginLaunch.js';
 import * as Thumbnails from './thumbnails.js';
-import { fileArt, toolArt } from '../fileArt.js';
 
-declare var htmx: any;
+type Box = Extract<Item, { kind: 'box' }>;
+
+/** A press that moves less than this is a click, not a drag. */
+const DRAG_THRESHOLD = 5;
 
 let canvasEl: HTMLElement | null = null;
+let canvasResize: ResizeObserver | null = null;
+
+/** The icons on the desktop, by key (Items.keyOf). */
+let shown = new Map<string, { el: HTMLElement; item: Item }>();
+/** Keys of the selected icons. */
+const selected = new Set<string>();
+/** The box whose contents are shown, if any. */
+let openBoxId: string | null = null;
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -26,8 +43,6 @@ export function isMounted(): boolean {
   return canvasEl !== null;
 }
 
-let canvasResize: ResizeObserver | null = null;
-
 export function mount(el: HTMLElement): void {
   canvasEl = el;
   Workspace.addHomeListener(refresh);
@@ -35,13 +50,19 @@ export function mount(el: HTMLElement): void {
   canvasResize?.disconnect();
   canvasResize = new ResizeObserver(placeAll);
   canvasResize.observe(el);
+  el.addEventListener('pointerdown', startMarquee);
+  document.addEventListener('keydown', onKeyDown);
   render();
 }
 
 export function unmount(): void {
   canvasResize?.disconnect();
   canvasResize = null;
+  canvasEl?.removeEventListener('pointerdown', startMarquee);
+  document.removeEventListener('keydown', onKeyDown);
   canvasEl = null;
+  selected.clear();
+  openBoxId = null;
 }
 
 export function refresh(): void {
@@ -63,15 +84,21 @@ export function renderSidebarSummary(): void {
 
 function render(): void {
   if (!canvasEl) return;
-  canvasEl.innerHTML = '';
-  for (const lnk of Workspace.getHLinks()) {
-    canvasEl.appendChild(makeIcon(lnk));
+  canvasEl.replaceChildren();
+  shown = new Map();
+  for (const item of Items.onDesktop()) {
+    const el = Items.icon(item);
+    const key = Items.keyOf(item);
+    shown.set(key, { el, item });
+    savedPlace.set(el, Items.placeOf(item));
+    el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); showIconMenu(item, e.clientX, e.clientY); });
+    attachDrag(el, item);
+    canvasEl.appendChild(el);
   }
-  const placed = Workspace.getToolIconPositions();
-  Plugins.desktopTools().forEach((tool, i) => {
-    canvasEl!.appendChild(makeToolIcon(tool, placed[tool.key] ?? defaultToolPosition(i)));
-  });
+  for (const key of selected) if (!shown.has(key)) selected.delete(key);
+  showSelection();
   placeAll();
+  renderBoxPanel();
   renderSidebarSummary();
   Thumbnails.scan();
 }
@@ -92,197 +119,328 @@ function place(el: HTMLElement, x: number, y: number): void {
 }
 
 function placeAll(): void {
-  if (!canvasEl) return;
-  for (const el of canvasEl.querySelectorAll<HTMLElement>('.hlink-icon')) {
+  for (const { el } of shown.values()) {
     const at = savedPlace.get(el);
     if (at) place(el, at.x, at.y);
   }
 }
 
-/** Tools nobody has moved yet stand in a column at the right edge. */
-function defaultToolPosition(i: number): { x: number; y: number } {
-  const width = canvasEl?.clientWidth || window.innerWidth;
-  return { x: Math.max(0, width - 140), y: 64 + i * 120 };
+/** Where an icon is shown now, as a place for the doc. */
+const placeNow = (key: string): HomePlace => {
+  const { el, item } = shown.get(key)!;
+  return { ref: Items.refOf(item), x: el.offsetLeft, y: el.offsetTop };
+};
+
+// ---------------------------------------------------------------------------
+// Selection
+// ---------------------------------------------------------------------------
+
+function showSelection(): void {
+  for (const [key, { el }] of shown) el.classList.toggle('selected', selected.has(key));
 }
 
-function makeToolIcon(tool: Plugins.DesktopTool, pos: { x: number; y: number }): HTMLElement {
-  const el = document.createElement('div');
-  el.className = 'hlink-icon tool-icon';
-  el.dataset.tool = tool.key;
-  el.title = tool.label;
-  savedPlace.set(el, pos);
-
-  el.appendChild(toolArt(tool.icon));
-
-  const labelEl = document.createElement('span');
-  labelEl.className = 'hlink-label';
-  labelEl.textContent = tool.label;
-  el.appendChild(labelEl);
-
-  el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });
-  attachDrag(el, pos, (x, y) => Workspace.moveToolIcon(tool.key, x, y), () => Plugins.launchTool(tool));
-  return el;
+function select(keys: Iterable<string>): void {
+  selected.clear();
+  for (const key of keys) selected.add(key);
+  showSelection();
 }
 
-function makeIcon(lnk: HLink): HTMLElement {
-  const el = document.createElement('div');
-  el.className = 'hlink-icon';
-  el.dataset.hlinkId = lnk.id;
-  // The full name on hover (the label may be cut short, or renamed).
-  el.title = lnk.label && lnk.label !== basename(lnk.path) ? `${lnk.label} (${basename(lnk.path)})` : basename(lnk.path);
-  savedPlace.set(el, { x: lnk.x, y: lnk.y });
+/** The selected links and tools: what can go in a box. */
+function selectedLeaves(): Leaf[] {
+  return [...selected].map(key => shown.get(key)!.item).filter((item): item is Leaf => item.kind !== 'box');
+}
 
-  el.appendChild(fileArt({
-    name: basename(lnk.path), mime: lnk.mime, isDir: isFolder(lnk),
-    thumbnail: '/serve?file=' + encodeURIComponent(lnk.clientPath) + '&target=' + encodeURIComponent(lnk.targetId),
-  }));
+/** Press on the empty desktop and drag: a rectangle that selects what it touches. */
+function startMarquee(down: PointerEvent): void {
+  const canvas = canvasEl;
+  if (!canvas || down.target !== canvas || down.button !== 0) return;
+  const origin = canvas.getBoundingClientRect();
+  const from = { x: down.clientX - origin.left, y: down.clientY - origin.top };
+  const marquee = document.createElement('div');
+  marquee.className = 'home-marquee';
+  let dragged = false;
+  canvas.setPointerCapture(down.pointerId);
 
-  const labelEl = document.createElement('span');
-  labelEl.className = 'hlink-label';
-  labelEl.textContent = lnk.label ?? basename(lnk.path);
-  el.appendChild(labelEl);
+  const onMove = (e: PointerEvent) => {
+    const to = { x: e.clientX - origin.left, y: e.clientY - origin.top };
+    if (!dragged && Math.abs(to.x - from.x) + Math.abs(to.y - from.y) <= DRAG_THRESHOLD) return;
+    if (!dragged) { dragged = true; canvas.appendChild(marquee); }
+    const left = Math.min(from.x, to.x), top = Math.min(from.y, to.y);
+    const right = Math.max(from.x, to.x), bottom = Math.max(from.y, to.y);
+    Object.assign(marquee.style, { left: left + 'px', top: top + 'px', width: right - left + 'px', height: bottom - top + 'px' });
+    select([...shown].filter(([, { el }]) =>
+      el.offsetLeft < right && el.offsetLeft + el.offsetWidth > left &&
+      el.offsetTop < bottom && el.offsetTop + el.offsetHeight > top).map(([key]) => key));
+  };
+  const onUp = () => {
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointercancel', onUp);
+    marquee.remove();
+    if (!dragged) select([]);   // a click on the empty desktop
+  };
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+}
 
-  el.addEventListener('contextmenu', (e) => {
+function onKeyDown(e: KeyboardEvent): void {
+  if (e.key !== 'Escape') return;
+  if (openBoxId) closeBox();
+  else if (selected.size) select([]);
+}
+
+// ---------------------------------------------------------------------------
+// Dragging icons on the desktop. A press without moving is a click: it opens
+// the icon. With Ctrl or Shift it adds the icon to the selection instead.
+// ---------------------------------------------------------------------------
+
+function attachDrag(el: HTMLElement, item: Item): void {
+  const key = Items.keyOf(item);
+  /** What moves: the selection if this icon is in it, else just this icon. Null: no drag going on. */
+  let moving: { key: string; el: HTMLElement; x: number; y: number }[] | null = null;
+  let didMove = false;
+  let startX = 0, startY = 0;
+  let over: string | null = null;   // the box the pointer is on
+
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    e.stopPropagation();
-    showHLinkMenu(lnk, e.clientX, e.clientY);
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      select(selected.has(key) ? [...selected].filter(k => k !== key) : [...selected, key]);
+      return;
+    }
+    if (!selected.has(key)) select([]);
+    const keys = selected.has(key) ? [...selected] : [key];
+    // From where each is shown, which may be pushed in from its saved place.
+    moving = keys.map(k => { const s = shown.get(k)!.el; return { key: k, el: s, x: s.offsetLeft, y: s.offsetTop }; });
+    didMove = false;
+    startX = e.clientX; startY = e.clientY;
+    el.setPointerCapture(e.pointerId);
   });
 
-  attachDrag(el, lnk, (x, y) => Workspace.moveHLink(lnk.id, x, y), () => openHLink(lnk));
-  return el;
+  el.addEventListener('pointermove', e => {
+    if (!moving) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (!didMove && Math.abs(dx) + Math.abs(dy) <= DRAG_THRESHOLD) return;
+    didMove = true;
+    for (const m of moving) { m.el.classList.add('dragging'); place(m.el, m.x + dx, m.y + dy); }
+    // Something that can go in a box, held over one: show where it would land.
+    const carriesLeaf = moving.some(m => shown.get(m.key)!.item.kind !== 'box');
+    over = carriesLeaf ? boxAt(e.clientX, e.clientY, moving.map(m => m.key)) : null;
+    for (const [k, s] of shown) s.el.classList.toggle('drop-target', k === over);
+  });
+
+  const end = (dropped: boolean) => {
+    if (!moving) return;
+    const moved = moving;
+    moving = null;
+    for (const m of moved) m.el.classList.remove('dragging');
+    if (!dropped) { render(); return; }
+    if (!didMove) { select([]); open(item); return; }
+
+    const boxes  = moved.filter(m => shown.get(m.key)!.item.kind === 'box');
+    const leaves = moved.filter(m => shown.get(m.key)!.item.kind !== 'box');
+    if (over) {
+      // Into the box. Each keeps the place it had, for when it comes out again.
+      const target = over;
+      select([]);
+      Workspace.placeHomeItems(boxes.map(m => placeNow(m.key)));
+      Workspace.boxHomeItems(leaves.map(m => ({ ref: Items.refOf(shown.get(m.key)!.item), x: m.x, y: m.y })), boxIdOf(target));
+    } else {
+      // Saved where they were dropped, which is always on screen.
+      Workspace.placeHomeItems(moved.map(m => placeNow(m.key)));
+    }
+    render();
+  };
+  el.addEventListener('pointerup', () => end(true));
+  el.addEventListener('pointercancel', () => end(false));
+}
+
+/** The box icon under a point, if any (not one of `except`). */
+function boxAt(clientX: number, clientY: number, except: string[]): string | null {
+  for (const [key, { el, item }] of shown) {
+    if (item.kind !== 'box' || except.includes(key)) continue;
+    const r = el.getBoundingClientRect();
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return key;
+  }
+  return null;
+}
+
+const boxIdOf = (key: string): string => (shown.get(key)!.item as Box).box.id;
+
+function open(item: Item): void {
+  switch (item.kind) {
+    case 'link': Items.openLink(item.link); break;
+    case 'tool': Plugins.launchTool(item.tool); break;
+    case 'box':  openBoxId = item.box.id; renderBoxPanel(); break;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Drag — onClick fires only when pointer didn't move (not a drag)
+// A box, open: a panel over the desktop showing what's in it. Click one to
+// open it; drag one out of the panel to put it back on the desktop.
 // ---------------------------------------------------------------------------
 
-/** Drag an icon (kept inside the desktop); a press without moving is a click. */
-function attachDrag(el: HTMLElement, pos: { x: number; y: number }, onMove: (x: number, y: number) => void, onClick: () => void): void {
+function closeBox(): void {
+  openBoxId = null;
+  renderBoxPanel();
+}
+
+function renderBoxPanel(): void {
+  const canvas = canvasEl;
+  if (!canvas) return;
+  canvas.querySelector('.home-box-backdrop')?.remove();
+  const box = [...shown.values()].map(s => s.item).find((i): i is Box => i.kind === 'box' && i.box.id === openBoxId);
+  if (!box) { openBoxId = null; return; }
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'home-box-backdrop';
+  backdrop.addEventListener('pointerdown', e => { if (e.target === backdrop) closeBox(); });
+  backdrop.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });
+
+  const panel = document.createElement('div');
+  panel.className = 'home-box-panel';
+
+  const name = document.createElement('input');
+  name.className = 'home-box-name';
+  name.value = box.box.name;
+  name.setAttribute('aria-label', 'Box name');
+  name.addEventListener('change', () => Workspace.renameHomeBox(box.box.id, name.value.trim() || box.box.name));
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+
+  const grid = document.createElement('div');
+  grid.className = 'home-box-grid';
+  for (const member of box.members) {
+    const el = Items.icon(member);
+    el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); showMemberMenu(box, member, e.clientX, e.clientY); });
+    attachMemberDrag(el, panel, box, member);
+    grid.appendChild(el);
+  }
+
+  panel.append(name, grid);
+  backdrop.appendChild(panel);
+  canvas.appendChild(backdrop);
+  Thumbnails.scan();
+}
+
+/** In an open box: a click opens the member, dragging it out of the panel takes it out. */
+function attachMemberDrag(el: HTMLElement, panel: HTMLElement, box: Box, member: Leaf): void {
   let active = false;
   let didMove = false;
-  let startX = 0, startY = 0, origX = 0, origY = 0;
+  let startX = 0, startY = 0;
 
-  el.addEventListener('pointerdown', (e) => {
+  el.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
-    active  = true;
-    didMove = false;
-    startX  = e.clientX; startY = e.clientY;
-    origX   = el.offsetLeft; origY = el.offsetTop;   // where it's shown, which may be pushed in
-    el.setPointerCapture(e.pointerId);
     e.preventDefault();
+    active = true; didMove = false;
+    startX = e.clientX; startY = e.clientY;
+    el.setPointerCapture(e.pointerId);
   });
-
-  el.addEventListener('pointermove', (e) => {
+  el.addEventListener('pointermove', e => {
     if (!active) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (Math.abs(dx) + Math.abs(dy) > 5) {
-      didMove = true;
-      el.classList.add('dragging');
-    }
-    if (didMove) place(el, origX + dx, origY + dy);
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (!didMove && Math.abs(dx) + Math.abs(dy) <= DRAG_THRESHOLD) return;
+    didMove = true;
+    el.classList.add('dragging');
+    panel.classList.add('lifting');   // lets the icon be seen outside the panel
+    el.style.translate = `${dx}px ${dy}px`;
   });
-
-  el.addEventListener('pointerup', () => {
+  const end = (e: PointerEvent, dropped: boolean) => {
     if (!active) return;
     active = false;
     el.classList.remove('dragging');
-    if (didMove) {
-      // Saved where it was dropped, which is always on screen.
-      pos.x = el.offsetLeft;
-      pos.y = el.offsetTop;
-      savedPlace.set(el, pos);
-      onMove(pos.x, pos.y);
-    } else {
-      onClick();
-    }
-  });
+    panel.classList.remove('lifting');
+    el.style.translate = '';
+    if (!dropped) return;
+    if (!didMove) { closeBox(); open(member); return; }
+    const r = panel.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (outside) takeOut(box, member, e.clientX, e.clientY);
+  };
+  el.addEventListener('pointerup', e => end(e, true));
+  el.addEventListener('pointercancel', e => end(e, false));
+}
+
+/** Out of the box, onto the desktop: where it was dropped, or (no point given) where it stood before. */
+function takeOut(box: Box, member: Leaf, clientX?: number, clientY?: number): void {
+  const origin = canvasEl!.getBoundingClientRect();
+  // Dropped: the icon's middle under the pointer (an icon is 108px wide; see .hlink-icon).
+  const at = clientX !== undefined && clientY !== undefined
+    ? { x: Math.max(0, clientX - origin.left - 54), y: Math.max(0, clientY - origin.top - 40) }
+    : Items.placeOf(member);
+  Workspace.boxHomeItems([{ ref: Items.refOf(member), ...at }], null);
+  // The last one out: an empty box is no box.
+  if (box.members.length === 1) Workspace.removeHomeBox(box.box.id);
+  render();
 }
 
 // ---------------------------------------------------------------------------
-// Open: behaves like clicking the file in storage
+// Context menus
 // ---------------------------------------------------------------------------
 
-function openHLink(lnk: HLink): void {
-  const enc       = encodeURIComponent(lnk.clientPath);
-  const targetEnc = encodeURIComponent(lnk.targetId);
-  const serveUrl  = `/serve?file=${enc}&target=${targetEnc}`;
-
-  if (isFolder(lnk)) {
-    goToSource(lnk);
-    return;
-  }
-
-  if (lnk.mime.startsWith('image/') || lnk.mime.startsWith('video/') || lnk.mime.startsWith('audio/')) {
-    new Viewer({ path: lnk.clientPath, mime: lnk.mime, targetId: lnk.targetId }).show();
-    return;
-  }
-
-  if (lnk.mime === 'application/pdf') {
-    window.open(serveUrl, '_blank');
-    return;
-  }
-
-  Editor.open({ targetId: lnk.targetId, path: lnk.clientPath, name: lnk.label ?? basename(lnk.path) });
-}
-
-// ---------------------------------------------------------------------------
-// Go to source: navigate to the file's storage location (no viewer)
-// ---------------------------------------------------------------------------
-
-function goToSource(lnk: HLink): void {
-  const tab = findTargetTab(lnk.targetId);
-  if (!tab) return;
-
-  const isCurrentTarget = tab.classList.contains('current-target');
-  const targetDir = lnk.mime === 'inode/directory' ? lnk.clientPath : dirPath(lnk.clientPath);
-
-  const doCD = () => fireHtmxGet('/cd?dir=' + encodeURIComponent(targetDir));
-
-  if (isCurrentTarget) {
-    doCD();
-  } else {
-    document.body.addEventListener('htmx:afterSettle', doCD, { once: true });
-    htmx.trigger(tab, 'click');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Context menu
-// ---------------------------------------------------------------------------
-
-function showHLinkMenu(lnk: HLink, clientX: number, clientY: number): void {
+function showIconMenu(item: Item, clientX: number, clientY: number): void {
   document.getElementById('contextmenu')?.remove();
-
   const menu = makeMenu();
-  const enc  = encodeURIComponent(lnk.clientPath);
+  const key = Items.keyOf(item);
+  const leaves = selected.has(key) ? selectedLeaves() : [];
 
-  menu.appendChild(makeClickItem('Go to source', 'bxs-navigation', () => goToSource(lnk)));
+  if (leaves.length > 1) {
+    // On a selection: what can be done with all of it.
+    menu.appendChild(makeClickItem(`Put ${leaves.length} in a box`, 'bx-box', () => {
+      const at = Items.placeOf(item);
+      const members = leaves.map(l => ({ ref: Items.refOf(l), ...Items.placeOf(l) }));
+      select([]);
+      openBoxId = Workspace.addHomeBox('Box', at, members);
+      render();
+      canvasEl?.querySelector<HTMLInputElement>('.home-box-name')?.select();   // name it right away
+    }));
+  } else if (item.kind === 'link') {
+    addLinkItems(menu, item.link);
+  } else if (item.kind === 'box') {
+    menu.appendChild(makeClickItem('Open', 'bx-folder-open', () => open(item)));
+    menu.appendChild(makeClickItem('Take everything out', 'bx-export', () => {
+      Workspace.removeHomeBox(item.box.id);
+      render();
+    }));
+  } else {
+    return;   // a tool on its own has nothing to offer
+  }
+  document.body.appendChild(menu);
+  showMenu(menu, clientX, clientY);
+}
+
+function showMemberMenu(box: Box, member: Leaf, clientX: number, clientY: number): void {
+  document.getElementById('contextmenu')?.remove();
+  const menu = makeMenu();
+  menu.appendChild(makeClickItem('Take out of the box', 'bx-export', () => takeOut(box, member)));
+  if (member.kind === 'link') {
+    menu.appendChild(document.createElement('hr'));
+    addLinkItems(menu, member.link);
+  }
+  document.body.appendChild(menu);
+  showMenu(menu, clientX, clientY);
+}
+
+function addLinkItems(menu: HTMLElement, lnk: Workspace.HLink): void {
+  const name = lnk.label ?? Items.basename(lnk.path);
+
+  menu.appendChild(makeClickItem('Go to source', 'bxs-navigation', () => Items.goToSource(lnk)));
 
   const dl = document.createElement('a');
   dl.className = 'dropdown-item';
-  dl.href = '/download?file=' + enc;
+  dl.href = '/download?file=' + encodeURIComponent(lnk.clientPath);
   dl.innerHTML = `<i class="bx bx-download"></i><span>Download</span>`;
   menu.appendChild(dl);
 
-  menu.appendChild(makeClickItem('Share', 'bxs-share-alt', () => {
-    showShareModal(lnk.clientPath);
-  }));
-
-  menu.appendChild(makeClickItem('Details', 'bx-detail', () => {
-    showFileDetailModal(
-      lnk.label ?? basename(lnk.path),
-      lnk.mtime,
-      lnk.atime,
-      lnk.size,
-      lnk.mime,
-    );
-  }));
+  menu.appendChild(makeClickItem('Share', 'bxs-share-alt', () => showShareModal(lnk.clientPath)));
+  menu.appendChild(makeClickItem('Details', 'bx-detail', () =>
+    showFileDetailModal(name, lnk.mtime, lnk.atime, lnk.size, lnk.mime)));
 
   menu.appendChild(document.createElement('hr'));
 
   menu.appendChild(makeClickItem('Rename label', 'bxs-rename', () => {
-    const newLabel = prompt('Label', lnk.label ?? basename(lnk.path));
+    const newLabel = prompt('Label', name);
     if (newLabel !== null) {
       Workspace.relabelHLink(lnk.id, newLabel || null);
       render();
@@ -293,45 +451,4 @@ function showHLinkMenu(lnk: HLink, clientX: number, clientY: number): void {
     Workspace.removeHLink(lnk.id);
     render();
   }));
-
-  document.body.appendChild(menu);
-  showMenu(menu, clientX, clientY);
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function findTargetTab(targetId: string): HTMLElement | null {
-  for (const tab of document.querySelectorAll<HTMLElement>('.target-tab')) {
-    const hxGet = tab.getAttribute('hx-get') ?? '';
-    const tid   = new URLSearchParams(hxGet.split('?')[1] ?? '').get('target');
-    if (tid === targetId) return tab;
-  }
-  return null;
-}
-
-function fireHtmxGet(url: string): void {
-  const el = document.createElement('div');
-  el.setAttribute('hx-get', url);
-  el.setAttribute('hx-swap', 'none');
-  document.body.appendChild(el);
-  htmx.process(el);
-  htmx.trigger(el, 'click');
-  requestAnimationFrame(() => el.remove());
-}
-
-function dirPath(clientPath: string): string {
-  const parts = clientPath.split('/').filter(Boolean);
-  parts.pop();
-  return '/' + parts.join('/');
-}
-
-/** A link's `icon` is the file type it was pinned with ('dir' for a folder; see HLinkFields). */
-function isFolder(lnk: HLink): boolean {
-  return lnk.icon === 'dir' || lnk.icon.includes('folder') || lnk.mime === 'inode/directory';
-}
-
-function basename(path: string): string {
-  return path.split('/').filter(Boolean).pop() ?? path;
 }

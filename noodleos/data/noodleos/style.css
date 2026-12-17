@@ -2176,7 +2176,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
  * Every file, folder and desktop tool is drawn by this block, wherever it
  * appears: the file grid and list, Home, phones, shared-link pages. The
  * markup only says what the thing is; this block decides how it looks.
- * Builders: fileArt in noodleos-templates/noodleOS/Template/Common.hs and
+ * Builders: fileArt in noodleos/templates/NoodleOS/Template/Common.hs and
  * js/fileArt.ts, which emit the same markup:
  *
  *   <div class="file-art" data-art="folder"><i class="bx bxs-folder"></i></div>

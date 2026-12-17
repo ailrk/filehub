@@ -2,7 +2,7 @@
 """A noodleOS backend plugin: a folder on disk, as target type "folder".
 
 The simplest complete plugin, and the protocol's example (noodleOS's side is
-noodleos-sidecar/noodleOS/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
+noodleos-sidecar/NoodleOS/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
 answers one request at a time, uses only Python's standard library, and is
 what the tests run against.
 

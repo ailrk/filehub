@@ -3,7 +3,7 @@
  * the browser has run their files, so this part of the list is drawn here,
  * from the registry (window.noodleos._jsPlugins) and the plugin log; the rest
  * of the tab comes from the server. Cards look like the server's
- * (pluginChips in noodleOS/Template/Settings.hs).
+ * (pluginChips in NoodleOS/Template/Settings.hs).
  */
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
@@ -14,7 +14,7 @@ function syncBadge(pluginName) {
     return `<span class="noodleos-window-badge plugin-sync" data-tone="${b.tone ?? 'normal'}" title="${esc(b.label)}" aria-label="${esc(b.label)}"><i class="bx ${b.icon}"></i></span>`;
 }
 const CONTAINER = 'settings-js-plugins';
-/** Plugins added in Settings load as "added/<name>" (addedJsKey in noodleOS/Plugin.hs). */
+/** Plugins added in Settings load as "added/<name>" (addedJsKey in NoodleOS/Plugin.hs). */
 const ADDED_PREFIX = 'added/';
 /**
  * The server draws a card for each JavaScript plugin added in Settings, with
@@ -84,7 +84,7 @@ function fileBlock(file, defs, problems) {
       <div class="plugin-error">Not registered: ${esc(p.message)}</div></div>`).join('');
     return `<div class="plugin-file-block">${head}${error}${cards}${bad}</div>`;
 }
-/** What a plugin adds, as chips (like pluginChips in noodleOS/Template/Settings.hs). */
+/** What a plugin adds, as chips (like pluginChips in NoodleOS/Template/Settings.hs). */
 function chipsOf(d) {
     const chips = [];
     const chip = (icon, label, tip) => chips.push(`<span class="plugin-chip" title="${esc(tip)}"><i class="bx ${icon}"></i>${esc(label)}</span>`);

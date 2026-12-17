@@ -10,7 +10,7 @@
  * Model (a state-based CRDT)
  *
  *   doc      = tables: workspaces, windows, hLinks, cables, windowState, toolIcons,
- *              textRuns, textDeletes (shared texts, see text.ts)
+ *              boxes, textRuns, textDeletes (shared texts, see text.ts)
  *   table    = entries keyed by id
  *   entry    = registers: `alive`, plus one per field group
  *   register = { value, stamp }
@@ -19,7 +19,7 @@
  * correct clock never produces, are broken by comparing the values with
  * compareJson). Entries, tables and docs merge key by key.
  *
- * The server merges docs too (noodleos/core/noodleOS/WorkspaceDoc.hs). Both
+ * The server merges docs too (noodleos/core/NoodleOS/WorkspaceDoc.hs). Both
  * must pick the same winner for every pair of registers, or a tab and the
  * server could push their own winner back and forth forever; that's why the
  * tie-break is compareJson, which is simple to port exactly. Shared fixtures
@@ -147,6 +147,8 @@ export interface HLinkFields {
   };
   position: { x: number; y: number };
   label: string | null;
+  /** The Home box it's in (see BoxFields), if any. Missing in docs from before boxes. */
+  box?: string | null;
 }
 
 export interface CableEnds {
@@ -178,6 +180,20 @@ export interface WindowStateFields {
  */
 export interface ToolIconFields {
   owner: { workspaceId: string; tool: string };
+  position: { x: number; y: number };
+  /** The Home box it's in, if any (as for a home link). */
+  box?: string | null;
+}
+
+/**
+ * A box on a workspace's home desktop: an icon that holds other icons (home
+ * links and tools), to keep them together. What's in it is said by the
+ * members (their `box`), so two people adding to a box at once both succeed.
+ * A member of a box that's gone is simply on the desktop again.
+ */
+export interface BoxFields {
+  home: { workspaceId: string };
+  name: string;
   position: { x: number; y: number };
 }
 
@@ -217,13 +233,14 @@ export interface Tables {
   cables: CableFields;
   windowState: WindowStateFields;
   toolIcons: ToolIconFields;
+  boxes: BoxFields;
   textRuns: TextRunFields;
   textDeletes: TextDeleteFields;
 }
 
 export type TableName = keyof Tables;
 
-export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'textRuns', 'textDeletes'];
+export const TABLE_NAMES: readonly TableName[] = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'boxes', 'textRuns', 'textDeletes'];
 
 export const DOC_VERSION = 2;
 
@@ -242,7 +259,7 @@ export const DEFAULT_WORKSPACE_NAME = 'Workspace 1';
 export function emptyDoc(): WorkspaceDoc {
   const doc: WorkspaceDoc = {
     version: DOC_VERSION,
-    workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, textRuns: {}, textDeletes: {},
+    workspaces: {}, windows: {}, hLinks: {}, cables: {}, windowState: {}, toolIcons: {}, boxes: {}, textRuns: {}, textDeletes: {},
   };
   return create(doc, 'workspaces', DEFAULT_WORKSPACE_ID, { name: DEFAULT_WORKSPACE_NAME }, GENESIS);
 }
@@ -272,7 +289,7 @@ function isStamp(s: unknown): s is Stamp {
 
 /**
  * A total order on JSON values, defined so that it can be ported exactly
- * (the server's copy is in noodleOS/WorkspaceDoc.hs):
+ * (the server's copy is in NoodleOS/WorkspaceDoc.hs):
  *   null < false < true < numbers < strings < arrays < objects
  *   numbers by value; strings by UTF-16 code units (JavaScript's `<`);
  *   arrays element by element, then by length;
@@ -388,7 +405,7 @@ export function remove(doc: WorkspaceDoc, table: TableName, id: string, stamp: S
 
 /**
  * Delete a workspace and everything on it: its windows (with their cables,
- * saved state and shared texts), its Home links and its tool icon places.
+ * saved state and shared texts), its Home links, tool icon places and boxes.
  * Tombstones, like any delete. An edit made at the same time elsewhere
  * revives the entry it edits (see update), but a window whose workspace is
  * gone is never shown (visibleWindows), so the workspace stays deleted.
@@ -405,6 +422,7 @@ export function removeWorkspace(doc: WorkspaceDoc, workspaceId: string, stamp: S
     ...live(doc, 'textDeletes').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textDeletes', t.id] as [TableName, string]),
     ...live(doc, 'hLinks').filter(h => h.target.workspaceId === workspaceId).map(h => ['hLinks', h.id] as [TableName, string]),
     ...live(doc, 'toolIcons').filter(t => t.owner.workspaceId === workspaceId).map(t => ['toolIcons', t.id] as [TableName, string]),
+    ...live(doc, 'boxes').filter(b => b.home.workspaceId === workspaceId).map(b => ['boxes', b.id] as [TableName, string]),
   ];
   return doomed.reduce((d, [table, id]) => remove(d, table, id, stamp), doc);
 }
@@ -443,6 +461,19 @@ export function toolIconId(workspaceId: string, tool: string): string {
 /** Move a desktop tool's icon on a workspace's home desktop. */
 export function placeToolIcon(doc: WorkspaceDoc, workspaceId: string, tool: string, position: { x: number; y: number }, stamp: Stamp): WorkspaceDoc {
   return create(doc, 'toolIcons', toolIconId(workspaceId, tool), { owner: { workspaceId, tool }, position }, stamp);
+}
+
+/**
+ * Put a tool's icon in a Home box, or (null) back on the desktop. An icon
+ * nobody moved has no entry yet: then one is made, standing at `position`.
+ */
+export function boxToolIcon(
+  doc: WorkspaceDoc, workspaceId: string, tool: string, position: { x: number; y: number }, box: string | null, stamp: Stamp,
+): WorkspaceDoc {
+  const id = toolIconId(workspaceId, tool);
+  return id in doc.toolIcons
+    ? update(doc, 'toolIcons', id, 'box', box, stamp)
+    : create(doc, 'toolIcons', id, { owner: { workspaceId, tool }, position, box }, stamp);
 }
 
 /** Drop tombstones older than `maxAgeMs`. A replica offline longer than that may bring them back. */

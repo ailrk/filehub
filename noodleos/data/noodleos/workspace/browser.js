@@ -22,7 +22,7 @@ const CHANNEL_NAME = 'noodleos-workspace';
 /**
  * `docId` names the workspace document this page is on (the user's own
  * desktop, or a shared desktop's: the server says which, see
- * noodleOS/Desktop.hs). Each is kept apart, here and between tabs: one
+ * NoodleOS/Desktop.hs). Each is kept apart, here and between tabs: one
  * desktop's windows never merge into another's, e.g. after logging in as
  * someone else, or being put on a shared desktop. Empty without a login.
  */

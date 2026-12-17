@@ -54,7 +54,21 @@ export interface HLink {
   label: string | null;
   x: number;
   y: number;
+  /** The Home box it's in, if any. */
+  box: string | null;
 }
+
+/** A box on the Home desktop: an icon holding other icons. */
+export interface HomeBox { id: string; name: string; x: number; y: number }
+
+/** Something on the Home desktop: a file link, a tool's icon, or a box. */
+export type HomeRef =
+  | { kind: 'link'; id: string }
+  | { kind: 'tool'; key: string }
+  | { kind: 'box'; id: string };
+
+/** An icon and where it stands. */
+export interface HomePlace { ref: HomeRef; x: number; y: number }
 
 /** What main.ts knows about plugins: which windows can be reopened, and how. */
 export interface WindowKinds {
@@ -308,7 +322,7 @@ function notifyTextSubscribers(): void {
 }
 
 function notifyHomeIfChanged(): void {
-  const key = activeWorkspaceId + Doc.canonicalJson([getHLinks(), getToolIconPositions()]);
+  const key = activeWorkspaceId + Doc.canonicalJson([getHLinks(), getToolIcons(), getHomeBoxes()]);
   if (key === lastHomeKey) return;
   lastHomeKey = key;
   for (const cb of homeListeners) cb();
@@ -779,13 +793,28 @@ export function addHomeListener(cb: () => void): void {
 
 export function getHLinks(): HLink[] {
   if (!store) return [];
+  const boxes = liveBoxIds();
   return Doc.live(store.doc(), 'hLinks')
     .filter(h => h.target.workspaceId === activeWorkspaceId)
     .map(h => {
       const { workspaceId: _ws, ...target } = h.target;
-      return { id: h.id, ...target, label: h.label, x: h.position.x, y: h.position.y };
+      return { id: h.id, ...target, label: h.label, x: h.position.x, y: h.position.y, box: inBox(h.box, boxes) };
     });
 }
+
+/** The active workspace's boxes. */
+export function getHomeBoxes(): HomeBox[] {
+  if (!store) return [];
+  return Doc.live(store.doc(), 'boxes')
+    .filter(b => b.home.workspaceId === activeWorkspaceId)
+    .map(b => ({ id: b.id, name: b.name, x: b.position.x, y: b.position.y }));
+}
+
+const liveBoxIds = (): Set<string> => new Set(getHomeBoxes().map(b => b.id));
+
+/** The box an icon says it's in, if that box is (still) there. */
+const inBox = (box: string | null | undefined, boxes: Set<string>): string | null =>
+  box != null && boxes.has(box) ? box : null;
 
 export function addHLink(
   targetId: string, path: string, clientPath: string,
@@ -798,6 +827,7 @@ export function addHLink(
     target: { workspaceId: activeWorkspaceId, targetId, path, clientPath, mime, icon, mtime, atime, size },
     position: freeLinkPosition(),
     label,
+    box: null,
   };
   store.edit((doc, stamp) => Doc.create(doc, 'hLinks', id, fields, stamp));
 }
@@ -810,7 +840,7 @@ function freeLinkPosition(): { x: number; y: number } {
   // Starts below the control panel, level with the desktop tools (home.ts).
   const CELL_W = 124, CELL_H = 140, LEFT = 24, TOP = 64;
   const rows = Math.max(1, Math.floor((window.innerHeight - TOP - 80) / CELL_H));
-  const taken = getHLinks();
+  const taken = [...getHLinks().filter(l => l.box === null), ...getHomeBoxes()];
   for (let i = 0; ; i++) {
     const x = LEFT + Math.floor(i / rows) * CELL_W;
     const y = TOP + (i % rows) * CELL_H;
@@ -818,12 +848,11 @@ function freeLinkPosition(): { x: number; y: number } {
   }
 }
 
-export function moveHLink(id: string, x: number, y: number): void {
-  writeHLinkField(id, 'position', { x, y });
-}
-
 export function relabelHLink(id: string, label: string | null): void {
-  writeHLinkField(id, 'label', label);
+  if (!store) return;
+  const current = Doc.get(store.doc(), 'hLinks', id);
+  if (!current || current.label === label) return;
+  store.edit((doc, stamp) => Doc.update(doc, 'hLinks', id, 'label', label, stamp));
 }
 
 export function removeHLink(id: string): void {
@@ -831,29 +860,77 @@ export function removeHLink(id: string): void {
   store.edit((doc, stamp) => Doc.remove(doc, 'hLinks', id, stamp));
 }
 
-/** Where the active workspace's moved tool icons sit, by tool key. */
-export function getToolIconPositions(): Record<string, { x: number; y: number }> {
+/** The active workspace's tool icons that were moved or boxed, by tool key: where, and in which box. */
+export function getToolIcons(): Record<string, { x: number; y: number; box: string | null }> {
   if (!store) return {};
-  const out: Record<string, { x: number; y: number }> = {};
+  const boxes = liveBoxIds();
+  const out: Record<string, { x: number; y: number; box: string | null }> = {};
   for (const t of Doc.live(store.doc(), 'toolIcons')) {
-    if (t.owner.workspaceId === activeWorkspaceId) out[t.owner.tool] = t.position;
+    if (t.owner.workspaceId === activeWorkspaceId) out[t.owner.tool] = { ...t.position, box: inBox(t.box, boxes) };
   }
   return out;
 }
 
-export function moveToolIcon(tool: string, x: number, y: number): void {
-  if (!store) return;
-  const position = { x, y };
-  if (sameValue(getToolIconPositions()[tool], position)) return;
+/** Move icons on the desktop. One edit however many, so Home is drawn once. */
+export function placeHomeItems(places: HomePlace[]): void {
+  if (!store || places.length === 0) return;
   const ws = activeWorkspaceId;
-  store.edit((doc, stamp) => Doc.placeToolIcon(doc, ws, tool, position, stamp));
+  store.edit((doc, stamp) => places.reduce((d, { ref, x, y }) => {
+    const position = { x, y };
+    switch (ref.kind) {
+      case 'link': return Doc.update(d, 'hLinks', ref.id, 'position', position, stamp);
+      case 'tool': return Doc.placeToolIcon(d, ws, ref.key, position, stamp);
+      case 'box':  return Doc.update(d, 'boxes', ref.id, 'position', position, stamp);
+    }
+  }, doc));
 }
 
-function writeHLinkField<K extends 'position' | 'label'>(id: string, field: K, value: Doc.HLinkFields[K]): void {
-  if (!store) return;
-  const current = Doc.get(store.doc(), 'hLinks', id);
-  if (!current || sameValue(current[field], value)) return;
-  store.edit((doc, stamp) => Doc.update(doc, 'hLinks', id, field, value, stamp));
+/**
+ * Put links and tools in a box, or (null) back on the desktop. Each comes
+ * with a place: where it stands when it's on the desktop.
+ */
+export function boxHomeItems(places: HomePlace[], box: string | null): void {
+  if (!store || places.length === 0) return;
+  const ws = activeWorkspaceId;
+  store.edit((doc, stamp) => intoBox(doc, ws, places, box, stamp));
+}
+
+/** Make a box at a place, holding these links and tools. Answers its id. */
+export function addHomeBox(name: string, at: { x: number; y: number }, members: HomePlace[]): string | null {
+  if (!store) return null;
+  const ws = activeWorkspaceId;
+  const id = uid();
+  store.edit((doc, stamp) =>
+    intoBox(Doc.create(doc, 'boxes', id, { home: { workspaceId: ws }, name, position: at }, stamp), ws, members, id, stamp));
+  return id;
+}
+
+export function renameHomeBox(id: string, name: string): void {
+  if (!store || Doc.get(store.doc(), 'boxes', id)?.name === name) return;
+  store.edit((doc, stamp) => Doc.update(doc, 'boxes', id, 'name', name, stamp));
+}
+
+/** Take a box away. What was in it is on the desktop again, where it stood before. */
+export function removeHomeBox(id: string): void {
+  if (!store || !Doc.get(store.doc(), 'boxes', id)) return;
+  store.edit((doc, stamp) => Doc.remove(doc, 'boxes', id, stamp));
+}
+
+function intoBox(doc: WorkspaceDoc, ws: string, places: HomePlace[], box: string | null, stamp: Doc.Stamp): WorkspaceDoc {
+  return places.reduce((d, { ref, x, y }) => {
+    const position = { x, y };
+    switch (ref.kind) {
+      case 'link': {
+        const placed = box === null ? Doc.update(d, 'hLinks', ref.id, 'position', position, stamp) : d;
+        return Doc.update(placed, 'hLinks', ref.id, 'box', box, stamp);
+      }
+      case 'tool': {
+        const placed = box === null ? Doc.placeToolIcon(d, ws, ref.key, position, stamp) : d;
+        return Doc.boxToolIcon(placed, ws, ref.key, position, box, stamp);
+      }
+      case 'box': return d;   // a box isn't put in a box
+    }
+  }, doc);
 }
 
 // ---------------------------------------------------------------------------

@@ -390,6 +390,11 @@ a taskbar at the bottom. The **Home** tab in the sidebar is the desktop itself: 
 file or folder there with **Add to Home** in its menu, and arrange the icons however you
 like. Workspaces (bottom left) let you keep separate sets of windows.
 
+To keep icons together, put them in a **box**, like a folder on a phone's home screen:
+select several (drag a rectangle over them, or Ctrl-click), right-click and choose
+**Put in a box**. Click a box to see what's in it; drop icons on it to add them, and drag
+one out of the open box to put it back on the desktop. A selection also moves together.
+
 Windows, Home icons and workspaces are synced. Open noodleOS in a second tab and you see
 the same desktop; when login is configured, it also follows you to other devices. Each
 window's title bar has a small badge saying whether it's local to the tab, synced, or
@@ -410,7 +415,7 @@ live only: nothing about it is stored.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/workspace/` and `noodleos/core/noodleOS/WorkspaceDoc.hs`, if you're curious.
+is in `js/workspace/` and `noodleos/core/NoodleOS/WorkspaceDoc.hs`, if you're curious.
 
 ## Plugins
 

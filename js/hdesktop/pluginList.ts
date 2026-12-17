@@ -3,7 +3,7 @@
  * the browser has run their files, so this part of the list is drawn here,
  * from the registry (window.noodleos._jsPlugins) and the plugin log; the rest
  * of the tab comes from the server. Cards look like the server's
- * (pluginChips in noodleOS/Template/Settings.hs).
+ * (pluginChips in NoodleOS/Template/Settings.hs).
  */
 
 import * as PluginLog from '../pluginLog.js';
@@ -17,7 +17,7 @@ function syncBadge(pluginName: string): string {
 }
 
 const CONTAINER = 'settings-js-plugins';
-/** Plugins added in Settings load as "added/<name>" (addedJsKey in noodleOS/Plugin.hs). */
+/** Plugins added in Settings load as "added/<name>" (addedJsKey in NoodleOS/Plugin.hs). */
 const ADDED_PREFIX = 'added/';
 
 /**
@@ -87,7 +87,7 @@ function fileBlock(file: string, defs: JsPluginDef[], problems: readonly PluginL
   return `<div class="plugin-file-block">${head}${error}${cards}${bad}</div>`;
 }
 
-/** What a plugin adds, as chips (like pluginChips in noodleOS/Template/Settings.hs). */
+/** What a plugin adds, as chips (like pluginChips in NoodleOS/Template/Settings.hs). */
 function chipsOf(d: JsPluginDef): string {
   const chips: string[] = [];
   const chip = (icon: string, label: string, tip: string) =>
