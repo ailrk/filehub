@@ -34,8 +34,9 @@ data Config f = Config
   , oidcAuthProviders     :: OidcAuthProviders
   , plugins               :: StaticPlugins
   , pluginJsFiles         :: [FilePath]
-  , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings (dynamic config only)
+  , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs Filehub starts (config files only)
+  , stateFile             :: Maybe FilePath     -- ^ `state = "…"`: the state file (--state wins over it)
   }
 
 
@@ -73,10 +74,11 @@ instance Semigroup (Config Maybe) where
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
+    , stateFile             = b.stateFile <|> a.stateFile
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] []
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing
 
 
 -- | The second config overrides the first one.
@@ -96,6 +98,7 @@ merge cfg1 cfg2 = do
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   let backendPlugins       = cfg1.backendPlugins <> cfg2.backendPlugins
+  let stateFile            = cfg2.stateFile <|> cfg1.stateFile
   pure
     Config
       { port                  = Identity port
@@ -112,4 +115,5 @@ merge cfg1 cfg2 = do
       , pluginJsFiles         = pluginJsFiles
       , jsPlugins             = jsPlugins
       , backendPlugins        = backendPlugins
+      , stateFile             = stateFile
       }

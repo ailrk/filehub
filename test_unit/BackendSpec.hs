@@ -6,7 +6,7 @@ import Filehub.Backend (Backend(..), SomeBackend(..), TargetDisplay(..), Capabil
 import Filehub.Config (Config(..), TargetConfig(..), Targets(..))
 import Filehub.Config.Toml (parseConfigFile, serializeConfig)
 import Log (runLogT, mkLogger, LogLevel(..))
-import System.Directory (getTemporaryDirectory, removeFile)
+import System.Directory (getHomeDirectory, getTemporaryDirectory, removeFile)
 import System.FilePath ((</>))
 import Test.Hspec
 import Text.Toml (TomlValue(..))
@@ -26,6 +26,12 @@ spec = describe "Filehub.Backend" do
       withConfigFile' "saved" (txt_unpack (serializeConfig cfg)) \path' -> do
         again <- parseConfigFile (Just path')
         again.targets.unTargets `shouldBe` cfg.targets.unTargets
+
+  it "reads the state file's place from `state`, with $VARS expanded" do
+    home <- getHomeDirectory
+    withConfigFile "state = \"$HOME/filehub-test.db\"\n" \path -> do
+      cfg <- parseConfigFile (Just path)
+      cfg.stateFile `shouldBe` Just (home </> "filehub-test.db")
 
   it "refuses a built-in type's missing setting when the config loads" do
     withConfigFile "[[target]]\ntype = \"fs\"\n" \path ->

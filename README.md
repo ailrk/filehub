@@ -65,7 +65,7 @@ Other useful flags:
 | `--login user,password` | Require a login (repeat for more users) |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
-| `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Default `~/.local/state/filehub/filehub.db`; `:memory:` keeps nothing |
+| `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Or `state = "<file>"` in the config file; default `~/.local/state/filehub/filehub.db`; `:memory:` keeps nothing |
 | `-v`, `-vv`, `-vvv` | More logging |
 
 ## Config file

@@ -67,7 +67,8 @@ main = Log.withColoredStdoutLogger \logger -> do
 
   -- The state file: what Filehub keeps between runs (Filehub.Store). The
   -- settings made in the UI come from it; the config file's own win over them.
-  store <- maybe State.defaultStatePath pure statePath >>= Store.SQLite.open
+  -- Where: --state, else the config file's `state`, else ~/.local/state/filehub/filehub.db.
+  store <- maybe State.defaultStatePath pure (statePath <|> fileConfig.stateFile) >>= Store.SQLite.open
   stored <- State.loadSettings (\t -> runLogT "state" logger LogInfo (logAttention_ t)) store
   let storedConfig = (mempty :: Config Maybe) { Config.theme = stored.theme, Config.locale = stored.locale }
 

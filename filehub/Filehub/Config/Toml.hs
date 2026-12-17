@@ -56,7 +56,8 @@ parseConfigFile (Just filePath) = do
           expandValue v           = pure v
           expand t = (\s -> t { settings = s }) <$> traverse expandValue t.settings
       targets' <- traverse expand (coerce @_ @[TargetConfig] c.targets)
-      pure $ c { targets = coerce @_ @Targets targets' }
+      stateFile' <- traverse expandVars c.stateFile    -- state = "$HOME/…"
+      pure $ c { targets = coerce @_ @Targets targets', stateFile = stateFile' }
 
 
 ------------------------------------------------------------
@@ -80,6 +81,7 @@ decodeConfig tbl = do
   jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
   backendPluginTbls     <- Toml.getArrayOfTables "backend_plugin" tbl
   backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
+  stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
@@ -99,6 +101,7 @@ decodeConfig tbl = do
     , pluginJsFiles         = pluginJsFiles
     , jsPlugins             = jsPlugins
     , backendPlugins        = backendPlugins
+    , stateFile             = stateFile
     }
 
 
@@ -186,6 +189,7 @@ configToTable cfg = Map.fromList $ concat
   , optKV "verbosity" (TString . encodeVerbosity) cfg.verbosity
   , optKV "readonly"  TBool                       cfg.readOnly
   , optKV "locale"    (TString . encodeLocale)    cfg.locale
+  , optKV "state"     (TString . txt_pack)        cfg.stateFile
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
   , aoTs  "login"     (map loginToTable   (coerce cfg.simpleAuthUserRecords))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))

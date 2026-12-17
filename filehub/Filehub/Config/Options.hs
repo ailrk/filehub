@@ -176,6 +176,7 @@ config =
   <*> many pluginJsFile
   <*> pure []   -- JavaScript added in Settings: dynamic config only
   <*> pure []   -- backend plugins: config files only
+  <*> pure Nothing   -- the state file: --state, given apart (Options.statePath)
 
 
 options :: Parser Options
