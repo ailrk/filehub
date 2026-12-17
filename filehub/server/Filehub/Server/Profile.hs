@@ -5,6 +5,7 @@
 module Filehub.Server.Profile
   ( profileView
   , endSession
+  , sessionsOf
   ) where
 
 import Filehub.Prelude
@@ -14,7 +15,7 @@ import Data.Ord (Down(..))
 import Data.UUID qualified as UUID
 import Filehub.ActiveUser (ActiveUser(..))
 import Filehub.ActiveUser qualified as ActiveUser
-import Filehub.Auth.Types (Auth(..), Username(..))
+import Filehub.Auth.Types (AuthId, Auth(..), Username(..))
 import Filehub.Display (DeviceType(..))
 import Filehub.Env qualified as Env
 import Filehub.Handler (ConfirmLogin)
@@ -49,6 +50,17 @@ profileView sessionId = do
     , readOnly    = env.readOnly
     , sessions    = map (sessionView now sessionId) ordered
     }
+
+
+-- | Where a user is signed in right now, the most recently active first
+-- (`viewer` marks the asking browser's own).
+sessionsOf :: SessionId -> AuthId -> Filehub [SessionView]
+sessionsOf viewer aid = do
+  env  <- ask
+  now  <- liftIO time_now
+  all' <- map_elems <$> readTVarIO env.sessionPool.pool
+  let theirs = filter (\s -> s.authId == Just aid && s.expireDate > now) all'
+  pure (map (sessionView now viewer) (sortOn (Down . (.lastSeen)) theirs))
 
 
 -- | Name, detail, sign-in method and picture, from what the login knows.

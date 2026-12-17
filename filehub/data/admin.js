@@ -1,7 +1,7 @@
 // Users and what they may do: Filehub's admin plugin. Built in, and sent
 // only to admins (the server refuses its requests from anyone else anyway).
-// It talks to /admin/state, PUT /admin/users and DELETE /admin/users/<id>
-// (Filehub.Server.Admin).
+// It talks to /admin/state, PUT /admin/users, DELETE /admin/users/<id> and
+// POST /admin/users/<id>/logout (Filehub.Server.Admin).
 (() => {
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -45,8 +45,12 @@
 
     // --- One grant: a target, a folder of it, the rights there -------------
     const grantRow = (grant, onChange, onRemove) => {
+      // A grant outlives its target (it applies again if the target is added
+      // back): shown as what it is, not as a grant on some other target.
+      const gone = !state.targets.some(t => t.id === grant.target);
       const target = h('select', { style: input + ';max-width:150px' },
-        ...state.targets.map(t => h('option', { value: t.id, selected: t.id === grant.target, title: t.location }, t.name)));
+        ...state.targets.map(t => h('option', { value: t.id, selected: t.id === grant.target, title: t.location }, t.name)),
+        gone ? h('option', { value: grant.target, selected: true, title: 'This target is no longer in Filehub' }, '(removed target)') : null);
       target.onchange = () => { grant.target = target.value; onChange(); };
       const path = h('input', { style: input + ';flex:1', value: grant.path, placeholder: 'folder (empty: all of it)' });
       path.oninput = () => { grant.path = path.value.replace(/^\/+/, ''); onChange(); };
@@ -89,6 +93,15 @@
         draft.grants.push({ target: state.targets[0].id, path: '', rights: ['list', 'read'] });
         dirty(); drawGrants();
       };
+      // Where they're signed in right now, and a way to end that.
+      const sessions = draft.sessions ?? [];
+      const signedIn = sessions.length === 0 ? null
+        : h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted)' },
+            h('span', { style: 'flex:1' }, 'Signed in: ' + sessions.map(s =>
+              [s.browser, s.address, s.lastSeen].filter(Boolean).join(' · ') + (s.current ? ' (this browser)' : '')).join('; ')),
+            h('button', { class: 'btn', onclick: () => {
+              if (confirm(`Log ${draft.name} out everywhere?`)) act(() => send('POST', `/admin/users/${draft.id}/logout`));
+            } }, 'Log out everywhere'));
       const remove = h('button', { class: 'btn', style: 'color:var(--danger)' }, 'Remove');
       remove.onclick = () => {
         if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
@@ -100,6 +113,7 @@
           h('span', { style: 'flex:1' }),
           h('label', { style: 'display:flex;gap:4px;align-items:center' }, admin, 'admin')),
         grants,
+        signedIn,
         h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, addGrant, password, h('span', { style: 'flex:1' }), remove, save));
     };
 

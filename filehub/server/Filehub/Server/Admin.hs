@@ -6,6 +6,7 @@ module Filehub.Server.Admin
   ( adminState
   , adminPutUser
   , adminDeleteUser
+  , adminLogoutUser
   ) where
 
 import Filehub.Prelude hiding (id)
@@ -20,7 +21,9 @@ import Filehub.Backend (TargetDisplay(..), targetDisplay)
 import Filehub.Error (FilehubError(..))
 import Filehub.Handler (ConfirmLogin)
 import Filehub.Monad (Filehub)
+import Filehub.Server.Profile (sessionsOf)
 import Filehub.Session (endSessionsOf, isHome, requireAdmin)
+import Filehub.Template.Profile (SessionView(..))
 import Filehub.Types (Env(..), SessionId)
 import Filehub.Users qualified as Users
 import Servant (err400, err404, errBody)
@@ -36,10 +39,15 @@ adminState sessionId _ = do
   users   <- readTVarIO env.users
   targets <- readTVarIO env.targets
   let SimpleAuthUserDB logins = env.simpleAuthUserDB
+      shown s = object [ "browser" .= s.browser, "device" .= s.device, "address" .= s.address
+                       , "lastSeen" .= s.lastSeen, "current" .= s.current ]
+  -- Where each user is signed in right now.
+  signedIn <- map_fromList <$> for (map_keys users) \aid -> (aid,) . map shown <$> sessionsOf sessionId aid
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
-                 , "hasPassword" .= isJust u.password, "grants" .= u.grants ]
+                 , "hasPassword" .= isJust u.password, "grants" .= u.grants
+                 , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
     , "configAdmins" .= [ name | Username name <- map_keys logins ]
     , "targets" .=
@@ -102,6 +110,15 @@ adminDeleteUser key sessionId login = do
   requireAdmin sessionId
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   Users.removeUser aid
+  adminState sessionId login
+
+
+-- | Log a user out everywhere, without removing them or their grants.
+adminLogoutUser :: Text -> SessionId -> ConfirmLogin -> Filehub Value
+adminLogoutUser key sessionId login = do
+  requireAdmin sessionId
+  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  endSessionsOf aid
   adminState sessionId login
 
 

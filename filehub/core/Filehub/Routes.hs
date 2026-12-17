@@ -626,6 +626,13 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
 
+  -- Log a user out everywhere.
+  , adminLogoutUser       :: mode
+                          :- "admin" :> "users" :> Capture "id" Text :> "logout"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Post '[JSON] Aeson.Value
+
   , healthz               :: mode :- "healthz" :> AuthProtect "session" :> Get '[PlainText] Text
 
   -- The Settings panel.
