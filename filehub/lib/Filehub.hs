@@ -46,7 +46,7 @@ import System.Directory (doesFileExist)
 import System.Environment (withArgs)
 import Filehub.Backend qualified as Backend
 import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
-import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO)
+import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryIO, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), startPlugin, stopPlugin)
 import Control.Handle.Cache qualified as Cache
@@ -151,8 +151,19 @@ main = Log.withColoredStdoutLogger \logger -> do
       let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
 
       -- Targets added in Settings; one the config file also has is the config's.
-      dynTargetsList <- filter (\(t, _) -> not (set_member t staticTids)) <$> runLogT "targets" logger verbosity
-                          (fromTargetConfig backendPluginsList (map snd stored.targets))
+      -- One that won't open (its plugin is gone, its folder is) doesn't stop
+      -- Filehub: it's left out, and kept in the state file for when it can.
+      opened <- for stored.targets \(key, c) ->
+        tryAny (runLogT "targets" logger verbosity (fromTargetConfig backendPluginsList [c])) >>= \case
+          Right ts -> pure (Right ts)
+          Left e -> do
+            let why = txt_pack (displayException e)
+                typ = c.backend
+            runLogT "targets" logger verbosity $
+              logAttention_ [i|a target added in Settings (#{typ}) can't be opened, and is left out: #{why}|]
+            pure (Left (key, c))
+      let unopenedTargets = [ kc | Left kc <- opened ]
+          dynTargetsList  = filter (\(t, _) -> not (set_member t staticTids)) (concat [ ts | Right ts <- opened ])
       targetsVar     <- newTVarIO (homeEntry : targetsList ++ dynTargetsList)
       dynTargetsVar  <- newTVarIO (snd <$> dynTargetsList)
 
@@ -186,7 +197,7 @@ main = Log.withColoredStdoutLogger \logger -> do
             dts <- readTVarIO dynTargetsVar
             pure State.Stored
               { theme = Just t, locale = Just l
-              , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ]
+              , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ] <> unopenedTargets
               , plugins = ps, jsPlugins = js }
 
       pure Env
