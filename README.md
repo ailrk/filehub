@@ -188,7 +188,9 @@ plugin may answer in any order, or one at a time.
 1. `initialize {protocol: 1}`: the plugin answers with its `label`, an `icon` (a
    [Boxicons](https://boxicons.com) class), the `fields` Settings asks for
    (`{key, label, placeholder, required}`), and what it `supports`:
-   `{folders, symlinks, usage, zip}`.
+   `{folders, symlinks, usage, zip, concurrent}`. With `concurrent`, a plugin takes the
+   frames of several requests mixed (an upload's data between other requests), so one
+   upload doesn't hold up the rest; without it, a `write`'s data follows it unbroken.
 2. `target/open {target, config}`: check a target's settings; answer `{name, location}`.
 3. Storage requests. Paths are always inside the target, `/a/b` from its root:
 

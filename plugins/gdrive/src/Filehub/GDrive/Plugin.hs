@@ -67,7 +67,7 @@ manifest = object
       , field "shared_drive" "Shared drive"     "a shared drive's link or id" False
       , field "subject"      "Act as"           "service accounts: the user to act as" False
       ]
-  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False ]
+  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False, "concurrent" .= True ]
   ]
   where
     field :: Text -> Text -> Text -> Bool -> Value

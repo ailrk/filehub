@@ -115,6 +115,16 @@ main = hspec $ describe "Filehub.Sidecar.Plugin" do
       recvMessage c `shouldReturn` Response 7 (Right (Number 5))
       readIORef stored `shouldReturn` "abcde"
 
+  it "another request is answered in the middle of a write's frames" do
+    withPlugin \c stored -> do
+      sendRequest c 20 "write" (object [ "stream" .= (20 :: Int) ])
+      sendFrame c (DataFrame 20 "ab")
+      sendRequest c 21 "echo" (Number 21)
+      recvMessage c `shouldReturn` Response 21 (Right (Number 21))
+      forM_ ["cd", ""] (sendFrame c . DataFrame 20)
+      recvMessage c `shouldReturn` Response 20 (Right (Number 4))
+      readIORef stored `shouldReturn` "abcd"
+
   it "a write refused at once still takes its data, so the next request is answered" do
     withPlugin \c _ -> do
       sendRequest c 8 "writeFail" (object [ "stream" .= (8 :: Int) ])

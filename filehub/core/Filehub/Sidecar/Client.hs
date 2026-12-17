@@ -64,7 +64,10 @@ data ManifestField = ManifestField
   , required    :: Bool
   }
 
-data Supports = Supports { folders, symlinks, usage, zip :: Bool }
+data Supports = Supports
+  { folders, symlinks, usage, zip :: Bool
+  , concurrent :: Bool   -- ^ it reads frames of several requests mixed: an upload needn't hold the others up
+  }
 
 
 data Plugin = Plugin
@@ -210,9 +213,9 @@ handshake c = do
       icon     <- fromMaybe "bx-plug" <$> o .:? "icon"
       fields   <- fromMaybe [] <$> (o .:? "fields" >>= traverse (traverse fieldP))
       supports <- (o .:? "supports") >>= \case
-        Nothing -> pure (Supports False False False False)
+        Nothing -> pure (Supports False False False False False)
         Just s  -> flip (withObject "supports") s \so ->
-          Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip"
+          Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent"
       pure Manifest { label, icon, fields, supports }
     flag so k = fromMaybe False <$> so .:? k
     fieldP = withObject "field" \f ->
@@ -378,12 +381,22 @@ requestWrite :: Plugin -> Text -> (Int -> Value) -> ConduitT () ByteString (Reso
 requestWrite plugin method params source = do
   c <- connection plugin
   (rid, v) <- register c
-  sent <- tryAny $ withMVar c.writeLock \_ -> do
-    BS.hPut c.stdinH (encodeFrame (JsonFrame (encodeMessage (Request rid method (params rid)))))
-    runConduitRes $ source .| awaitForever \chunk ->
-      liftIO $ for_ (pieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
-    BS.hPut c.stdinH (encodeFrame (DataFrame rid ""))
-    hFlush c.stdinH
+  sent <- tryAny $
+    if plugin.manifest.supports.concurrent
+      -- Frame by frame: other requests go out between an upload's frames.
+      then do
+        send c (JsonFrame (encodeMessage (Request rid method (params rid))))
+        runConduitRes $ source .| awaitForever \chunk ->
+          liftIO $ for_ (pieces chunk) \p -> send c (DataFrame rid p)
+        send c (DataFrame rid "")
+      -- All at once: a plugin that answers one request at a time reads the
+      -- file's frames right after the request, and nothing else in between.
+      else withMVar c.writeLock \_ -> do
+        BS.hPut c.stdinH (encodeFrame (JsonFrame (encodeMessage (Request rid method (params rid)))))
+        runConduitRes $ source .| awaitForever \chunk ->
+          liftIO $ for_ (pieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
+        BS.hPut c.stdinH (encodeFrame (DataFrame rid ""))
+        hFlush c.stdinH
   case sent of
     Left _ -> do
       atomically (modifyTVar' c.pending (Map.delete rid))
