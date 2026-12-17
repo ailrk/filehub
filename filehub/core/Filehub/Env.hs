@@ -47,6 +47,8 @@ data Env = Env
   , targets           :: TVar [(TargetId, AnyTarget)]
     -- Top level readonly setting.
   , readOnly          :: Bool
+    -- Behind a reverse proxy: clients' addresses come from X-Forwarded-For.
+  , trustProxy        :: Bool
     -- Top level logging facility.
   , logger            :: Logger
     -- Log level configuaration.

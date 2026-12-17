@@ -82,6 +82,7 @@ decodeConfig tbl = do
   backendPluginTbls     <- Toml.getArrayOfTables "backend_plugin" tbl
   backendPlugins        <- traverse decodeBackendPlugin backendPluginTbls
   stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
+  trustProxy            <- Toml.getOptBool "trust_proxy" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   simpleAuthUserRecords <- SimpleAuthUserRecords <$> traverse decodeLogin   loginTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
@@ -102,6 +103,7 @@ decodeConfig tbl = do
     , jsPlugins             = jsPlugins
     , backendPlugins        = backendPlugins
     , stateFile             = stateFile
+    , trustProxy            = trustProxy
     }
 
 
@@ -190,6 +192,7 @@ configToTable cfg = Map.fromList $ concat
   , optKV "readonly"  TBool                       cfg.readOnly
   , optKV "locale"    (TString . encodeLocale)    cfg.locale
   , optKV "state"     (TString . txt_pack)        cfg.stateFile
+  , optKV "trust_proxy" TBool                     cfg.trustProxy
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
   , aoTs  "login"     (map loginToTable   (coerce cfg.simpleAuthUserRecords))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))

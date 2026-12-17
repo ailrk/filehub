@@ -65,6 +65,7 @@ Other useful flags:
 | `--login user,password` | Require a login (repeat for more users) |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
+| `--trust-proxy` | Filehub is behind a reverse proxy: take clients' addresses from `X-Forwarded-For` (or `trust_proxy = true`). Without it the header is ignored, so rate limits can't be dodged with it |
 | `--state <file>` | The state file (SQLite): Settings changes, sessions, share links, history. Or `state = "<file>"` in the config file; default `~/.local/state/filehub/filehub.db`; `:memory:` keeps nothing |
 | `-v`, `-vv`, `-vvv` | More logging |
 

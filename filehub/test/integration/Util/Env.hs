@@ -62,6 +62,7 @@ defaultEnv = do
           , sharedLinkPool    = sharedLinkPool
           , targets           = targets
           , readOnly          = False
+          , trustProxy        = False
           , locale            = localeVar
           , logger            = logger
           , logLevel          = LogTrace

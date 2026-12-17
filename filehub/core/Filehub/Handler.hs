@@ -215,39 +215,46 @@ data ConfirmRateLimitSharedLink = ConfirmRateLimitSharedLink
 -- | Extract client IP, honouring X-Forwarded-For for reverse-proxy
 -- deployments.  Strips the port from the WAI remoteHost fallback.
 -- IPv4 show format: "1.2.3.4:5678"  IPv6: "[::1]:5678"
-clientIP :: Request -> Text
-clientIP req =
+-- | Who a request is from. X-Forwarded-For is anyone's to send, so it's
+-- believed only behind a reverse proxy (`trust_proxy`), and then its last
+-- entry: the one the proxy added.
+clientIP :: Bool -> Request -> Text
+clientIP trustProxy req =
   case lookup "X-Forwarded-For" (requestHeaders req) of
-    Just xff -> txt_strip . txt_takeWhile (/= ',') $ txt_decode xff
-    Nothing  -> stripPort . txt_pack . show $ remoteHost req
+    Just xff | trustProxy, Just addr <- lastEntry (txt_decode xff) -> addr
+    _ -> stripPort . txt_pack . show $ remoteHost req
   where
+    lastEntry t = case filter (not . txt_null) (map txt_strip (txt_splitOn "," t)) of
+      [] -> Nothing
+      xs -> Just (last xs)
+
     stripPort t
       | Just inner <- txt_stripPrefix "[" t = txt_takeWhile (/= ']') inner
       | otherwise                          = txt_takeWhile (/= ':') t
 
 
-checkRL :: RateLimiter -> Request -> Handler ()
-checkRL rl req = do
-  ok <- liftIO $ RateLimit.check rl (clientIP req)
+checkRL :: Env -> RateLimiter -> Request -> Handler ()
+checkRL env rl req = do
+  ok <- liftIO $ RateLimit.check rl (clientIP env.trustProxy req)
   if ok then pure () else throwError err429 { errBody = "Too many requests" }
 
 
 rateLimitLoginHandler :: Env -> AuthHandler Request ConfirmRateLimitLogin
 rateLimitLoginHandler env = mkAuthHandler \req ->
-  checkRL env.rateLimiters.login req >> pure ConfirmRateLimitLogin
+  checkRL env env.rateLimiters.login req >> pure ConfirmRateLimitLogin
 
 rateLimitUploadHandler :: Env -> AuthHandler Request ConfirmRateLimitUpload
 rateLimitUploadHandler env = mkAuthHandler \req ->
-  checkRL env.rateLimiters.upload req >> pure ConfirmRateLimitUpload
+  checkRL env env.rateLimiters.upload req >> pure ConfirmRateLimitUpload
 
 rateLimitDownloadHandler :: Env -> AuthHandler Request ConfirmRateLimitDownload
 rateLimitDownloadHandler env = mkAuthHandler \req ->
-  checkRL env.rateLimiters.download req >> pure ConfirmRateLimitDownload
+  checkRL env env.rateLimiters.download req >> pure ConfirmRateLimitDownload
 
 rateLimitSearchHandler :: Env -> AuthHandler Request ConfirmRateLimitSearch
 rateLimitSearchHandler env = mkAuthHandler \req ->
-  checkRL env.rateLimiters.search req >> pure ConfirmRateLimitSearch
+  checkRL env env.rateLimiters.search req >> pure ConfirmRateLimitSearch
 
 rateLimitSharedLinkHandler :: Env -> AuthHandler Request ConfirmRateLimitSharedLink
 rateLimitSharedLinkHandler env = mkAuthHandler \req ->
-  checkRL env.rateLimiters.sharedLink req >> pure ConfirmRateLimitSharedLink
+  checkRL env env.rateLimiters.sharedLink req >> pure ConfirmRateLimitSharedLink

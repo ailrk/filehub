@@ -37,6 +37,7 @@ data Config f = Config
   , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs Filehub starts (config files only)
   , stateFile             :: Maybe FilePath     -- ^ `state = "…"`: the state file (--state wins over it)
+  , trustProxy            :: Maybe Bool         -- ^ `trust_proxy`: Filehub is behind a reverse proxy; believe X-Forwarded-For
   }
 
 
@@ -75,10 +76,11 @@ instance Semigroup (Config Maybe) where
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
     , stateFile             = b.stateFile <|> a.stateFile
+    , trustProxy            = b.trustProxy <|> a.trustProxy
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty mempty [] [] [] Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -99,6 +101,7 @@ merge cfg1 cfg2 = do
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   let backendPlugins       = cfg1.backendPlugins <> cfg2.backendPlugins
   let stateFile            = cfg2.stateFile <|> cfg1.stateFile
+  let trustProxy           = cfg2.trustProxy <|> cfg1.trustProxy
   pure
     Config
       { port                  = Identity port
@@ -116,4 +119,5 @@ merge cfg1 cfg2 = do
       , jsPlugins             = jsPlugins
       , backendPlugins        = backendPlugins
       , stateFile             = stateFile
+      , trustProxy            = trustProxy
       }

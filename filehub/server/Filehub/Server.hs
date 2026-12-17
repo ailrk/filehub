@@ -244,7 +244,7 @@ displayMiddleware  env app req respond = toIO onErr env do
             Just userAgent -> Display.detectDeviceType userAgent
             Nothing        -> Display.DeviceUnknown
         userAgent = txt_decode <$> mUserAgent
-        address   = Just (clientIP req)
+        address   = Just (clientIP env.trustProxy req)
 
     withSession_ sessionId \s -> pure
       if s.deviceType /= deviceType || s.userAgent /= userAgent || s.clientAddress /= address
@@ -372,7 +372,7 @@ rateLimitMiddleware :: Env -> Middleware
 rateLimitMiddleware env app req respond
   | "/static" `BC.isPrefixOf` rawPathInfo req = app req respond
   | otherwise = do
-      ok <- RateLimit.check env.rateLimiters.global (clientIP req)
+      ok <- RateLimit.check env.rateLimiters.global (clientIP env.trustProxy req)
       if ok
         then app req respond
         else respond $ responseLBS status429

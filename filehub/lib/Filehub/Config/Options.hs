@@ -115,6 +115,14 @@ verbosity = toVerbosity . length <$> many (flag' () (short 'v' <> help "Increase
 
 -- | `flag'` rather than `switch`: absent must be Nothing, not False, otherwise
 -- the CLI would silently turn off `readonly = true` from the config file.
+trustProxy :: Parser Bool
+trustProxy = flag' True
+           $ mconcat
+           $ [ long "trust-proxy"
+             , help "Filehub is behind a reverse proxy: take clients' addresses from X-Forwarded-For"
+             ]
+
+
 readonly :: Parser Bool
 readonly = flag' True
          $ mconcat
@@ -177,6 +185,7 @@ config =
   <*> pure []   -- JavaScript added in Settings: dynamic config only
   <*> pure []   -- backend plugins: config files only
   <*> pure Nothing   -- the state file: --state, given apart (Options.statePath)
+  <*> optional trustProxy
 
 
 options :: Parser Options
