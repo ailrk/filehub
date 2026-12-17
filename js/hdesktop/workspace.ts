@@ -633,7 +633,6 @@ function readGeometry(root: HTMLElement): Geometry {
 // Workspaces
 // ---------------------------------------------------------------------------
 
-export function getActiveWorkspaceId(): string { return activeWorkspaceId; }
 
 function ensureWorkspaceLayer(wsId: string): HTMLElement {
   const existing = workspaceLayers.get(wsId);

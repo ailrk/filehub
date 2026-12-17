@@ -531,7 +531,6 @@ function readGeometry(root) {
 // ---------------------------------------------------------------------------
 // Workspaces
 // ---------------------------------------------------------------------------
-export function getActiveWorkspaceId() { return activeWorkspaceId; }
 function ensureWorkspaceLayer(wsId) {
     const existing = workspaceLayers.get(wsId);
     if (existing)

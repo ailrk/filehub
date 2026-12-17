@@ -586,10 +586,6 @@ export function getDef(pluginName: string): NodePluginDef | undefined {
   return defs.get(pluginName)
 }
 
-export function allDefs(): Map<string, NodePluginDef> {
-  return defs
-}
-
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
@@ -719,8 +715,3 @@ export function removeCableBetween(ends: CableEnds): void {
   }
 }
 
-export function isNodeWindow(windowId: string): boolean {
-  return getCablesFrom(windowId).length > 0 ||
-         getCablesTo(windowId).length   > 0 ||
-         getOutputEl(windowId) !== null
-}

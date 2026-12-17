@@ -317,13 +317,6 @@ textarea:focus {
 #control-panel .btn-control { color: var(--muted); }
 #control-panel .btn-control:hover { color: var(--frontground); background: var(--hover); }
 
-.btn-search::after { padding-right: 10px; }
-
-.btn-layout {
-  background: transparent;
-  font-size: 1.3em;
-}
-
 
 /* ---------- Table / list view ---------- */
 
@@ -456,7 +449,6 @@ textarea:focus {
   background: var(--background1);
 }
 
-.file-contextmenu { transform: translateX(10px); }
 
 #file-detail-modal { padding: 10px; }
 
@@ -468,21 +460,6 @@ textarea:focus {
 
 /* ---------- Selection & drag ---------- */
 
-.drag-icon .file-art {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100px;
-  height: 100px;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25));
-}
-
-.drag-icon .file-art:nth-child(1) { transform: translateX(0)    rotate(3deg);  z-index: 5; }
-.drag-icon .file-art:nth-child(2) { transform: translateX(8px)  rotate(6deg);  z-index: 4; }
-.drag-icon .file-art:nth-child(3) { transform: translateX(16px) rotate(9deg);  z-index: 3; }
-.drag-icon .file-art:nth-child(4) { transform: translateX(24px) rotate(12deg); z-index: 2; }
-.drag-icon .file-art:nth-child(5) { transform: translateX(32px) rotate(15deg); z-index: 1; }
 
 .control-panel-dropdown-btn { display: inline-block; position: relative; }
 .control-panel-dropdown-btn .dropdown-content {
@@ -909,7 +886,6 @@ body.has-taskbar #index {
 /* -------------------------------------------------------------------------
  * Node graph — cables (SVG)
  * ---------------------------------------------------------------------- */
-
 
 
 .node-cable {

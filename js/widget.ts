@@ -82,11 +82,6 @@ export function toReadableSize(bytes: number): string {
 // Balloon
 // ---------------------------------------------------------------------------
 
-export type MessageKind
-  = 'ErrorMsg'
-  | 'ProgressedMsg'
-  | 'InfoMsg'
-
 export type Message
   = { kind: 'ErrorMsg';      msg: string; duration: number; }
   | { kind: 'ProgressedMsg'; taskId: number; msg: string; progress: Rational; }

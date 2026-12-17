@@ -438,9 +438,6 @@ export function registerDef(pluginName, def) {
 export function getDef(pluginName) {
     return defs.get(pluginName);
 }
-export function allDefs() {
-    return defs;
-}
 // ---------------------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------------------
@@ -530,9 +527,4 @@ export function removeCableBetween(ends) {
             return;
         }
     }
-}
-export function isNodeWindow(windowId) {
-    return getCablesFrom(windowId).length > 0 ||
-        getCablesTo(windowId).length > 0 ||
-        getOutputEl(windowId) !== null;
 }

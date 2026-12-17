@@ -17,7 +17,7 @@ import * as Thumbnails from './hdesktop/thumbnails.js';
 import * as MobileCloseSidebar from './hmobile/closeSidebar.js';
 import * as MobilePanel from './hmobile/panel.js';
 import * as MobileSelected from './hmobile/selected.js';
-import { registerModal, makeModal, appendModal, esc, makeTabs } from './widget.js';
+import { registerModal, esc, makeTabs } from './widget.js';
 import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
 import * as Home from './hdesktop/home.js';
 import * as Editor from './hdesktop/editor.js';

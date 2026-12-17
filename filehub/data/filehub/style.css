@@ -249,11 +249,6 @@ hr {
 
 .bxs-folder { color: var(--folder); }
 
-.bx-caret-right, .bx-caret-down {
-  transition: color var(--fast) var(--ease);
-}
-.bx-caret-right:hover, .bx-caret-down:hover { color: var(--secondary); }
-
 
 /* ---------- Balloons (toasts) ---------- */
 
@@ -462,11 +457,6 @@ hr {
 .btn-urgent { color: var(--danger); }
 .btn-urgent:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
-.btn-layout {
-  background: transparent;
-  font-size: 1.3em;
-}
-
 
 /* ---------- Z-index hierarchy ----------
  *   500   context menu
@@ -529,24 +519,6 @@ hr {
   align-items: center;
 }
 
-.modal .modal-title-bar-confirm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--dark);
-  background: var(--primary);
-  border: none;
-  border-radius: 999px;
-  padding: 0 14px;
-  height: 26px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter var(--fast) var(--ease),
-              transform var(--fast) var(--ease);
-}
-.modal .modal-title-bar-confirm:hover  { filter: brightness(1.08); }
-.modal .modal-title-bar-confirm:active { transform: scale(0.97); }
 
 .modal .btn-modal-close {
   display: flex;
@@ -1013,8 +985,6 @@ hr {
   resize: none;
 }
 
-.file-contextmenu { transform: translateX(8px); }
-
 
 /* ---------- Selection & drag ---------- */
 
@@ -1198,7 +1168,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-
 
 
 /* ---------- Debug ---------- */
@@ -1879,17 +1848,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   margin: 0;
 }
 
-.settings-empty {
-  color: var(--muted);
-  font-size: 0.85rem;
-  margin: 0 0 8px;
-}
-
-.settings-empty-small {
-  color: var(--muted);
-  font-size: 0.8rem;
-  margin: 4px 0;
-}
 
 .settings-hint {
   font-size: 0.85rem;
@@ -1897,13 +1855,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   margin: 0 0 10px;
 }
 
-.settings-badge {
-  font-size: 0.72rem;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 1px 6px;
-}
 
 /* Plugin collapsible items */
 

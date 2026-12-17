@@ -503,7 +503,6 @@ tfoot td {
   -webkit-text-size-adjust: none;
 }
 
-.no-touch-action { touch-action: none; }
 
 #balloon-container {
   position: fixed;
