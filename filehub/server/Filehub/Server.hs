@@ -45,6 +45,7 @@ import Filehub.Server.History qualified
 import Filehub.Server.Settings qualified
 import Filehub.Server.Profile qualified
 import Filehub.Server.Workspace qualified
+import Filehub.Server.Presence qualified
 import Filehub.Server.SharedLink qualified
 import Filehub.Server.Static qualified
 import Filehub.Server.UI (index, clear)
@@ -140,6 +141,7 @@ server env = Api
   , history                   = Filehub.Server.History.history
   , workspaceStateGet         = Filehub.Server.Workspace.getWorkspaceState
   , workspaceStatePut         = Filehub.Server.Workspace.putWorkspaceState
+  , workspacePresence         = Filehub.Server.Presence.putPresence
   , adminState                = Filehub.Server.Admin.adminState
   , adminPutUser              = Filehub.Server.Admin.adminPutUser
   , adminLogoutUser           = Filehub.Server.Admin.adminLogoutUser

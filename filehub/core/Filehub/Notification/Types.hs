@@ -63,6 +63,10 @@ data Notification
       { serverVersion :: Int
       , payload       :: Aeson.Value
       }
+  -- | Who's in the workspace document now, and where (Filehub.Server.Presence).
+  | PresenceChanged
+      { peers :: [Aeson.Value]
+      }
   deriving (Show)
 
 
@@ -129,6 +133,11 @@ instance ToServerEvent Notification where
         , "progress"     .= toJSON progress
         , "htmxResponse" .= toJSON (renderText <$> htmxResponse)
         ]
+    }
+  toServerEvent (PresenceChanged peers) = ServerEvent
+    { eventType = Just "PresenceChanged"
+    , eventId   = Nothing
+    , eventData = Aeson.encode $ Aeson.object [ "peers" .= peers ]
     }
   toServerEvent (WorkspaceStateChanged serverVersion payload) = ServerEvent
     { eventType = Just "WorkspaceStateChanged"

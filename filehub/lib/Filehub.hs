@@ -204,6 +204,8 @@ main = Log.withColoredStdoutLogger \logger -> do
       workspaceStates  <- newTVarIO $ map_fromList
         [ (aid, (ver, st)) | (k, StoredWorkspace ver st) <- storedWorkspaces, Just aid <- [authIdFromKey k] ]
 
+      presenceVar      <- newTVarIO map_empty
+
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
             t   <- readTVarIO themeVar
@@ -253,6 +255,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , rateLimiters      = rateLimiters
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
+        , presence          = presenceVar
         }
 
     -- Sessions that changed go to the state file every few seconds.

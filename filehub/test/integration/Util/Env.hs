@@ -53,6 +53,7 @@ defaultEnv = do
   addedJsVar     <- newTVarIO []
   addedTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
+  presenceVar    <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
         Env
@@ -92,6 +93,7 @@ defaultEnv = do
           , rateLimiters      = rateLimiters
           , pluginJsFiles     = []
           , workspaceStates   = wsStatesVar
+          , presence          = presenceVar
           }
   pure env
 

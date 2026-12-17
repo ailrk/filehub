@@ -98,4 +98,5 @@ startStream pool s sub = withRunInIO \runInIO -> pure $ fix \loop -> do
       MoveProgressed _ _ _   -> pure do yield n; loop
       UploadProgressed _ _ _ -> pure do yield n; loop
       WorkspaceStateChanged _ _ -> pure do yield n; loop
+      PresenceChanged _         -> pure do yield n; loop
       Pong                      -> pure do yield n; loop

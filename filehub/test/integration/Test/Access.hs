@@ -10,7 +10,11 @@ import Data.ClientPath (AbsPath(..), ClientPath(..))
 import Filehub.Handler (ConfirmLogin(..))
 import Filehub.History (Operation(..), recordHistory)
 import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Foldable (toList)
+import Data.List (sort)
 import Filehub.Server.Admin qualified as Admin
+import Filehub.Server.Presence qualified as Presence
 import Filehub.Server.History qualified as History
 import Filehub.Server.SharedLink (linkStorage)
 import Filehub.SharedLink (SharedLink(..), SharedLinkType(..), createSharedLink)
@@ -247,6 +251,30 @@ spec = describe "Access" do
     either (const True) (const False) gone `shouldBe` True
     users <- readTVarIO env.users
     map_member (Users.passwordUserId "carol") users `shouldBe` True
+
+  it "presence: tabs on the same document see where each other is; others don't" do
+    (env, _) <- setup
+    one   <- sessionOf env "dana" [("docs", [List])]
+    two   <- run env do   -- the same user, in another browser
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just (Users.passwordUserId "dana") }
+      pure s.sessionId
+    other <- sessionOf env "eve" [("docs", [List])]
+    let at sid tab ws win = run env (Presence.putPresence sid ConfirmLogin (Aeson.object
+          [ "tab" Aeson..= (tab :: Text), "workspace" Aeson..= (ws :: Text), "window" Aeson..= (win :: Maybe Text) ]))
+        tabsIn v = sort [ t | Aeson.Object o <- peersOf v, Just (Aeson.String t) <- [KeyMap.lookup "tab" o] ]
+        peersOf v = case v of { Aeson.Object o | Just (Aeson.Array ps) <- KeyMap.lookup "peers" o -> toList ps; _ -> [] }
+    _ <- at one "tab-1" "default" (Just "w1")
+    both <- at two "tab-2" "other" Nothing
+    tabsIn both `shouldBe` ["tab-1", "tab-2"]
+    -- Where the first one is, as the second hears it.
+    (LB.toStrict (Aeson.encode both) & B.isInfixOf "\"window\":\"w1\"") `shouldBe` True
+    -- Another user's document is another room.
+    alone <- at other "tab-3" "default" Nothing
+    tabsIn alone `shouldBe` ["tab-3"]
+    -- Leaving is at once.
+    left <- run env (Presence.putPresence one ConfirmLogin (Aeson.object [ "tab" Aeson..= ("tab-1" :: Text), "leave" Aeson..= True ]))
+    tabsIn left `shouldBe` ["tab-2"]
 
   it "a grant changed, or a user removed, takes effect at once" do
     (env, _) <- setup

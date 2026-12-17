@@ -606,6 +606,14 @@ data Api mode = Api
                           :> ReqBody '[JSON] Aeson.Value
                           :> Put '[JSON] Aeson.Value
 
+  -- Where this tab is in the workspace; answers with who else is there.
+  , workspacePresence     :: mode
+                          :- "workspace" :> "presence"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] Aeson.Value
+
   -- Users and grants, for admins (the admin plugin's API).
   , adminState            :: mode
                           :- "admin" :> "state"

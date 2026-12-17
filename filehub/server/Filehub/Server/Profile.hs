@@ -6,6 +6,8 @@ module Filehub.Server.Profile
   ( profileView
   , endSession
   , sessionsOf
+  , browserOf
+  , displayNameOf
   ) where
 
 import Filehub.Prelude
@@ -61,6 +63,15 @@ sessionsOf viewer aid = do
   all' <- map_elems <$> readTVarIO env.sessionPool.pool
   let theirs = filter (\s -> s.authId == Just aid && s.expireDate > now) all'
   pure (map (sessionView now viewer) (sortOn (Down . (.lastSeen)) theirs))
+
+
+-- | What someone logged in is called.
+displayNameOf :: AuthId -> Filehub Text
+displayNameOf aid = do
+  env   <- ask
+  mUser <- ActiveUser.lookupUser aid
+  let (name, _, _, _) = who (Env.hasNoLogin env) mUser
+  pure name
 
 
 -- | Name, detail, sign-in method and picture, from what the login knows.
