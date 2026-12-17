@@ -19,8 +19,17 @@ import * as Client from '../client.js';
 import * as Debug from '../debug.js';
 import { uid } from '../uid.js';
 const CHANNEL_NAME = 'filehub-workspace';
-export function start() {
-    const channel = new BroadcastChannel(CHANNEL_NAME);
+/**
+ * `docId` names the workspace document this page is on (the user's own
+ * desktop, or a shared desktop's: the server says which, see
+ * Filehub/Desktop.hs). Each is kept apart, here and between tabs: one
+ * desktop's windows never merge into another's, e.g. after logging in as
+ * someone else, or being put on a shared desktop. Empty without a login.
+ */
+export function start(docId = '') {
+    docKey = docId ? `doc:${docId}` : 'doc';
+    const stateUrl = '/workspace/state' + (docId ? `?doc=${encodeURIComponent(docId)}` : '');
+    const channel = new BroadcastChannel(docId ? `${CHANNEL_NAME}:${docId}` : CHANNEL_NAME);
     const renderers = [];
     const statusListeners = [];
     let state;
@@ -61,12 +70,18 @@ export function start() {
         let ok = false;
         let merged = undefined;
         try {
-            const res = await Client.filehubFetch('/workspace/state', {
+            const res = await Client.filehubFetch(stateUrl, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(doc),
                 keepalive: beacon,
             });
+            // This desktop isn't the user's any more (they were moved to another
+            // since the page loaded): load the one that is.
+            if (res.status === 409 && !beacon) {
+                location.reload();
+                return;
+            }
             ok = res.ok;
             if (ok && !beacon)
                 merged = (await res.json()).state;
@@ -89,6 +104,10 @@ export function start() {
                 return;
             }
             const body = await res.json();
+            if (body.doc !== undefined && body.doc !== docId) {
+                location.reload();
+                return;
+            }
             Debug.logWorkspaceRecv(body.state ? 'doc' : 'empty');
             dispatch({ kind: 'fromServer', doc: body.state });
         }
@@ -141,7 +160,8 @@ export function start() {
 // ---------------------------------------------------------------------------
 const DB_NAME = 'filehub';
 const STORE = 'workspace';
-const DOC_KEY = 'doc';
+/** Where this page's document is kept: 'doc', or 'doc:<id>' when it has an id (see start). */
+let docKey = 'doc';
 /** Where older versions kept the doc (v2, then v1). Merged in on load, then removed. */
 const LEGACY_KEYS = ['filehub-workspace', 'filehub-project'];
 /** The database, or null if IndexedDB is unavailable (then only tabs and the server keep the doc). */
@@ -164,10 +184,10 @@ function saveMerged(db, doc) {
         try {
             const tx = db.transaction(STORE, 'readwrite');
             const store = tx.objectStore(STORE);
-            const read = store.get(DOC_KEY);
+            const read = store.get(docKey);
             read.onsuccess = () => {
                 const stored = Doc.parseDoc(read.result);
-                store.put(stored ? Doc.mergeDocs(stored, doc) : doc, DOC_KEY);
+                store.put(stored ? Doc.mergeDocs(stored, doc) : doc, docKey);
             };
             tx.oncomplete = () => resolve(true);
             tx.onerror = tx.onabort = () => resolve(false);
@@ -181,7 +201,8 @@ function saveMerged(db, doc) {
 async function loadStored(db) {
     let doc = db ? Doc.parseDoc(await readDoc(db)) : null;
     let legacy = false;
-    for (const key of LEGACY_KEYS) {
+    // What older versions left belongs to the desktop without an id only.
+    for (const key of docKey === 'doc' ? LEGACY_KEYS : []) {
         const old = Doc.parseDoc(readLocal(key));
         if (!old)
             continue;
@@ -193,7 +214,7 @@ async function loadStored(db) {
 function readDoc(db) {
     return new Promise(resolve => {
         try {
-            const read = db.transaction(STORE, 'readonly').objectStore(STORE).get(DOC_KEY);
+            const read = db.transaction(STORE, 'readonly').objectStore(STORE).get(docKey);
             read.onsuccess = () => resolve(read.result ?? null);
             read.onerror = () => resolve(null);
         }

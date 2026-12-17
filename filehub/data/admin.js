@@ -1,7 +1,7 @@
 // Users and what they may do: Filehub's admin plugin. Built in, and sent
 // only to admins (the server refuses its requests from anyone else anyway).
-// It talks to /admin/state, PUT /admin/users, DELETE /admin/users/<id> and
-// POST /admin/users/<id>/logout (Filehub.Server.Admin).
+// It talks to /admin/state, PUT /admin/users, DELETE /admin/users/<id>,
+// POST /admin/users/<id>/logout and PUT /admin/desktop (Filehub.Server.Admin).
 (() => {
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -27,7 +27,7 @@
   function open(ui) {
     const win = ui.window({ title: 'Users', width: 640, height: 480 });
     win.body.style.cssText += 'display:flex;flex-direction:column;height:100%;box-sizing:border-box;font-size:13px;overflow:auto;padding:12px;gap:12px;';
-    let state = { users: [], configAdmins: [], providers: [], targets: [], rights: [] };
+    let state = { users: [], configAdmins: [], people: [], providers: [], targets: [], rights: [] };
 
     const send = async (method, path, body) => {
       const r = await ui.fetch(path, {
@@ -147,12 +147,34 @@
       return h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, name, kind, secret, provider, add);
     };
 
+    // --- Shared desktops ------------------------------------------------------
+    // Everyone on the same shared desktop has the same windows, Home and
+    // workspaces, and sees where the others are. A name puts someone on one
+    // (the same name for those who share it); no name is their own desktop.
+    const desktops = () => {
+      const names = [...new Set(state.people.map(p => p.desktop).filter(Boolean))].sort();
+      const row = (person) => {
+        const field = h('input', { style: input + ';flex:1', value: person.desktop ?? '', placeholder: 'their own desktop', list: 'filehub-desktop-names' });
+        field.onchange = () => act(() => send('PUT', '/admin/desktop', { id: person.id, desktop: field.value.trim() || null }));
+        return h('div', { style: 'display:flex;gap:8px;align-items:center' },
+          h('span', { style: 'width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: person.name }, person.name), field);
+      };
+      return h('div', { style: 'border:1px solid var(--border);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:6px' },
+        h('strong', {}, 'Shared desktops'),
+        h('div', { style: 'color:var(--muted)' },
+          'People on the same shared desktop have the same windows, Home and workspaces, and see where each other is. '
+          + 'Give those who share one the same name. What is open on it is open to all of them.'),
+        h('datalist', { id: 'filehub-desktop-names' }, ...names.map(n => h('option', { value: n }))),
+        ...[...state.people].sort((a, b) => a.name.localeCompare(b.name)).map(row));
+    };
+
     const render = () => {
       win.body.replaceChildren(
         newUserForm(),
         ...(state.users.length === 0
           ? [h('div', { style: 'color:var(--muted)' }, 'No users yet. A new user can do nothing until granted something.')]
           : [...state.users].sort((a, b) => a.name.localeCompare(b.name)).map(userCard)),
+        ...(state.people.length > 1 ? [desktops()] : []),
         h('div', { style: 'color:var(--muted);margin-top:auto' },
           state.configAdmins.length
             ? `Admins from the config file: ${state.configAdmins.join(', ')}. They are changed there, not here.`

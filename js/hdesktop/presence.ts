@@ -17,6 +17,8 @@ import * as Client from '../client.js';
 export interface Peer {
   /** The tab's own id: a browser's tabs share a session, but each is somewhere. */
   tab: string;
+  /** Who it is: the same for one person's tabs and devices. */
+  user: string;
   name: string;
   /** e.g. "Firefox on macOS" */
   browser: string;
@@ -100,15 +102,16 @@ async function send(onlyIfChanged: boolean): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /**
- * A peer as a small circle: their initial, in a colour of their own (from
- * the tab's id, so two tabs of one person can be told apart). `detail` is
- * added to the tooltip: where they are, in words.
+ * A peer as a small circle: their initial, in a colour of their own. The
+ * colour is the person's; their tabs and devices are shades of it, so they
+ * can be told apart too. `detail` is added to the tooltip: where they are,
+ * in words.
  */
 export function avatar(peer: Peer, detail = ''): HTMLElement {
   const el = document.createElement('span');
   el.className = 'presence-avatar';
   el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
-  el.style.setProperty('--presence-hue', String(hue(peer.tab)));
+  el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
   el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
   el.setAttribute('aria-label', el.title);
   return el;

@@ -387,11 +387,18 @@ the same desktop; when login is configured, it also follows you to other devices
 window's title bar has a small badge saying whether it's local to the tab, synced, or
 offline and catching up.
 
+Everyone has a desktop of their own. An admin can also put people on a **shared desktop**
+(the Users tool, under "Shared desktops": give those who share one the same name). They then
+have the same windows, Home and workspaces, changing live for all of them. What's open on a
+shared desktop is open to everyone on it, a file's text in the editor included, whatever
+their own grants: share one only among people who may see the same things. Taken off it,
+someone is back on their own desktop as they left it.
+
 With login configured, you also see who else has the desktop open and where they are. Each
-other tab or device is a small coloured circle on the taskbar; hover it for the name,
-browser and place, click it to go there. The same circle sits on the title bar of the
-window they have in front, and next to their workspace in the workspace list. It's live
-only: nothing about it is stored.
+other person, tab or device is a small coloured circle on the taskbar; hover it for the
+name, browser and place, click it to go there. The same circle sits on the title bar of
+the window they have in front, and next to their workspace in the workspace list. It's
+live only: nothing about it is stored.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code

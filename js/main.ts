@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
         onRemoteState(cb) { viewerLocation.subscribe(loc => { if (isCompleteLocation(loc)) cb(loc); }); },
       };
     });
-    workspaceStore = WorkspaceStore.start();
+    workspaceStore = WorkspaceStore.start(i18n().workspaceDoc);
     Workspace.init(workspaceStore, windowKinds);
     workspaceStore.pull();
     document.addEventListener('visibilitychange', () => {
@@ -735,6 +735,10 @@ function startListenSSE() {
     const data = JSON.parse(e.data) as { state: unknown };
     workspaceStore?.fromServer(data.state);
   });
+
+  // This user's desktop is now another document (put on a shared desktop, or
+  // taken off one): load it.
+  evtSource.addEventListener('WorkspaceMoved', () => location.reload());
 
   // Someone else in the workspace moved (see hdesktop/presence.ts).
   evtSource.addEventListener('PresenceChanged', e => {

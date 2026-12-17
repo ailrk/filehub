@@ -88,15 +88,16 @@ async function send(onlyIfChanged) {
 // Avatars
 // ---------------------------------------------------------------------------
 /**
- * A peer as a small circle: their initial, in a colour of their own (from
- * the tab's id, so two tabs of one person can be told apart). `detail` is
- * added to the tooltip: where they are, in words.
+ * A peer as a small circle: their initial, in a colour of their own. The
+ * colour is the person's; their tabs and devices are shades of it, so they
+ * can be told apart too. `detail` is added to the tooltip: where they are,
+ * in words.
  */
 export function avatar(peer, detail = '') {
     const el = document.createElement('span');
     el.className = 'presence-avatar';
     el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
-    el.style.setProperty('--presence-hue', String(hue(peer.tab)));
+    el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
     el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
     el.setAttribute('aria-label', el.title);
     return el;

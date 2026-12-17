@@ -6,6 +6,7 @@ export const defaultI18n = {
     readOnly: false,
     noLogin: false,
     confirm_logout: 'Log out?',
+    workspaceDoc: '',
     modal_file: 'New File',
     modal_folder: 'New Folder',
     modal_create: 'Create',
