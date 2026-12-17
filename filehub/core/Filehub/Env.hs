@@ -18,7 +18,7 @@ import Filehub.Access.Types (Users)
 import Filehub.Prelude
 import Filehub.ActiveUser qualified as ActiveUser
 import Filehub.ActiveUser (HasActiveUsers(..))
-import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), SimpleAuthUserDB(..))
+import Filehub.Auth.Types (AuthId, OIDCAuthProviders(..), SimpleAuthUserDB(..), authIdKey)
 import Filehub.Locale (Locale)
 import Data.Aeson (Value)
 import Filehub.Session.Types qualified as Session
@@ -126,6 +126,9 @@ hasNoLogin (Env { simpleAuthUserDB = SimpleAuthUserDB db
 
 instance HasHistory Env where
   getHistoryHandle env = env.history
+  historyUser env sessionId = do
+    sessions <- readTVarIO env.sessionPool.pool
+    pure (authIdKey <$> (map_lookup sessionId sessions >>= (.authId)))
 
 
 instance HasActiveUsers Env where

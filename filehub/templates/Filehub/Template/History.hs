@@ -9,8 +9,10 @@ import System.FilePath (takeExtension)
 import Target.Types (TargetId)
 
 
-historyModal :: Phrase -> (TargetId -> Text) -> [HistoryEntry] -> Html ()
-historyModal p labelOf entries =
+-- | The operations, newest first. With `whoOf` (for admins), a column says
+-- whose each was.
+historyModal :: Phrase -> (TargetId -> Text) -> Maybe (HistoryEntry -> Text) -> [HistoryEntry] -> Html ()
+historyModal p labelOf whoOf entries =
   div_ [ id_ "history-modal", class_ "modal" ] do
     div_ [ class_ "modal-underlay", onclick_ "this.closest('.modal').remove()" ] mempty
     div_ [ class_ "modal-content history-modal-content" ] do
@@ -28,18 +30,20 @@ historyModal p labelOf entries =
             thead_ do
               tr_ do
                 th_ [ class_ "col-time"   ] (toHtml p.history_col_time)
+                when (isJust whoOf) (th_ [ class_ "col-who" ] (i_ [ class_ "bx bx-user" ] mempty))
                 th_ [ class_ "col-op"     ] (toHtml p.history_col_op)
                 th_ [ class_ "col-target" ] (toHtml p.history_col_target)
                 th_ [ class_ "col-desc"   ] (toHtml p.history_col_details)
                 th_ [ class_ "col-status" ] (toHtml p.history_col_status)
             tbody_ do
-              mapM_ (entryRow p labelOf) entries
+              mapM_ (entryRow p labelOf whoOf) entries
 
 
-entryRow :: Phrase -> (TargetId -> Text) -> HistoryEntry -> Html ()
-entryRow p labelOf e =
+entryRow :: Phrase -> (TargetId -> Text) -> Maybe (HistoryEntry -> Text) -> HistoryEntry -> Html ()
+entryRow p labelOf whoOf e =
   tr_ [ class_ rowClass ] do
     td_ [ class_ "history-time"   ] (toHtml timeStr)
+    forM_ whoOf \f -> td_ [ class_ "history-who" ] (toHtml (f e))
     td_ [ class_ "history-op"     ] (toHtml (translateOp p e.operation))
     td_ [ class_ "history-target" ] (toHtml (labelOf (opTargetId e.operation)))
     td_ [ class_ "history-desc"   ] (descCell p e.operation)

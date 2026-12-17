@@ -1609,6 +1609,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .col-time   { width: 80px;  }
 .col-op     { width: 100px; }
 .col-target { width: 90px;  }
+.col-who    { width: 90px;  }   /* admins: whose operation it was */
 .col-desc   { width: auto;  overflow: hidden; }
 .col-status { width: 88px;  }   /* room for the header and badge inside the 16px padding */
 .history-table th.col-status,
@@ -1647,7 +1648,8 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   padding-top: 11px !important;
 }
 
-.history-target {
+.history-target,
+.history-who {
   font-size: 0.78rem;
   color: var(--muted);
   white-space: nowrap;

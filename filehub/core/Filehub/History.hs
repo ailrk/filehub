@@ -31,7 +31,7 @@ import Data.Sequence qualified as Seq
 import Filehub.Error (FilehubError)
 import Filehub.Session.Types (SessionId, sessionKey)
 import Filehub.Store (Log(..))
-import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.=))
+import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as Aeson.Types
 import Filehub.SharedLink (SharedLinkHash(..))
@@ -62,7 +62,8 @@ data Operation
 data HistoryEntry = HistoryEntry
   { entryId   :: Int
   , timestamp :: UTCTime
-  , session   :: Text          -- ^ the session's key (Session.Types.sessionKey): who, without the secret
+  , session   :: Text          -- ^ the session's key (Session.Types.sessionKey): which browser, without the secret
+  , user      :: Maybe Text    -- ^ who was logged in (an AuthId's key); Nothing without logins, or before users were kept
   , operation :: Operation
   , succeeded :: Bool
   } deriving (Show)
@@ -83,6 +84,8 @@ keptHistory = 10000
 
 class HasHistory env where
   getHistoryHandle :: env -> History
+  -- | Who a session is logged in as, to put in its entries.
+  historyUser      :: env -> SessionId -> IO (Maybe Text)
 
 
 -- | The history, with the latest entries the state file kept.
@@ -126,10 +129,11 @@ recordHistory
   :: (MonadReader env m, HasHistory env, MonadIO m)
   => SessionId -> Operation -> Bool -> m ()
 recordHistory sessionId op succeeded = do
-  h   <- asks getHistoryHandle
-  now <- liftIO time_now
-  eid <- liftIO (nextId h)
-  let entry = HistoryEntry { entryId = eid, timestamp = now, session = sessionKey sessionId
+  h    <- asks getHistoryHandle
+  now  <- liftIO time_now
+  eid  <- liftIO (nextId h)
+  user <- asks historyUser >>= \f -> liftIO (f sessionId)
+  let entry = HistoryEntry { entryId = eid, timestamp = now, session = sessionKey sessionId, user
                            , operation = op, succeeded }
   liftIO $ addEntry h entry
 
@@ -173,7 +177,7 @@ newtype StoredEntry = StoredEntry HistoryEntry
 
 instance ToJSON StoredEntry where
   toJSON (StoredEntry e) = object
-    [ "id" .= e.entryId, "time" .= e.timestamp, "session" .= e.session, "ok" .= e.succeeded
+    [ "id" .= e.entryId, "time" .= e.timestamp, "session" .= e.session, "user" .= e.user, "ok" .= e.succeeded
     , "op" .= opName, "target" .= toText target, "args" .= args ]
     where
       p (ClientPath c) = Aeson.toJSON c
@@ -194,6 +198,7 @@ instance FromJSON StoredEntry where
     entryId   <- o .: "id"
     timestamp <- o .: "time"
     session   <- o .: "session"
+    user      <- o .:? "user"
     succeeded <- o .: "ok"
     name      <- o .: "op"
     t         <- o .: "target" >>= either (fail . txt_unpack) pure . parseUrlPiece
@@ -214,4 +219,4 @@ instance FromJSON StoredEntry where
       "share"      -> OpShare t <$> cp 0 <*> (SharedLinkHash <$> arg 1)
       "revokeLink" -> OpRevokeLink t . SharedLinkHash <$> arg 0
       other        -> fail ("unknown operation " <> txt_unpack other)
-    pure (StoredEntry HistoryEntry { entryId, timestamp, session, operation, succeeded })
+    pure (StoredEntry HistoryEntry { entryId, timestamp, session, user, operation, succeeded })

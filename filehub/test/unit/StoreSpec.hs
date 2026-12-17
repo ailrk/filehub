@@ -60,11 +60,12 @@ spec = describe "Filehub.Store.SQLite" do
       eid <- History.nextId h1
       now <- getCurrentTime
       History.addEntry h1 History.HistoryEntry
-        { entryId = eid, timestamp = now, session = sessionKey sid, succeeded = True
+        { entryId = eid, timestamp = now, session = sessionKey sid, user = Just "someone", succeeded = True
         , operation = History.OpRename tid (ClientPath "/a") (ClientPath ("/b" <> show n)) }
     h2 <- History.newHistory s.history
     entries <- History.getHistory h2
     map (.operation) entries `shouldBe` [ History.OpRename tid (ClientPath "/a") (ClientPath ("/b" <> show n)) | n <- [3, 2, 1 :: Int] ]
+    map (.user) entries `shouldBe` replicate 3 (Just "someone")   -- whose each was is kept too
     History.nextId h2 `shouldReturn` 3
     raw <- s.history.recent 10
     any (txt_isInfixOf (UUID.toText sidUuid) . txt_show) raw `shouldBe` False
