@@ -693,6 +693,67 @@ body.has-taskbar #index {
   translate: -5px -38px;
 }
 
+/* ---------- Presence (js/hdesktop/presence.ts) ----------
+ * Who else has this workspace open: a small circle each, with their initial,
+ * in a colour of their own. Stacked where there are several. */
+.presence-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--presence-size, 22px);
+  height: var(--presence-size, 22px);
+  border-radius: 50%;
+  font-size: calc(var(--presence-size, 22px) * 0.5);
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  background: hsl(var(--presence-hue, 20) 52% 46%);
+  /* A ring in the colour of what's behind, so stacked ones stay apart */
+  box-shadow: 0 0 0 2px var(--presence-ring, var(--background2));
+  user-select: none;
+  cursor: default;
+}
+.presence-avatar + .presence-avatar { margin-left: calc(var(--presence-size, 22px) * -0.25); }
+.presence-more { color: var(--muted); background: var(--background3); font-size: calc(var(--presence-size, 22px) * 0.42); }
+
+/* The taskbar: everyone else; a click goes to where they are */
+.filehub-taskbar-presence {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0 6px;
+}
+.filehub-taskbar-presence:empty { display: none; }
+.filehub-taskbar-presence .presence-avatar {
+  cursor: pointer;
+  transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease), filter var(--fast) var(--ease);
+}
+.filehub-taskbar-presence .presence-avatar:hover { transform: translateY(-2px); opacity: 1; filter: none; }
+/* In another workspace than the one shown here */
+.presence-elsewhere { opacity: 0.55; filter: saturate(0.5); }
+/* With the avatars there, they take the space the panel would push away */
+.filehub-taskbar-presence:not(:empty) + #filehub-taskbar-panel { margin-left: 0; }
+
+/* A window's titlebar: those who have it in front */
+.filehub-window-presence {
+  --presence-size: 18px;
+  --presence-ring: var(--background2);
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-right: 2px;
+}
+
+/* The workspace list: those showing each workspace */
+.filehub-ws-popup-presence {
+  --presence-size: 18px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin: 0 10px 0 4px;
+}
+
 /* Workspace switcher popup */
 .filehub-ws-popup {
   position: fixed;

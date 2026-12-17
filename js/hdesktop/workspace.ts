@@ -28,6 +28,7 @@ declare var htmx: any;
 import { createWindow, WindowBadge, WindowHandle, WindowOptions } from '../widget.js';
 import { i18n } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
+import * as Presence from './presence.js';
 import * as Doc from '../workspace/doc.js';
 import * as Text from '../workspace/text.js';
 import type { CableEnds, Live, TextOwner, WindowFields, WorkspaceDoc } from '../workspace/doc.js';
@@ -143,6 +144,7 @@ let lastHomeKey = '';
 
 let chipContainer: HTMLElement | null = null;
 let workspaceBtnEl: HTMLElement | null = null;
+let presenceEl: HTMLElement | null = null;
 let wsPopup: HTMLElement | null = null;
 
 // ---------------------------------------------------------------------------
@@ -173,7 +175,12 @@ export function init(theStore: WorkspaceStore, theKinds: WindowKinds): void {
 
   taskbar.appendChild(sidebarBtn);
   taskbar.appendChild(workspaceBtnEl);
+  // Who else is here (see "Presence" below), before this tab's own controls.
+  presenceEl = document.createElement('div');
+  presenceEl.className = 'filehub-taskbar-presence';
+
   taskbar.appendChild(chipContainer);
+  taskbar.appendChild(presenceEl);
   taskbar.appendChild(makeTaskbarPanel());
   document.body.appendChild(taskbar);
   document.body.classList.add('has-taskbar');
@@ -192,6 +199,7 @@ export function init(theStore: WorkspaceStore, theKinds: WindowKinds): void {
   chipContainer.addEventListener('transitionend', () => NodeGraph.relayout());
   store.onStatus(() => { for (const id of windows.keys()) updateBadge(id); });
   store.onRender(render);
+  Presence.init(here, renderPresence);
 }
 
 /** Render again, e.g. after plugins registered and more windows can be reopened. */
@@ -212,6 +220,7 @@ function render(doc: WorkspaceDoc): void {
   notifyHomeIfChanged();
   notifyStateSubscribers();
   notifyTextSubscribers();
+  renderPresence();
 }
 
 function renderWorkspaces(doc: WorkspaceDoc): void {
@@ -464,7 +473,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
   windows.set(id, mw);
   updateBadge(id);
 
-  handle.onFocus    = () => { focusedWindowId = id; updateAllChips(); };
+  handle.onFocus    = () => { focusedWindowId = id; updateAllChips(); Presence.moved(); };
   handle.onMinimize = () => minimizeWindow(id);
   handle.onClose    = () => {
     windows.delete(id);
@@ -473,6 +482,7 @@ export function openWindow(pluginName: string, opts: WindowOptions = {}): Window
     for (const key of localState.keys()) if (key.startsWith(id + '/')) localState.delete(key);
     removeChip(id);
     if (focusedWindowId === id) focusedWindowId = null;
+    Presence.moved();
     NodeGraph.onWindowClosed(id);
     writeClosed(id);
   };
@@ -586,6 +596,7 @@ function setMinimized(id: string, minimized: boolean): void {
   } else {
     mw.handle.restore();  // display='', bring to front, focus, windowmoved
   }
+  Presence.moved();
   updateChip(id);
   NodeGraph.relayout(id);
 }
@@ -689,6 +700,66 @@ function switchWorkspace(toId: string): void {
   renderWorkspaceLabel();
   closeWsPopup();
   notifyHomeIfChanged();
+  Presence.moved();
+  renderPresence();
+}
+
+// ---------------------------------------------------------------------------
+// Presence: who else has this document open, and where (./presence.ts)
+//
+// Shown in three places, each a small stack of avatars:
+//   the taskbar          everyone else; a click goes to where they are
+//   a window's titlebar  those with that window in front
+//   the workspace list   those showing that workspace
+// ---------------------------------------------------------------------------
+
+/** Where this tab is: its workspace, and the window in front if other tabs have it too. */
+function here(): Presence.Here {
+  const mw = focusedWindowId ? windows.get(focusedWindowId) : undefined;
+  return { workspace: activeWorkspaceId, window: mw && mw.synced && !mw.minimized ? focusedWindowId : null };
+}
+
+/** In words, for an avatar's tooltip: "Workspace 2 · Text Source". */
+function whereabouts(peer: Presence.Peer): string {
+  if (!store) return '';
+  const doc = store.doc();
+  const ws  = peer.workspace ? Doc.get(doc, 'workspaces', peer.workspace)?.name : undefined;
+  const win = peer.window ? Doc.get(doc, 'windows', peer.window)?.meta.title : undefined;
+  return [ws, win].filter(Boolean).join(' · ');
+}
+
+/** Go to where a peer is: their workspace, and their window if it's open here. */
+function goTo(peer: Presence.Peer): void {
+  if (peer.window && windows.has(peer.window)) focusWindow(peer.window);
+  else if (peer.workspace && store && Doc.get(store.doc(), 'workspaces', peer.workspace)) switchWorkspace(peer.workspace);
+}
+
+function renderPresence(): void {
+  if (!presenceEl) return;
+  const peers = Presence.peers();
+
+  // The taskbar: everyone; those in another workspace are dimmed.
+  presenceEl.replaceChildren(...peers.map(peer => {
+    const el = Presence.avatar(peer, whereabouts(peer));
+    el.classList.toggle('presence-elsewhere', peer.workspace !== activeWorkspaceId);
+    el.addEventListener('click', () => goTo(peer));
+    return el;
+  }));
+
+  // Titlebars: those with the window in front.
+  for (const [id, mw] of windows) {
+    const titlebar = mw.handle.root.querySelector('.filehub-window-titlebar');
+    if (!titlebar) continue;
+    const there = peers.filter(p => p.window === id);
+    let slot = titlebar.querySelector<HTMLElement>('.filehub-window-presence');
+    if (there.length === 0) { slot?.remove(); continue; }
+    if (!slot) {
+      slot = document.createElement('span');
+      slot.className = 'filehub-window-presence';
+      titlebar.insertBefore(slot, titlebar.querySelector('.filehub-window-controls'));
+    }
+    slot.replaceChildren(...Presence.stack(there, () => 'working in this window'));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -893,6 +964,14 @@ function toggleWsPopup(): void {
     item.textContent = ws.name;
     item.addEventListener('click', () => switchWorkspace(ws.id));
     row.appendChild(item);
+    // Who's showing this workspace.
+    const there = Presence.peers().filter(p => p.workspace === ws.id);
+    if (there.length > 0) {
+      const slot = document.createElement('span');
+      slot.className = 'filehub-ws-popup-presence';
+      slot.append(...Presence.stack(there, whereabouts));
+      row.appendChild(slot);
+    }
     if (all.length > 1) {
       const del = document.createElement('button');
       del.className = 'filehub-ws-popup-delete';

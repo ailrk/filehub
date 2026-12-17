@@ -25,6 +25,7 @@ import * as Client from './client.js';
 import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
+import * as Presence from './hdesktop/presence.js';
 import * as PluginList from './hdesktop/pluginList.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
@@ -702,6 +703,10 @@ function startListenSSE() {
     evtSource.addEventListener('WorkspaceStateChanged', e => {
         const data = JSON.parse(e.data);
         workspaceStore?.fromServer(data.state);
+    });
+    // Someone else in the workspace moved (see hdesktop/presence.ts).
+    evtSource.addEventListener('PresenceChanged', e => {
+        Presence.fromServer(JSON.parse(e.data).peers);
     });
 }
 let settingsWindowId = null;
