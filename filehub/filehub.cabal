@@ -76,14 +76,11 @@ library
                           split,
                           network-uri,
                           filehub:filehub-utils,
-                          string-interpolate,
-                          time,
                           filehub:filehub-server,
                           http-client-tls,
                           warp,
                           servant-conduit,
                           directory,
-                          stm,
                           containers,
                           unliftio
   exposed-modules:        Filehub
@@ -112,7 +109,6 @@ library filehub-utils
   hs-source-dirs:         utils
   c-sources:              utils/cbits/disk_usage.c
   build-depends:          hashable,
-                          string-interpolate,
                           unliftio,
                           time,
                           text,
@@ -135,7 +131,6 @@ library filehub-utils
                           uri-encode,
                           filepath,
                           conduit,
-                          servant-multipart,
                           directory,
                           zlib
   exposed-modules:        Data.DiskUsage
@@ -182,7 +177,6 @@ library filehub-core
                           file-embed,
                           time,
                           log-base,
-                          aeson-pretty,
                           servant-event-stream,
                           lucid,
                           servant,
@@ -198,7 +192,6 @@ library filehub-core
                           amazonka,
                           amazonka-core,
                           amazonka-s3,
-                          hashtables,
                           timers,
                           http-client,
                           stm,
@@ -281,7 +274,6 @@ library filehub-server
   import:                 shared
   hs-source-dirs:         server
   build-depends:          filehub:filehub-prelude,
-                          string-interpolate,
                           time,
                           uuid,
                           filehub:filehub-core,
@@ -311,8 +303,7 @@ library filehub-server
                           random,
                           uri-encode,
                           wai-extra,
-                          hashable,
-                          network
+                          hashable
   exposed-modules:        Filehub.Server
                           Filehub.Server.File
                           Filehub.Server.File.Paste
@@ -345,14 +336,12 @@ library filehub-templates
                           mtl,
                           filehub:filehub-utils,
                           filehub:filehub-core,
-                          unliftio,
                           lucid,
                           servant-server,
                           http-api-data,
                           containers,
                           string-interpolate,
-                          filepath,
-                          time
+                          filepath
   exposed-modules:        Filehub.Template
                           Filehub.Template.Desktop
                           Filehub.Template.History
@@ -391,13 +380,10 @@ test-suite filehub_test_integration
                           Test.State
                           Test.Access
                           Util.Env
-  build-depends:          QuickCheck
-                        , lucid
-                        , bcrypt
+  build-depends:          lucid
                         , conduit
                         , bytestring
                         , containers
-                        , cookie
                         , directory
                         , filehub
                         , filepath
@@ -405,15 +391,11 @@ test-suite filehub_test_integration
                         , hspec-wai
                         , http-api-data
                         , http-types
-                        , http-client
                         , http-client-tls
                         , log-base
-                        , servant-server
                         , time
-                        , uri-encode
                         , uuid
                         , unliftio
-                        , wai
                         , wai-extra
                         , filehub:filehub-utils
                         , filehub:filehub-core
@@ -439,7 +421,6 @@ test-suite filehub_test_unit
   build-depends:          QuickCheck
                         , jwt
                         , network-uri
-                        , aeson
                         , filehub
                         , filehub-utils
                         , filehub-sidecar
