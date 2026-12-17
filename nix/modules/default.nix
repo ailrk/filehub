@@ -135,6 +135,54 @@ in
           });
         };
 
+        backendPlugins = lib.mkOption {
+          default = [];
+          description = ''
+            Backend plugins: programs filehub starts to serve more kinds of storage,
+            each adding a target type (see the README's "Backend plugins").
+            Targets of their types go in configFile or extraConfigs.
+          '';
+          type = lib.types.listOf (lib.types.submodule {
+            options = {
+              type = lib.mkOption { type = lib.types.str; description = "The [[target]] type it provides."; };
+              command = lib.mkOption { type = lib.types.listOf lib.types.str; description = "The program and its arguments."; };
+              env = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [];
+                description = "Environment variables passed to it (it sees only these, PATH and HOME).";
+              };
+            };
+          });
+        };
+
+        gdrive = {
+          enable = lib.mkEnableOption "Google Drive targets (the filehub-gdrive backend plugin)";
+
+          package = lib.mkOption {
+            type = lib.types.package;
+            default = self.packages.${pkgs.system}.filehub-gdrive;
+            description = "The filehub-gdrive package.";
+          };
+
+          targets = lib.mkOption {
+            default = [];
+            description = ''
+              Google Drive targets. Make a credentials file with
+              `filehub-gdrive login CLIENT.json OUT` (a person's Drive), or use a
+              service account key. Keep it out of the Nix store: give its path as a string.
+            '';
+            type = lib.types.listOf (lib.types.submodule {
+              options = {
+                credentials = lib.mkOption { type = lib.types.str; description = "Path to the credentials file (authorized_user or service_account)."; };
+                folder = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "A folder's link or id to serve; default all of My Drive."; };
+                sharedDrive = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "A shared drive's link or id to serve."; };
+                subject = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Service accounts with domain-wide delegation: the user to act as."; };
+                trash = lib.mkOption { type = lib.types.bool; default = true; description = "Deleting moves files to Drive's trash, rather than deleting them for good."; };
+              };
+            });
+          };
+        };
+
         package = lib.mkOption {
           type = lib.types.package;
           default = self.packages.${pkgs.system}.default;
@@ -177,15 +225,50 @@ in
             pkgs.writeText "filehub-plugins.toml"
               (lib.concatMapStrings mkPlugin plugins);
 
+        # [[backend_plugin]] tables, and the Google Drive targets.
+        mkBackendsToml = cfg:
+          let
+            escape = s: lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] s;
+            str = s: "\"${escape s}\"";
+            list = xs: "[" + lib.concatMapStringsSep ", " str xs + "]";
+            plugins = cfg.backendPlugins ++ lib.optional cfg.gdrive.enable {
+              type = "gdrive";
+              command = [ "${cfg.gdrive.package}/bin/filehub-gdrive" ];
+              env = [];
+            };
+            mkPlugin = p: ''
+
+              [[backend_plugin]]
+              type    = ${str p.type}
+              command = ${list p.command}
+              env     = ${list p.env}
+            '';
+            optionalLine = k: v: lib.optionalString (v != null) "${k} = ${str v}\n";
+            mkDriveTarget = t: ''
+
+              [[target]]
+              type        = "gdrive"
+              credentials = ${str t.credentials}
+              trash       = ${lib.boolToString t.trash}
+            '' + optionalLine "folder" t.folder
+               + optionalLine "shared_drive" t.sharedDrive
+               + optionalLine "subject" t.subject;
+          in
+            pkgs.writeText "filehub-backends.toml"
+              (lib.concatMapStrings mkPlugin plugins
+               + lib.optionalString cfg.gdrive.enable (lib.concatMapStrings mkDriveTarget cfg.gdrive.targets));
+
         mkService = name: cfg:
         let
           serviceName = "filehub-" + name;
           port = builtins.toString cfg.port;
           pluginsToml = mkPluginsToml cfg.plugins;
+          backendsToml = mkBackendsToml cfg;
           configArgs =
                (if cfg.configFile != null then [ "--config=${cfg.configFile}" ] else [])
             ++ (map (f: "--config=${f}") cfg.extraConfigs)
-            ++ (if cfg.plugins != [] then [ "--config=${pluginsToml}" ] else []);
+            ++ (if cfg.plugins != [] then [ "--config=${pluginsToml}" ] else [])
+            ++ (if cfg.backendPlugins != [] || cfg.gdrive.enable then [ "--config=${backendsToml}" ] else []);
         in
           lib.nameValuePair
             serviceName

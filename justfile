@@ -4,7 +4,14 @@ default:
 
 build:
     cabal2nix . > default.nix
+    cd filehub-sidecar && cabal2nix . > default.nix
+    cd filehub-gdrive && cabal2nix . > default.nix
     nix build
+
+
+# The Google Drive backend plugin (optional: Filehub doesn't need it).
+build_gdrive:
+    nix build .#filehub-gdrive
 
 
 buildjs:

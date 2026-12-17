@@ -1,8 +1,9 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE NamedFieldPuns #-}
--- | The backend plugin protocol (README: "Backend plugins"): frames, JSON-RPC
--- messages and the shapes they carry. Pure; Filehub.Sidecar.Client does the IO.
+-- | The backend plugin protocol (README: "Backend plugins"): frames and
+-- JSON-RPC messages. Pure, and on its own (the `filehub-sidecar` library), so
+-- a plugin written in Haskell can use it with nothing else of Filehub's.
 --
 -- A frame is headers, a blank line and a body, as in LSP:
 --
@@ -26,27 +27,24 @@ module Filehub.Sidecar.Protocol
   , RpcError(..)
   , encodeMessage
   , messageFromJSON
-    -- * Shapes
   , protocolVersion
-  , fileInfoFromJSON
-  , fileInfoToJSON
-  , tomlToJSON
   ) where
 
-import Filehub.Prelude
 import Data.Aeson ((.=), (.:), (.:?), Value(..), object)
-import Data.Bifunctor (first)
 import Data.Aeson qualified as Aeson
-import Data.Aeson.KeyMap qualified as KeyMap
-import Data.Aeson.Types (Parser, parseEither, withObject)
+import Data.Aeson.Types (parseEither, withObject)
+import Data.Bifunctor (first)
+import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Lazy qualified as LBS
 import Data.Char (isDigit, isSpace, toLower)
-import Data.ClientPath (AbsPath(..))
-import Data.File (File(..), FileInfo, FileType(..), IsLink(..))
 import Data.Map.Strict qualified as Map
-import Data.Vector qualified as Vector
-import Text.Toml (TomlTable, TomlValue(..))
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Text.Encoding.Error qualified as TE
 
 
 protocolVersion :: Int
@@ -102,12 +100,12 @@ decodeFrame buf =
                "application/octet-stream" -> do
                  stream <- maybe (Left "data frame without Stream") number (Map.lookup "stream" headers)
                  Right (DataFrame stream body)
-               other -> Left ("unknown Content-Type: " <> txt_decode other)
+               other -> Left ("unknown Content-Type: " <> decodeText other)
              Right (Just (frame, after))
   where
     number s
       | not (BS.null s), BC.all isDigit s, BS.length s < 10 = Right (read (BC.unpack s))
-      | otherwise = Left ("not a number: " <> txt_decode (BS.take 20 s))
+      | otherwise = Left ("not a number: " <> decodeText (BS.take 20 s))
 
 
 ------------------------------------------------------------
@@ -131,7 +129,7 @@ data RpcError = RpcError
 
 
 encodeMessage :: Message -> ByteString
-encodeMessage = lBS_toStrict . Aeson.encode . \case
+encodeMessage = LBS.toStrict . Aeson.encode . \case
   Request rid m p   -> object [ "jsonrpc" .= ("2.0" :: Text), "id" .= rid, "method" .= m, "params" .= p ]
   Notification m p -> object [ "jsonrpc" .= ("2.0" :: Text), "method" .= m, "params" .= p ]
   Response rid (Right r) -> object [ "jsonrpc" .= ("2.0" :: Text), "id" .= rid, "result" .= r ]
@@ -142,8 +140,8 @@ encodeMessage = lBS_toStrict . Aeson.encode . \case
 
 messageFromJSON :: ByteString -> Either Text Message
 messageFromJSON body = do
-  v <- first txt_pack (Aeson.eitherDecodeStrict body)
-  first txt_pack (parseEither parser v)
+  v <- first T.pack (Aeson.eitherDecodeStrict body)
+  first T.pack (parseEither parser v)
   where
     parser = withObject "message" \o -> do
       mId     <- o .:? "id"
@@ -164,62 +162,5 @@ messageFromJSON body = do
       pure RpcError { code, message, kind }
 
 
-------------------------------------------------------------
--- Shapes
-
--- | A file as plugins describe it:
--- { path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken" }
-fileInfoFromJSON :: Value -> Either Text FileInfo
-fileInfoFromJSON = first txt_pack . parseEither parser
-  where
-    parser :: Value -> Parser FileInfo
-    parser = withObject "FileInfo" \o -> do
-      path  <- o .: "path"
-      ty    <- o .: "type"
-      size  <- o .:? "size"
-      mtime <- o .:? "mtime" :: Parser (Maybe UTCTime)
-      atime <- o .:? "atime"
-      mime  <- o .:? "mime"
-      link  <- o .:? "link"
-      content <- case ty :: Text of
-        "file" -> pure Regular
-        "dir"  -> pure Dir
-        other  -> fail ("unknown file type: " <> txt_unpack other)
-      isLink <- case fromMaybe "none" link :: Text of
-        "none"   -> pure NotLink
-        "link"   -> pure Link
-        "broken" -> pure BrokenLink
-        other    -> fail ("unknown link: " <> txt_unpack other)
-      when (maybe False (< 0) size) (fail "negative size")
-      pure File
-        { path     = AbsPath (txt_unpack path)
-        , atime, mtime, size
-        , mimetype = maybe (if content == Dir then "inode/directory" else "application/octet-stream") txt_encode mime
-        , isLink, content
-        }
-
-
-fileInfoToJSON :: FileInfo -> Value
-fileInfoToJSON f = object $
-  [ "path" .= f.path.unAbsPath
-  , "type" .= (case f.content of Dir -> "dir"; Regular -> "file" :: Text)
-  , "mime" .= txt_decode f.mimetype
-  , "link" .= (case f.isLink of NotLink -> "none"; Link -> "link"; BrokenLink -> "broken" :: Text)
-  ]
-  <> [ "size" .= s | Just s <- [f.size] ]
-  <> [ "mtime" .= t | Just t <- [f.mtime] ]
-  <> [ "atime" .= t | Just t <- [f.atime] ]
-
-
--- | A [[target]] table, as JSON for the plugin.
-tomlToJSON :: TomlTable -> Value
-tomlToJSON = Object . fromMapText . Map.map go
-  where
-    go = \case
-      TString s         -> String s
-      TInt n            -> Number (fromIntegral n)
-      TBool b           -> Bool b
-      TArray vs         -> Array (Vector.fromList (map go vs))
-      TTable t          -> tomlToJSON t
-      TArrayOfTables ts -> Array (Vector.fromList (map tomlToJSON ts))
-    fromMapText = KeyMap.fromMapText
+decodeText :: ByteString -> Text
+decodeText = TE.decodeUtf8With TE.lenientDecode

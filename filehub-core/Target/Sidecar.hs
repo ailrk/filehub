@@ -13,7 +13,7 @@ import Data.UUID (UUID)
 import Data.UUID.V5 qualified as UUID
 import Filehub.Error (FilehubError(..), Error'(..))
 import Filehub.Sidecar.Client (Plugin(..), PluginConfig(..), request, rememberTarget)
-import Filehub.Sidecar.Protocol (tomlToJSON)
+import Filehub.Sidecar.Shapes (tomlToJSON)
 import Log (logInfo_, MonadLog)
 import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..), toText)
 import Text.Debug (Debug(..))

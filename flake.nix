@@ -12,7 +12,17 @@
         haskell = prev.haskell // {
           packageOverrides = hfinal: hprev:
             prev.haskell.packageOverrides hfinal hprev // {
-              filehub = (hfinal.callPackage ./default.nix {}).overrideAttrs (old: {
+              # The backend plugin protocol: Filehub's side and plugins' share it.
+              filehub-sidecar = hfinal.callPackage ./filehub-sidecar/default.nix {};
+
+              # Optional: Google Drive as a backend plugin, a program of its own.
+              # Filehub never links it; build it only to serve Drive.
+              filehub-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
+                (hfinal.callPackage ./filehub-gdrive/default.nix {});
+
+              # The backend plugin tests run the example plugin, in Python.
+              filehub = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
+                (hfinal.callPackage ./default.nix {})).overrideAttrs (old: {
                 nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.upx ];
 
                 GIT_REV = if (self ? rev) then self.rev else (self.dirtyRev or "dirty-local");
@@ -39,6 +49,9 @@
               "--ghc-options=-fomit-interface-pragmas"
             ];
           }) (justStaticExecutables final.haskellPackages.filehub);
+
+        filehub-gdrive =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.filehub-gdrive;
         };
 
       perSystem = system:
@@ -67,6 +80,7 @@
           packages = rec {
             default = filehub;
             filehub = pkgs.filehub;
+            filehub-gdrive = pkgs.filehub-gdrive;
           };
         };
     in

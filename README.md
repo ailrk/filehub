@@ -214,6 +214,63 @@ Filehub checks every answer: a path outside the folder asked about, a name that 
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
+In Haskell, the [`filehub-sidecar`](filehub-sidecar) library has the protocol and a
+runtime (`Filehub.Sidecar.Plugin`): give it the handshake answer and a handler, and it
+does the framing, concurrency and streaming.
+
+### Google Drive
+
+Google Drive is a backend plugin, [`filehub-gdrive`](filehub-gdrive): a separate program,
+so Filehub doesn't link Google's code and doesn't need it to build. Build it with
+`nix build .#filehub-gdrive` (or `cabal build exe:filehub-gdrive`).
+
+```toml
+[[backend_plugin]]
+type    = "gdrive"
+command = ["/path/to/filehub-gdrive"]
+
+[[target]]
+type        = "gdrive"
+credentials = "/var/lib/filehub/gdrive.json"
+# folder       = "https://drive.google.com/drive/folders/…"   # a folder, not all of My Drive
+# shared_drive = "0AB…"                                       # a shared drive (its link or id)
+# trash        = false                                        # delete for good, not to the trash
+```
+
+`credentials` is a file in one of Google's formats:
+
+- **Your own Drive:** in the [Cloud console](https://console.cloud.google.com), enable the
+  Drive API, make an OAuth client of type *Desktop app* and download its JSON, then run
+  `filehub-gdrive login client.json gdrive.json`. It prints a link to sign in with (on a
+  server, forward the port it names over ssh), and saves your refresh token to
+  `gdrive.json`.
+- **A service account:** its JSON key. It sees what's shared with it; in a Workspace
+  domain with domain-wide delegation, `subject = "user@example.com"` acts as that user.
+
+How Drive appears as files:
+
+- Google Docs, Sheets, Slides and Drawings appear as `.docx`, `.xlsx`, `.pptx` and `.png`,
+  exported when read. They can be renamed, moved and deleted, but not overwritten. Forms
+  and Sites have no file to give, so they aren't shown.
+- Shortcuts are links, to files or folders.
+- Drive allows two files of one name in a folder; the oldest keeps the name and the
+  others get part of their id: `photo.jpg`, `photo (~1a2B3c4D).jpg`. A `/` in a name
+  shows as `∕`.
+- Uploads stream in 8 MiB chunks and resume if a chunk fails. Requests Google turns away
+  for being busy are retried, and deletes go to Drive's trash unless `trash = false`.
+- Folder listings are kept for 20 seconds, so a change made elsewhere in Drive can take
+  that long to show.
+
+On NixOS:
+
+```nix
+services.filehub.main = {
+  enable = true;
+  gdrive.enable = true;
+  gdrive.targets = [ { credentials = "/var/lib/filehub/gdrive.json"; } ];
+};
+```
+
 ### Login
 
 With no `[[login]]` or `[[oidc]]` entries, anyone who can reach the server can use it.

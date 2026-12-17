@@ -19,3 +19,4 @@ release/
 result
 result/
 cabal.project.local
+__pycache__/

@@ -2,16 +2,17 @@
 , amazonka-s3, base, base64-bytestring, bcrypt, binary, breakpoint
 , bytestring, case-insensitive, conduit, conduit-extra, containers
 , cookie, criterion, cryptohash-sha256, cryptonite, deepseq
-, directory, file-embed, filepath, hashable, hashtables, hspec
-, hspec-wai, http-api-data, http-client, http-client-tls
-, http-types, jwt, lib, log-base, lucid, mime-types, mtl, network
-, network-uri, optparse-applicative, psqueues, QuickCheck, random
-, resourcet, scientific, servant, servant-client, servant-conduit
+, directory, file-embed, filehub-sidecar, filepath, hashable
+, hashtables, hspec, hspec-wai, http-api-data, http-client
+, http-client-tls, http-conduit, http-types, jwt, lib, log-base
+, lucid, mime-types, mtl, network, network-uri
+, optparse-applicative, psqueues, QuickCheck, random, resourcet
+, scientific, servant, servant-client, servant-conduit
 , servant-event-stream, servant-lucid, servant-multipart
 , servant-server, split, sqlite-simple, stm, string-interpolate
 , suspend, template-haskell, text, time, timers, transformers
 , transformers-base, unliftio, uri-encode, uuid, vector, wai
-, wai-extra, warp, zlib
+, wai-extra, warp, xml-conduit, zlib
 }:
 mkDerivation {
   pname = "filehub";
@@ -24,24 +25,24 @@ mkDerivation {
     aeson aeson-pretty amazonka amazonka-core amazonka-s3 base
     base64-bytestring bcrypt binary breakpoint bytestring
     case-insensitive conduit conduit-extra containers cookie
-    cryptohash-sha256 cryptonite directory file-embed filepath hashable
-    hashtables http-api-data http-client http-client-tls http-types jwt
-    log-base lucid mime-types mtl network network-uri
-    optparse-applicative psqueues random resourcet scientific servant
-    servant-client servant-conduit servant-event-stream servant-lucid
-    servant-multipart servant-server split sqlite-simple stm
-    string-interpolate suspend template-haskell text time timers
-    transformers transformers-base unliftio uri-encode uuid vector wai
-    wai-extra warp zlib
+    cryptohash-sha256 cryptonite directory file-embed filehub-sidecar
+    filepath hashable hashtables http-api-data http-client
+    http-client-tls http-conduit http-types jwt log-base lucid
+    mime-types mtl network network-uri optparse-applicative psqueues
+    random resourcet scientific servant servant-client servant-conduit
+    servant-event-stream servant-lucid servant-multipart servant-server
+    split sqlite-simple stm string-interpolate suspend template-haskell
+    text time timers transformers transformers-base unliftio uri-encode
+    uuid vector wai wai-extra warp xml-conduit zlib
   ];
   executableHaskellDepends = [
     aeson base breakpoint bytestring text
   ];
   testHaskellDepends = [
-    aeson base bcrypt breakpoint bytestring containers cookie directory
-    filepath hspec hspec-wai http-api-data http-client http-client-tls
-    http-types log-base QuickCheck servant-server text time unliftio
-    uri-encode uuid wai wai-extra
+    aeson base bcrypt breakpoint bytestring conduit containers cookie
+    directory filehub-sidecar filepath hspec hspec-wai http-api-data
+    http-client http-client-tls http-types log-base QuickCheck
+    servant-server text time unliftio uri-encode uuid wai wai-extra
   ];
   benchmarkHaskellDepends = [
     aeson base breakpoint bytestring containers criterion deepseq lucid

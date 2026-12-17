@@ -167,6 +167,7 @@ library filehub-core
   import:                 shared
   hs-source-dirs:         filehub-core
   build-depends:          filehub:filehub-prelude,
+                          filehub-sidecar,
                           http-client-tls,
                           http-conduit,
                           xml-conduit,
@@ -229,7 +230,7 @@ library filehub-core
                           Filehub.Backend.File
                           Filehub.Backend.S3
                           Filehub.Backend.WebDAV
-                          Filehub.Sidecar.Protocol
+                          Filehub.Sidecar.Shapes
                           Filehub.Sidecar.Client
                           Filehub.Backend.Sidecar
                           Filehub.Cookie
@@ -423,6 +424,7 @@ test-suite filehub_test_unit
   build-depends:          QuickCheck
                         , filehub
                         , filehub-utils
+                        , filehub-sidecar
                         , directory
                         , log-base
                         , filepath

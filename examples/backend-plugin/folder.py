@@ -2,7 +2,7 @@
 """A Filehub backend plugin: a folder on disk, as target type "folder".
 
 The simplest complete plugin, and the protocol's example (Filehub's side is
-filehub-core/Filehub/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
+filehub-sidecar/Filehub/Sidecar/Protocol.hs, and the README's "Backend plugins"). It
 answers one request at a time, uses only Python's standard library, and is
 what the tests run against.
 

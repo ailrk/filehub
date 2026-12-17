@@ -6,6 +6,7 @@ import Data.Aeson (Value(..))
 import Data.ByteString qualified as BS
 import Data.Either (isLeft)
 import Filehub.Sidecar.Protocol
+import Filehub.Sidecar.Shapes
 import Test.Hspec
 import Test.QuickCheck
 

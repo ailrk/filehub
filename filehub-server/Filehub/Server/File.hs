@@ -477,9 +477,9 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
   case res of
     Left err                         -> respondError err
     Right Nothing                    -> respond $ responseLBS status404 [] "File not found"
-    Right (Just (fileInfo, _)) | Unsatisfiable <- requestedRange req (fromMaybe 0 fileInfo.size) ->
+    Right (Just (fileInfo, _)) | Just size <- fileInfo.size, Unsatisfiable <- requestedRange req size ->
       respond $ responseLBS status416
-        [ ("Content-Range", bs_packChars (printf "bytes */%d" (fromMaybe 0 fileInfo.size)))
+        [ ("Content-Range", bs_packChars (printf "bytes */%d" size))
         , ("Accept-Ranges", "bytes")
         ] ""
     Right (Just (fileInfo, storage)) -> do
@@ -508,8 +508,11 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
       if isNotModified
         then respond $ responseLBS status304 cacheHeaders ""
         else do
-          -- We need handle the Range header to support video seek.
-          let (status, mOff, mLen) = case requestedRange req fileSize of
+          -- We need handle the Range header to support video seek. A file of
+          -- unknown size (a Google Doc, exported as it's read) is sent whole,
+          -- without a length.
+          let range = maybe FullContent (requestedRange req) fileInfo.size
+              (status, mOff, mLen) = case range of
                                        Partial s e -> (status206, Just s, Just (e - s + 1))
                                        _           -> (status200, Nothing, Nothing)
 
@@ -519,15 +522,14 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
               len  = fromMaybe 0 mLen
               to   = from + len - 1
 
-              headers = [ ("Content-Type", fileInfo.mimetype)
-                        , ("Accept-Ranges", "bytes")
-                        ]
+              headers = [ ("Content-Type", fileInfo.mimetype) ]
+                    ++ [ ("Accept-Ranges", "bytes") | isJust fileInfo.size ]
                     ++ cacheHeaders
                     ++ if status == status206
                           then [ ("Content-Range", renderRangeHeader from  to fileSize)
                                , ("Content-Length", bs_packChars (show len))
                                ]
-                          else [ ("Content-Length", bs_packChars (show fileSize)) ]
+                          else [ ("Content-Length", bs_packChars (show fileSize)) | isJust fileInfo.size ]
 
           -- Open the stream before responding: the storage checks the path here
           -- (e.g. refuses a symlink pointing outside the root), and once the
