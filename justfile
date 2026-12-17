@@ -5,7 +5,7 @@ default:
 build:
     cabal2nix . > default.nix
     cd filehub-sidecar && cabal2nix . > default.nix
-    cd filehub-gdrive && cabal2nix . > default.nix
+    cd plugins/gdrive && cabal2nix . > default.nix
     nix build
 
 

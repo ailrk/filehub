@@ -18,7 +18,7 @@
               # Optional: Google Drive as a backend plugin, a program of its own.
               # Filehub never links it; build it only to serve Drive.
               filehub-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
-                (hfinal.callPackage ./filehub-gdrive/default.nix {});
+                (hfinal.callPackage ./plugins/gdrive/default.nix {});
 
               # The backend plugin tests run the example plugin, in Python.
               filehub = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]

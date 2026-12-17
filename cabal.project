@@ -1,4 +1,4 @@
 multi-repl: True
 packages: .
           filehub-sidecar
-          filehub-gdrive
+          plugins/gdrive

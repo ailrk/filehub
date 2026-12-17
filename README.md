@@ -217,13 +217,14 @@ Filehub checks every answer: a path outside the folder asked about, a name that 
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
+The plugins Filehub ships are in [`plugins/`](plugins): Google Drive, below.
 In Haskell, the [`filehub-sidecar`](filehub-sidecar) library has the protocol and a
 runtime (`Filehub.Sidecar.Plugin`): give it the handshake answer and a handler, and it
 does the framing, concurrency and streaming.
 
 ### Google Drive
 
-Google Drive is a backend plugin, [`filehub-gdrive`](filehub-gdrive): a separate program,
+Google Drive is a backend plugin, [`filehub-gdrive`](plugins/gdrive): a separate program,
 so Filehub doesn't link Google's code and doesn't need it to build. Build it with
 `nix build .#filehub-gdrive` (or `cabal build exe:filehub-gdrive`).
 
