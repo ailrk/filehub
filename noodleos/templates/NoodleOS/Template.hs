@@ -11,7 +11,7 @@ import NoodleOS.Prelude
 import Control.Monad.Reader (ReaderT, runReader, asks, MonadReader (..))
 import Data.ClientPath (AbsPath, Root)
 import NoodleOS.Auth.Types (OIDCAuthProviders)
-import NoodleOS.Users qualified as Users
+import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env qualified as Env
 import NoodleOS.Locale (Locale)
 import NoodleOS.Monad (NoodleOS)
@@ -34,7 +34,7 @@ import NoodleOS.Types (Display(..), Env)
 data TemplateContext = TemplateContext
   { readOnly          :: ~Bool
   , noLogin           :: ~Bool
-  , needsSetup        :: ~Bool    -- ^ there's no admin yet: the login page is the setup page (NoodleOS.Users)
+  , needsSetup        :: ~Bool    -- ^ there's no admin yet: the login page is the setup page (NoodleOS.Setup)
   , display           :: ~Display
   , sidebarCollapsed  :: ~Bool
   , layout            :: ~Layout
@@ -62,7 +62,7 @@ makeTemplateContext sessionId targetId = do
   env <- ask
   readOnly          <- asks (.readOnly)
   noLogin           <- Env.hasNoLogin <$> ask @Env
-  needsSetup        <- Users.needsSetup
+  needsSetup        <- Setup.needsSetup
   oidcAuthProviders <- asks (.oidcAuthProviders)
   pluginJsFiles     <- Session.pluginJsFiles
 

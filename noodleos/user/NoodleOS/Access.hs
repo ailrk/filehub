@@ -19,7 +19,6 @@ import Data.File (File(..))
 import NoodleOS.Access.Types
 import NoodleOS.Auth.Types (AuthId)
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
-import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Storage (Storage(..))
 import System.FilePath (takeDirectory, takeFileName, (</>))
 import NoodleOS.Target.Types (TargetId)
@@ -44,7 +43,7 @@ accessFor open users shared mAuth tid root
       | Just aid <- [mAuth], Just u <- [map_lookup aid users], g <- u.grants <> shared, g.target == tid ]
 
 
-denied :: String -> NoodleOS a
+denied :: MonadIO m => String -> m a
 denied what = throwIO (NoodleOSError PermissionDenied ("You don't have permission to " <> what))
 
 
@@ -55,7 +54,7 @@ denied what = throwIO (NoodleOSError PermissionDenied ("You don't have permissio
 -- a symlink in a granted folder doesn't lead out of the grant. What acts on
 -- an entry itself (deleting, renaming, moving it) doesn't follow it, so only
 -- the folder it's in is resolved: a link can be deleted wherever it points.
-guardStorage :: Access -> Storage NoodleOS -> Storage NoodleOS
+guardStorage :: MonadIO m => Access -> Storage m -> Storage m
 guardStorage Everything s = s
 guardStorage a@(Only grants) s = Storage
   { get         = \p -> see p >> s.get p

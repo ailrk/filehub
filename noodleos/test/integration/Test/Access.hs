@@ -38,6 +38,7 @@ import NoodleOS.Session.Types (Session(..), SessionId)
 import NoodleOS.Storage (Storage(..))
 import NoodleOS.Types (Env(..))
 import NoodleOS.Users qualified as Users
+import NoodleOS.Setup qualified as Setup
 import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
@@ -224,7 +225,7 @@ spec = describe "Access" do
     _ <- sessionOf env "sharer" [("docs", [List, Read, Share])]
     refused link `shouldReturn` False
     -- Its maker removed: gone for good.
-    run env (Users.removeUser maker)
+    run env (Users.removeUser maker >> Session.endSessionsOf maker)
     refused link `shouldReturn` True
     -- A link without a maker (made without logins, or before makers): as before.
     refused link { creator = Nothing } `shouldReturn` False
@@ -535,7 +536,7 @@ spec = describe "Access" do
       pure s.sessionId
     let refusedHttp act = runNoodleOS env act <&> \case { Left (HTTPError _) -> True; _ -> False }
         someone name = User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, isRoot = False, grants = [] }
-        withSecret secret u = either id (const "made") <$> run env (Users.setUp secret u)
+        withSecret secret u = either id (const "made") <$> run env (Setup.setUp secret u)
     -- There is an admin: the secret does nothing…
     withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "noodleOS is already set up"
     -- …unless noodleOS was started to recover: then it makes one more admin
@@ -563,7 +564,7 @@ spec = describe "Access" do
     sid <- sessionOf env "temp" [("docs", [List])]
     st1 <- storageOf env sid
     deniedIn env (st1.ls (AbsPath (root <> "docs"))) `shouldReturn` False
-    run env (Users.removeUser (Users.passwordUserId "temp"))
+    run env (Users.removeUser (Users.passwordUserId "temp") >> Session.endSessionsOf (Users.passwordUserId "temp"))
     -- Removed: logged out everywhere.
     r <- runNoodleOS env (Session.makeStorageForTargetId sid tid)
     either (const True) (const False) r `shouldBe` True

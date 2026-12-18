@@ -73,6 +73,7 @@ library
   hs-source-dirs:         lib
   build-depends:          noodleos:noodleos-core,
                           noodleos:noodleos-storage,
+                          noodleos:noodleos-user,
                           noodleos:noodleos-prelude,
                           timers,
                           suspend,
@@ -108,10 +109,13 @@ library noodleos-prelude
                           bytestring,
                           base64-bytestring,
                           time,
+                          aeson,
                           servant-server
-  -- What every layer shares: the prelude, and the errors they raise.
+  -- What every layer shares: the prelude, the errors they raise, and what
+  -- the state file looks like to them (NoodleOS.Store; SQLite is core's).
   exposed-modules:        NoodleOS.Prelude
                           NoodleOS.Error
+                          NoodleOS.Store
 
 
 library noodleos-utils
@@ -222,23 +226,56 @@ library noodleos-storage
                           NoodleOS.Target.Types
                           NoodleOS.Target.WebDAV
 
+-- Who people are and what they may do: accounts, how they sign in, grants
+-- and what they allow, pictures, rooms' shape. It knows nothing of sessions,
+-- noodleOS's environment or the web: what it keeps, it's handed
+-- (NoodleOS.Users.State). noodleos-core is built on it.
+library noodleos-user
+  import:                 shared
+  hs-source-dirs:         user
+  build-depends:          noodleos:noodleos-prelude,
+                          noodleos:noodleos-utils,
+                          noodleos:noodleos-storage,
+                          noodleos-sidecar,
+                          aeson,
+                          bcrypt,
+                          base64-bytestring,
+                          bytestring,
+                          containers,
+                          cryptohash-sha256,
+                          filepath,
+                          jwt,
+                          network-uri,
+                          servant-server,
+                          time,
+                          uuid,
+                          hashable,
+                          servant-conduit
+  exposed-modules:
+                          NoodleOS.Access
+                          NoodleOS.Access.Types
+                          NoodleOS.Auth.Method
+                          NoodleOS.Auth.Plugin
+                          NoodleOS.Auth.Types
+                          NoodleOS.Avatar
+                          NoodleOS.Avatar.Types
+                          NoodleOS.Room.Types
+                          NoodleOS.Users
+                          NoodleOS.Users.State
+
 library noodleos-core
   import:                 shared
-  -- user/: who people are and what they may do (accounts, signing in, grants,
-  -- pictures). Part of this library, not one of its own: it and the rest of
-  -- core (sessions, the environment) know each other.
   hs-source-dirs:         core
-                          user
   build-depends:          noodleos:noodleos-prelude,
                           unix,
                           sqlite-simple,
-                          noodleos-sidecar,
                           uuid,
                           hashable,
                           unliftio,
                           containers,
                           noodleos:noodleos-utils,
                           noodleos:noodleos-storage,
+                          noodleos:noodleos-user,
                           servant-server,
                           http-api-data,
                           file-embed,
@@ -272,20 +309,10 @@ library noodleos-core
                           random
   exposed-modules:
                           NoodleOS.ActiveUser
-                          NoodleOS.Auth.Method
                           NoodleOS.Auth.OIDC
-                          NoodleOS.Auth.Plugin
                           NoodleOS.Auth.Simple
-                          NoodleOS.Auth.Types
                           NoodleOS.Room
-                          NoodleOS.Avatar
-                          NoodleOS.Avatar.Types
-                          NoodleOS.Room.Types
                           NoodleOS.Plugin.Versions
-                          NoodleOS.Store
-                          NoodleOS.Access
-                          NoodleOS.Access.Types
-                          NoodleOS.Users
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
                           NoodleOS.Display
@@ -300,6 +327,7 @@ library noodleos-core
                           NoodleOS.RateLimit
                           NoodleOS.Routes
                           NoodleOS.Session
+                          NoodleOS.Setup
                           NoodleOS.Session.Types
                           NoodleOS.Session.Persist
                           NoodleOS.SharedLink
@@ -316,6 +344,7 @@ library noodleos-server
                           uuid,
                           noodleos:noodleos-core,
                           noodleos:noodleos-storage,
+                          noodleos:noodleos-user,
                           transformers,
                           template-haskell,
                           scientific,
@@ -386,6 +415,7 @@ library noodleos-templates
                           noodleos:noodleos-utils,
                           noodleos:noodleos-core,
                           noodleos:noodleos-storage,
+                          noodleos:noodleos-user,
                           lucid,
                           servant-server,
                           http-api-data,
@@ -454,6 +484,7 @@ test-suite noodleos_test_integration
                         , noodleos:noodleos-utils
                         , noodleos:noodleos-core
                         , noodleos:noodleos-storage
+                        , noodleos:noodleos-user
                         , noodleos:noodleos-server
                         , noodleos:noodleos-prelude
 
@@ -491,6 +522,7 @@ test-suite noodleos_test_unit
                         , uri-encode
                         , noodleos:noodleos-core
                         , noodleos:noodleos-storage
+                        , noodleos:noodleos-user
                         , noodleos:noodleos-server
                         , noodleos:noodleos-prelude
 
@@ -503,6 +535,7 @@ benchmark noodleos_bench
   other-modules:          Gen
   build-depends:          noodleos:noodleos-core
                         , noodleos:noodleos-storage
+                        , noodleos:noodleos-user
                         , noodleos:noodleos-utils
                         , noodleos:noodleos-templates
                         , noodleos:noodleos-prelude

@@ -694,13 +694,23 @@ The built JavaScript in `noodleos/data/noodleos` is checked in, because the serv
 compile time. Run `just buildjs` after changing anything in `js/`.
 
 The server is the `noodleos` package, in `noodleos/`, split into libraries by folder,
-each built on the ones before it: `prelude` (the prelude, and the errors every layer
-raises), `utils`, `storage` (where files are: the storage interface, the built-in
-storages, targets, backends, and the client side of backend plugins; it knows nothing of
-sessions or the web), `core` (sessions, the state file, routes; with `user`, a folder of
-the same library: accounts, signing in, grants), `templates` (HTML), `server` (request
-handlers and route guards), and `lib` (configuration and startup); `app`, `test/unit`,
-`test/integration`, `benchmark`, and `data` (static files) sit beside them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
+each built only on the ones before it:
+
+- `prelude`: the prelude, the errors every layer raises, and what the state file looks
+  like to them.
+- `utils`: general-purpose pieces (paths, files, cache, locks, TOML).
+- `storage`: where files are. The storage interface, the built-in storages, targets,
+  backends, and the client side of backend plugins. It knows nothing of users, sessions
+  or the web.
+- `user`: who people are and what they may do. Accounts, how a password is checked,
+  grants and what they allow, pictures. It knows nothing of sessions or the web; what it
+  keeps, it's handed.
+- `core`: sessions and everything bound to them (signing in, who's signed in, rooms), the
+  environment, the state file's SQLite, routes, history, shared links.
+- `templates` (HTML), `server` (request handlers and route guards), and `lib`
+  (configuration and startup).
+
+`app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
 (official backend plugins), `examples/`, and the frontend in `js/`.
 
 In GHCi (`cabal repl`), noodleOS runs from `noodleos/`: give paths from there, e.g.

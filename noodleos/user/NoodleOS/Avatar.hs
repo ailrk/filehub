@@ -11,7 +11,6 @@ module NoodleOS.Avatar
   ) where
 
 import NoodleOS.Prelude
-import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:), withObject)
 import Data.Aeson.Types (parseMaybe)
 import Data.ByteString qualified as BS
@@ -19,9 +18,8 @@ import Data.ByteString.Base64 qualified as Base64
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import NoodleOS.Avatar.Types (Avatar(..))
-import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(Avatars))
-import NoodleOS.Types (Env(..))
+import NoodleOS.Users.State (MonadUsers(..), UserState(..))
 
 
 load :: Collection -> IO (Map AuthId Avatar)
@@ -37,15 +35,15 @@ load c = do
 
 
 -- | A user's new picture, or why it isn't taken.
-set :: AuthId -> ByteString -> NoodleOS (Either Text ())
+set :: MonadUsers m => AuthId -> ByteString -> m (Either Text ())
 set aid jpeg
   | BS.length jpeg > mostBytes                 = pure (Left "That picture is too large")
   | not (jpegMagic `BS.isPrefixOf` jpeg)       = pure (Left "That isn't a JPEG picture")
   | otherwise = do
-      env     <- ask
+      state   <- userState
       version <- liftIO (round <$> getPOSIXTime)
-      atomically (modifyTVar' env.avatars (map_insert aid Avatar { version, jpeg }))
-      liftIO ((env.store.collection Avatars).put (authIdKey aid)
+      atomically (modifyTVar' state.avatars (map_insert aid Avatar { version, jpeg }))
+      liftIO ((state.store.collection Avatars).put (authIdKey aid)
         (object [ "version" .= version, "jpeg" .= txt_decode (Base64.encode jpeg) ]))
       pure (Right ())
   where
@@ -53,11 +51,11 @@ set aid jpeg
     jpegMagic = BS.pack [0xFF, 0xD8, 0xFF]
 
 
-remove :: AuthId -> NoodleOS ()
+remove :: MonadUsers m => AuthId -> m ()
 remove aid = do
-  env <- ask
-  atomically (modifyTVar' env.avatars (map_delete aid))
-  liftIO ((env.store.collection Avatars).delete (authIdKey aid))
+  state <- userState
+  atomically (modifyTVar' state.avatars (map_delete aid))
+  liftIO ((state.store.collection Avatars).delete (authIdKey aid))
 
 
 -- | Where a user's picture is served, if they have one.

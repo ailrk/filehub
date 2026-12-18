@@ -16,7 +16,7 @@ cradle:
       component: "lib:noodleos-core"
 
     - path: "noodleos/user"
-      component: "lib:noodleos-core"
+      component: "lib:noodleos-user"
 
     - path: "noodleos/server"
       component: "lib:noodleos-server"

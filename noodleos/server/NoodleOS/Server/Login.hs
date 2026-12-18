@@ -20,6 +20,7 @@ import NoodleOS.Template.Login qualified as Template.Login
 import NoodleOS.Types (LoginForm(..), SetupForm(..))
 import NoodleOS.Access (User(..))
 import NoodleOS.Users qualified as Users
+import NoodleOS.Setup qualified as Setup
 import Log (logInfo_, logAttention_)
 import Lucid hiding (for_)
 import Network.HTTP.Types.Header (hLocation)
@@ -85,7 +86,7 @@ setup sessionId confirm scheme form = do
       name = txt_strip form.name
   -- An email makes an admin who signs in through OIDC; else a password one.
   password <- if isJust form.email then pure Nothing else traverse Users.hashPassword form.password
-  made <- Users.setUp form.secret User
+  made <- Setup.setUp form.secret User
     { name, email = txt_toLower . txt_strip <$> form.email, provider = Nothing, password, admin = True, isRoot = True, grants = [] }
   case (made, form.password) of
     (Left why, _) -> refused why

@@ -19,6 +19,7 @@ module NoodleOS.Monad
 import NoodleOS.Prelude
 import Control.Monad.Reader
 import NoodleOS.Env (Env(..))
+import NoodleOS.Users.State (MonadUsers(..), UserState(..))
 import NoodleOS.Error (NoodleOSError, toServerError)
 import Servant (ServerError)
 import Log (MonadLog(..), LogT, runLogT)
@@ -61,6 +62,13 @@ instance MonadResource m => MonadResource (LogT m) where
 instance MonadResource NoodleOS where
     liftResourceT = NoodleOS . lift . lift . liftResourceT
     {-# INLINE liftResourceT #-}
+
+
+-- | What the user layer keeps is the environment's.
+instance MonadUsers NoodleOS where
+  userState = asks \env -> UserState
+    { users = env.users, avatars = env.avatars, authPlugins = env.authPlugins, store = env.store }
+  {-# INLINE userState #-}
 
 
 instance MonadCache NoodleOS where

@@ -158,6 +158,7 @@ adminDeleteUser key sessionId login = do
   users <- readTVarIO env.users
   either badRequest pure (Users.mayChange users me aid False)
   Users.removeUser aid
+  endSessionsOf aid
   Room.forget aid
   Avatar.remove aid
   adminState sessionId login

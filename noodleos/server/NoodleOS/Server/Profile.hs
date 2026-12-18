@@ -57,7 +57,7 @@ profileView sessionId = do
   users <- readTVarIO env.users
   known <- Method.methods
   let through = me.authId >>= (`map_lookup` users) >>= \u ->
-        listToMaybe [ m.label | m <- known, m.name == Method.methodOf u, m.name /= Method.builtIn.name ]
+        listToMaybe [ m.label | m <- known, m.name == Method.methodOf u, m.name /= Method.builtInName ]
       (name, detail, method, theirs) = who (Env.hasNoLogin env) through mUser
   avatars <- readTVarIO env.avatars
   let uploaded = me.authId >>= Avatar.urlOf avatars
