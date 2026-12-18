@@ -18,7 +18,9 @@ module NoodleOS.Server.Settings
 import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import Data.ClientPath (Root(..))
-import NoodleOS.Error (NoodleOSError(..))
+import NoodleOS.Error (NoodleOSError(..), Error'(..))
+import NoodleOS.Sidecar.Client (Plugin(..))
+import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
 import UnliftIO (tryAny, fromException, displayException)
 import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Locale (Locale)
@@ -37,8 +39,8 @@ import Servant (err400, err404, err409, errBody)
 import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Server.Util (badRequest)
-import NoodleOS.Backend (allBackends, lookupBackend, openTarget, targetRoot)
-import Target.Types (AnyTarget(..), TargetId, getTargetId)
+import NoodleOS.Backend (allBackends, lookupBackend, openTarget, openTargetAtStartup, targetRoot)
+import Target.Types (AnyTarget(..), TargetId, getTargetId, toText)
 import Text.Toml (TomlValue(..))
 import NoodleOS.Template.Settings qualified as Template
 import NoodleOS.Server.Profile qualified as Profile
@@ -213,18 +215,26 @@ settingsAddTarget sessionId _ shown form = do
   -- The form has the backend and the settings it asks for (Backend.fields).
   let typ      = form.targetType
       settings = map_fromList [ (k, TString (txt_strip v)) | (k, v) <- form.targetSettings ]
-  tgt <- case lookupBackend env.backendPlugins typ of
-    Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
-    Just _  ->
-      openTarget env.backendPlugins typ settings >>= either
+  let open how = how env.backendPlugins typ settings >>= either
         (\e -> throwIO (HTTPError (err400 { errBody = [i|#{e}|] })))
         pure
+      signedOut e = case fromException e of
+        Just (NoodleOSError SignInNeeded _) -> True
+        _                                   -> False
+  tgt <- case lookupBackend env.backendPlugins typ of
+    Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
+    -- One whose files are behind a sign-in is added signed out: clicking it
+    -- signs in (NoodleOS.Server.TargetSignIn).
+    Just _  -> tryAny (open openTarget) >>= \case
+      Right t -> pure t
+      Left e | signedOut e -> open openTargetAtStartup
+             | otherwise   -> throwIO e
 
   -- Look before adding: a wrong login, URL or bucket is said now, not on first use.
   reachable <- tryAny do
     storage <- targetStorageOf tgt
     storage.ls (coerce (targetRoot tgt))
-  for_ (either Just (const Nothing) reachable) \e ->
+  for_ (either Just (const Nothing) reachable) \e -> unless (signedOut e) do
     throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
 
   let tid = getTargetId tgt
@@ -245,6 +255,9 @@ settingsDeleteTarget tid sessionId _ shown = do
   atomically do
     modifyTVar env.targets        (filter ((/= tid) . fst))
     modifyTVar env.addedTargets (filter ((/= tid) . getTargetId))
+    -- What signing in to it made goes too.
+    for_ env.backendPlugins \p -> modifyTVar' p.credentials (map_delete (toText tid))
+  liftIO ((env.store.collection TargetCredentials).delete (toText tid))
 
   removeTargetFromAllSessions env tid
   liftIO env.saveSettings

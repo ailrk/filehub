@@ -73,6 +73,7 @@ data ManifestField = ManifestField
 data Supports = Supports
   { folders, symlinks, usage, zip :: Bool
   , concurrent :: Bool   -- ^ it reads frames of several requests mixed: an upload needn't hold the others up
+  , signIn     :: Bool   -- ^ its targets can be signed in to from noodleOS (`auth/begin`, `auth/finish`)
   }
 
 
@@ -82,7 +83,8 @@ data Plugin m = Plugin
   , manifest :: m
   , shake    :: Connection -> IO (Either Text m)   -- ^ the handshake, done again at each restart
   , conn     :: TVar (Maybe Connection)    -- ^ Nothing while it's down
-  , opened   :: TVar (Map Text Value)      -- ^ its targets (id → config), reopened after a restart
+  , opened   :: TVar (Map Text Value)      -- ^ its targets (id → what `target/open` was sent), reopened after a restart
+  , credentials :: TVar (Map Text Value)   -- ^ what signing in to a target made (id → credential): sent along when it's opened
   , log      :: Text -> IO ()
   , stopping :: TVar Bool
   , answered :: TVar (Maybe UTCTime)       -- ^ when it last answered the heartbeat
@@ -143,8 +145,9 @@ startPlugin manifestP logLine0 cfg = do
           connVar   <- newTVarIO (Just c)
           openedVar <- newTVarIO mempty
           answeredVar <- newTVarIO Nothing
-          let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, log = logLine
-                              , stopping = stopVar, answered = answeredVar }
+          credentialsVar <- newTVarIO mempty
+          let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, credentials = credentialsVar
+                              , log = logLine, stopping = stopVar, answered = answeredVar }
           _ <- forkIO (supervise plugin c)
           _ <- forkIO (heartbeat plugin)
           pure (Right plugin)
@@ -179,9 +182,9 @@ supervise plugin c = do
       Right c' -> plugin.shake c' >>= \case
         Left e -> stopConnection c' >> pure (Left e)
         Right _ -> do
-          targets <- Map.toList <$> readTVarIO plugin.opened
-          for_ targets \(tid, cfg) -> do
-            r <- timeout requestTimeout (rawRequest c' "target/open" (object [ "target" .= tid, "config" .= cfg ]))
+          targets <- Map.elems <$> readTVarIO plugin.opened
+          for_ targets \params -> do
+            r <- timeout requestTimeout (rawRequest c' "target/open" params)
             case r of
               Just (Right _) -> pure ()
               Just (Left e)  -> plugin.log [i|plugin "#{nameOf plugin}": reopening a target failed: #{errorMessage e}|]
@@ -265,9 +268,9 @@ backendManifest o = do
   icon     <- fromMaybe "bx-plug" <$> o .:? "icon"
   fields   <- fromMaybe [] <$> (o .:? "fields" >>= traverse (traverse fieldP))
   supports <- (o .:? "supports") >>= \case
-    Nothing -> pure (Supports False False False False False)
+    Nothing -> pure (Supports False False False False False False)
     Just s  -> flip (withObject "supports") s \so ->
-      Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent"
+      Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent" <*> flag so "signIn"
   pure Manifest { label, icon, fields, supports }
   where
     flag so k = fromMaybe False <$> so .:? k
@@ -386,7 +389,7 @@ noAnswer plugin method = do
 -- user's to see; anything else is the plugin's trouble, and goes in its log too.
 failed :: Plugin m -> Text -> RpcError -> IO a
 failed plugin method e = do
-  unless (aboutTheFile e) (plugin.log [i|plugin "#{nameOf plugin}": "#{method}" failed: #{txt_take 500 (errorMessage e)}|])
+  unless (aboutTheFile e || needsSignIn e) (plugin.log [i|plugin "#{nameOf plugin}": "#{method}" failed: #{txt_take 500 (errorMessage e)}|])
   throwIO (toNoodleOSError plugin e)
 
 
@@ -394,6 +397,11 @@ failed plugin method e = do
 -- not about the plugin.
 aboutTheFile :: RpcError -> Bool
 aboutTheFile e = e.kind `elem` map Just ["not_found", "exists", "invalid_path"]
+
+
+-- | The target wants someone signed in (wherever its files are) first.
+needsSignIn :: RpcError -> Bool
+needsSignIn e = e.kind == Just "sign_in"
 
 
 connection :: Plugin m -> IO Connection
@@ -497,7 +505,7 @@ requestWrite plugin method params source = do
 
 -- | Remember a target so it's reopened if the plugin restarts.
 rememberTarget :: Plugin m -> Text -> Value -> IO ()
-rememberTarget plugin tid cfg = atomically (modifyTVar' plugin.opened (Map.insert tid cfg))
+rememberTarget plugin tid params = atomically (modifyTVar' plugin.opened (Map.insert tid params))
 
 
 -- | A plugin's error, in noodleOS's terms. What a file operation ran into is
@@ -510,7 +518,7 @@ toNoodleOSError plugin e = NoodleOSError kind' (txt_unpack message)
     message
       -- noodleOS's own: there's no plugin to ask. (A plugin says "unavailable" of what it talks to.)
       | e.code == unavailable.code = [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) isn't running: it stopped, or is starting again. Its log is in Settings, under Debug.|]
-      | aboutTheFile e = said
+      | aboutTheFile e || needsSignIn e = said
       | otherwise = [i|The plugin "#{nameOf plugin}" says: #{said}|]
     kind' = case e.kind of
       Just "not_found"    -> InvalidPath
@@ -519,4 +527,5 @@ toNoodleOSError plugin e = NoodleOSError kind' (txt_unpack message)
       Just "denied"       -> TargetError
       Just "unsupported"  -> TargetError
       Just "unavailable"  -> TargetError
+      Just "sign_in"      -> SignInNeeded
       _                   -> InternalError

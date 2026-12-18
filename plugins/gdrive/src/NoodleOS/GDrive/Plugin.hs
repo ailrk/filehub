@@ -8,7 +8,8 @@ module NoodleOS.GDrive.Plugin
   ) where
 
 import Control.Concurrent (QSem, newQSem)
-import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO)
+import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO, stateTVar)
+import Control.Exception (IOException, try)
 import Control.Monad (forM_, unless, void, when)
 import Data.Aeson (FromJSON, Value(Null, Bool, String), object, (.=), (.:), (.:?), withObject)
 import Data.Aeson qualified as Aeson
@@ -16,6 +17,7 @@ import Data.Aeson.Key qualified as Key
 import Data.Aeson.Types (Parser, parseEither, parseMaybe)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
+import Data.ByteString.Lazy qualified as LBS
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -28,6 +30,7 @@ import NoodleOS.GDrive.Auth
 import NoodleOS.GDrive.Files
 import Prelude hiding (id)
 import NoodleOS.GDrive.Http
+import NoodleOS.GDrive.Login (Client, SignIn, authorizeUrl, clientFrom, exchange, googleSignIn, newSignIn)
 import NoodleOS.GDrive.Target
 import NoodleOS.GDrive.Upload
 import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), failWith)
@@ -45,6 +48,8 @@ data Env = Env
   , chunkSize :: Int
   , cacheFor  :: NominalDiffTime
   , targets   :: TVar (Map Text Target)
+  , signInAt  :: (String, String)                           -- ^ where to sign in, and where a code is traded (Google's; tests have their own)
+  , signIns   :: TVar (Map Text (SignIn, BS.ByteString))    -- ^ sign-ins under way, by target, each with where Google sends the browser back
   }
 
 
@@ -53,7 +58,8 @@ newEnv manager = do
   base <- fromMaybe "https://www.googleapis.com" <$> lookupEnv "NOODLEOS_GDRIVE_API"
   slots <- newQSem 8
   targets <- newTVarIO Map.empty
-  pure Env { manager, base, slots, chunkSize = defaultChunkSize, cacheFor = 20, targets }
+  signIns <- newTVarIO Map.empty
+  pure Env { manager, base, slots, chunkSize = defaultChunkSize, cacheFor = 20, targets, signInAt = googleSignIn, signIns }
 
 
 manifest :: Value
@@ -62,12 +68,13 @@ manifest = object
   , "label"    .= ("Google Drive" :: Text)
   , "icon"     .= ("bxl-google" :: Text)
   , "fields"   .=
-      [ field "credentials"  "Credentials file" "/etc/noodleos/gdrive.json (noodleos-gdrive login makes one)" True
+      [ field "client"       "OAuth client file" "/etc/noodleos/client.json, to sign in from here (Cloud console: Desktop app)" False
+      , field "credentials"  "Credentials file" "or a credentials file: a service account's, or one noodleos-gdrive login made" False
       , field "folder"       "Folder"           "a folder's link or id (default: all of My Drive)" False
       , field "shared_drive" "Shared drive"     "a shared drive's link or id" False
       , field "subject"      "Act as"           "service accounts: the user to act as" False
       ]
-  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False, "concurrent" .= True ]
+  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False, "concurrent" .= True, "signIn" .= True ]
   ]
   where
     field :: Text -> Text -> Text -> Bool -> Value
@@ -85,6 +92,25 @@ handle env c = case c.method of
     tid <- param "target"
     atomically (modifyTVar' env.targets (Map.delete tid))
     pure Null
+  -- Signing in from noodleOS (NoodleOS.GDrive.Login): where to send the
+  -- browser, and then what Google sent back, for the credential.
+  "auth/begin" -> do
+    tid      <- param "target"
+    redirect <- TE.encodeUtf8 <$> param "redirect"
+    client   <- param "config" >>= clientOf
+    signIn   <- newSignIn
+    atomically (modifyTVar' env.signIns (Map.insert tid (signIn, redirect)))
+    pure (object [ "url" .= TE.decodeUtf8 (authorizeUrl (fst env.signInAt) client redirect signIn) ])
+  "auth/finish" -> do
+    tid    <- param "target"
+    client <- param "config" >>= clientOf
+    query  <- param "query" :: IO (Map Text Text)
+    (signIn, redirect) <- atomically (stateTVar env.signIns (\m -> (Map.lookup tid m, Map.delete tid m)))
+      >>= maybe (failWith "denied" "no sign-in was under way for this target: start again") pure
+    let sent = [ (TE.encodeUtf8 k, Just (TE.encodeUtf8 v)) | (k, v) <- Map.toList query ]
+    exchange env.manager (snd env.signInAt) client redirect signIn sent >>= \case
+      Left why         -> failWith "denied" (T.pack why)
+      Right credential -> pure (object [ "credential" .= credential ])
   "stat"      -> withTarget \t -> do
     path <- param "path"
     l <- splitPath path >>= resolveOr "no such file" t
@@ -283,12 +309,19 @@ openTarget env params = do
   (tid, cfg) <- either (\e -> failWith "invalid_path" (T.pack e)) pure $
     parseEither (withObject "params" \o -> (,) <$> o .: "target" <*> o .: "config") params
   settings <- either (\e -> failWith "invalid_path" ("bad settings: " <> T.pack e)) pure (parseEither settingsParser cfg)
-  credPath <- case settings.credentials of
-    Just p  -> pure (T.unpack p)
-    Nothing -> lookupEnv "GOOGLE_APPLICATION_CREDENTIALS" >>= maybe (failWith "invalid_path" "credentials: name a Google credentials file") pure
+  -- Who to be: a credentials file, or what a sign-in from noodleOS made (it
+  -- keeps that, and sends it along). With neither, signing in is what's needed.
+  signedIn <- either (\e -> failWith "invalid_path" (T.pack e)) pure (parseEither (withObject "params" (.:? "credential")) params)
+  fromEnv  <- lookupEnv "GOOGLE_APPLICATION_CREDENTIALS"
   folder <- traverse (idFrom "folder") settings.folder
   drive  <- traverse (idFrom "shared_drive") settings.sharedDrive
-  creds  <- readCredentials credPath settings.subject
+  creds  <- case (T.unpack <$> settings.credentials, signedIn, fromEnv) of
+    (Just path, _, _)            -> readCredentials path settings.subject
+    (Nothing, Just credential, _) -> credentialsFrom "the sign-in noodleOS kept isn't usable" settings.subject credential
+    (Nothing, Nothing, Just path) -> readCredentials path settings.subject
+    (Nothing, Nothing, Nothing)
+      | Just _ <- settings.client -> failWith "sign_in" "Sign in to Google to use this Drive"
+      | otherwise -> failWith "invalid_path" "name an OAuth client file (client) to sign in from here, or a credentials file (credentials)"
   tokens <- newTokens env.manager creds
   let api = Api { manager = env.manager, base = env.base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots }
   _ <- accessToken tokens   -- signs in now: a bad credential is reported here, not on first use
@@ -315,7 +348,8 @@ openTarget env params = do
 
 
 data Settings = Settings
-  { credentials :: Maybe Text
+  { client      :: Maybe Text
+  , credentials :: Maybe Text
   , folder      :: Maybe Text
   , sharedDrive :: Maybe Text
   , subject     :: Maybe Text
@@ -325,6 +359,7 @@ data Settings = Settings
 
 settingsParser :: Value -> Parser Settings
 settingsParser = withObject "settings" \o -> do
+  client      <- text o "client"
   credentials <- text o "credentials"
   folder      <- text o "folder"
   sharedDrive <- text o "shared_drive"
@@ -335,10 +370,21 @@ settingsParser = withObject "settings" \o -> do
     Just (String s) | T.toLower s `elem` ["false", "no", "0"] -> pure False
                     | otherwise -> pure True
     Just _          -> fail "trash: true or false"
-  pure Settings { credentials, folder, sharedDrive, subject, trash }
+  pure Settings { client, credentials, folder, sharedDrive, subject, trash }
   where
     -- An empty field is a field not given: Settings sends every field.
     text o k = (>>= \s -> if T.null (T.strip s) then Nothing else Just (T.strip s)) <$> o .:? k
+
+
+-- | The OAuth client a target's settings name, to sign in with.
+clientOf :: Value -> IO Client
+clientOf cfg = do
+  settings <- either (\e -> failWith "invalid_path" ("bad settings: " <> T.pack e)) pure (parseEither settingsParser cfg)
+  path <- maybe (failWith "invalid_path" "client: name an OAuth client file to sign in with") (pure . T.unpack) settings.client
+  bytes <- try (LBS.readFile path) >>= \case
+    Left (_ :: IOException) -> failWith "invalid_path" ("can't read the OAuth client file " <> T.pack path)
+    Right b -> pure b
+  maybe (failWith "invalid_path" (T.pack path <> " isn't an OAuth client file (Cloud console → Credentials → OAuth client → Desktop app → Download JSON)")) pure (clientFrom bytes)
 
 
 -- | An id, from an id or a link to it (…/folders/<id>, …/drive/<id>, ?id=<id>).

@@ -13,6 +13,7 @@ module NoodleOS.GDrive.Auth
   , Tokens
   , driveScope
   , readCredentials
+  , credentialsFrom
   , newTokens
   , accessToken
   , forgetToken
@@ -71,15 +72,23 @@ readCredentials path subject = do
   bytes <- try (LBS.readFile path) >>= \case
     Left (_ :: IOException) -> failWith "invalid_path" ("can't read the credentials file " <> T.pack path)
     Right b -> pure b
-  let bad why = failWith "invalid_path" (T.pack path <> " isn't a Google credentials file: " <> why)
-  v <- maybe (bad "not JSON") pure (Aeson.decode bytes :: Maybe Value)
-  -- The file the Cloud console downloads for an OAuth client is what `login`
-  -- takes, not what a target uses: say so.
+  v <- maybe (failWith "invalid_path" (T.pack path <> " isn't a Google credentials file: not JSON")) pure (Aeson.decode bytes :: Maybe Value)
+  -- The file the Cloud console downloads for an OAuth client is what signs
+  -- you in, not what a target uses: say so.
   case v of
     Object o | any (`KeyMap.member` o) ["installed", "web"] -> failWith "invalid_path" $
-      T.pack path <> " is an OAuth client file, which signs you in, not credentials. Run "
-      <> "`noodleos-gdrive login " <> T.pack path <> " gdrive.json`, then set credentials to gdrive.json."
+      T.pack path <> " is an OAuth client file, which signs you in, not credentials. Set it as the target's "
+      <> "client instead and sign in from noodleOS, or run `noodleos-gdrive login " <> T.pack path <> " gdrive.json` "
+      <> "and set credentials to gdrive.json."
     _ -> pure ()
+  credentialsFrom (T.pack path <> " isn't a Google credentials file") subject v
+
+
+-- | Credentials from their JSON: a file's, or what a sign-in made
+-- (NoodleOS.GDrive.Login.exchange). `what` starts the error if it isn't.
+credentialsFrom :: Text -> Maybe Text -> Value -> IO Credentials
+credentialsFrom what subject v = do
+  let bad why = failWith "invalid_path" (what <> ": " <> why)
   case parseEither parser v of
     Left e -> bad (T.pack (lastLine e))
     Right (Left (email, keyId, pem, tokenUri)) ->

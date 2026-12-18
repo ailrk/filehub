@@ -213,9 +213,18 @@ plugin may answer in any order, or one at a time.
 Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
 Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
-`denied`, `unsupported` or `internal`; their message is shown to the user. The only
+`denied`, `unsupported`, `sign_in` or `internal`; their message is shown to the user. The only
 message a plugin may send unasked is a `log` notification. A plugin exits when its stdin
 closes.
+
+A plugin whose files are behind a sign-in says `"signIn": true` in `supports`, and
+answers `target/open` with a `sign_in` error while nobody is signed in. The target is then
+kept, signed out; when an admin clicks it, noodleOS asks `auth/begin {target, config,
+redirect}` for `{url}`, the address to send the browser to, where `redirect` is where the
+service must send it back. What comes back (`code`, `state`, `error`) is given to
+`auth/finish {target, config, query}`, which answers `{credential}`: anything the plugin
+needs to open the target later. noodleOS keeps it in the state file and sends it as
+`credential` with every `target/open`; the plugin keeps nothing itself.
 
 Every 10 seconds noodleOS sends `ping`, with no params, to see that the plugin still
 answers; a running program can be stuck. Any answer counts, an error for an unknown method
@@ -250,13 +259,19 @@ credentials = "/var/lib/noodleos/gdrive.json"
 # trash        = false                                        # delete for good, not to the trash
 ```
 
-`credentials` is a file in one of Google's formats:
+Who the target is in Drive comes from signing in, or from a credentials file:
 
-- **Your own Drive:** in the [Cloud console](https://console.cloud.google.com), enable the
-  Drive API, make an OAuth client of type *Desktop app* and download its JSON, then run
-  `noodleos-gdrive login client.json gdrive.json`. It prints a link to sign in with (on a
-  server, forward the port it names over ssh), and saves your refresh token to
-  `gdrive.json`.
+- **Your own Drive, signed in from noodleOS:** in the
+  [Cloud console](https://console.cloud.google.com), enable the Drive API, make an OAuth
+  client of type *Desktop app* and download its JSON. Name it as the target's `client`
+  (`client = "/var/lib/noodleos/client.json"`) with no `credentials`. The target shows
+  signed out; an admin clicks it, signs in to Google, and comes back to it connected.
+  noodleOS keeps what the sign-in gave in its state file. Google only sends the browser
+  back to an `http://localhost` or `http://127.0.0.1` address, or one registered with the
+  client, so sign in from a browser that reaches noodleOS that way (an ssh tunnel does).
+- **Your own Drive, signed in from a terminal:** `noodleos-gdrive login client.json
+  gdrive.json` prints a link to sign in with (on a server, forward the port it names over
+  ssh), and saves your refresh token to `gdrive.json`, to name as `credentials`.
 - **A service account:** its JSON key. It sees what's shared with it; in a Workspace
   domain with domain-wide delegation, `subject = "user@example.com"` acts as that user.
 

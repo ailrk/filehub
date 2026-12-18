@@ -46,6 +46,7 @@ data Error'
   | PasteError
   | LoginFailed
   | PermissionDenied
+  | SignInNeeded       -- ^ a target of a backend that signs in somewhere, with nobody signed in yet
   deriving (Show, Eq)
 
 
@@ -71,4 +72,5 @@ toServerError (NoodleOSError err msg) =
     PasteError          -> err500 { errBody = fromString msg }
     LoginFailed         -> err500 { errBody = fromString msg }
     PermissionDenied    -> err403 { errBody = fromString msg }
+    SignInNeeded        -> err403 { errBody = fromString msg }
 toServerError (HTTPError err) = err

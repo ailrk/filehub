@@ -21,7 +21,14 @@ import System.FilePath ((</>))
 import Control.Concurrent (threadDelay)
 import System.Timeout (timeout)
 import Text.Toml (TomlValue(..))
-import Target.Types (AnyTarget)
+import Target.Types (AnyTarget, getTargetId, toText)
+import Data.Aeson qualified as Aeson
+import NoodleOS.Handler (ConfirmLogin(..), RequestScheme(..))
+import NoodleOS.Server.TargetSignIn qualified as TargetSignIn
+import NoodleOS.Session qualified as Session
+import NoodleOS.Session.Types (Session(..))
+import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
+import Servant (ServerError(..))
 import Test.Hspec
 import NoodleOS.Monad (NoodleOS, runNoodleOS)
 import Util.Env (defaultEnv)
@@ -213,6 +220,60 @@ spec = describe "Backend plugins" do
     withPlugin examplePlugin [] \p -> do
       threadDelay 1000000
       readTVarIO p.answered >>= (`shouldSatisfy` isJust)
+
+  it "a target that's signed in to: kept signed out, signed in from the browser, and what that made is kept" do
+    env <- defaultEnv
+    -- The example plugin, wanting a sign-in: its targets open only with the credential it gave.
+    cmd <- patched $ unlines
+      [ "plain_open = folder.METHODS['target/open']"
+      , "def open_target(p):"
+      , "    if p.get('credential') != {'token': 'ok'}:"
+      , "        raise folder.Fail('sign_in', 'Sign in to use this folder')"
+      , "    return plain_open(p)"
+      , "def begin(p):"
+      , "    return {'url': 'https://signin.example/auth?back=' + p['redirect'] + '&state=s1'}"
+      , "def finish(p):"
+      , "    if p['query'].get('state') != 's1' or p['query'].get('code') != 'c1':"
+      , "        raise folder.Fail('denied', 'that answer is not for this sign-in')"
+      , "    return {'credential': {'token': 'ok'}}"
+      , "plain_init = folder.METHODS['initialize']"
+      , "def init(p):"
+      , "    m = plain_init(p); m['supports']['signIn'] = True; return m"
+      , "folder.METHODS.update({'initialize': init, 'target/open': open_target, 'auth/begin': begin, 'auth/finish': finish})"
+      ]
+    withPlugin cmd [] \p -> withFolder \dir -> do
+      writeFile (dir </> "a.txt") "a"
+      let settings = map_singleton "root" (TString (txt_pack dir))
+          listing t = runNoodleOS env (maybe (pure []) (\st -> map (.path) <$> st.ls (AbsPath "/")) (targetStorage t))
+          location = \case
+            Left (HTTPError e) -> (errHTTPCode e, lookup "Location" (errHeaders e))
+            _                  -> (0, Nothing)
+      -- Nobody signed in: it's there, and says what it needs instead of opening.
+      Right t <- runLogT "test" env.logger LogAttention (openTargetAtStartup [p] "folder" settings)
+      listing t >>= \case
+        Left (NoodleOSError SignInNeeded why) -> why `shouldBe` "Sign in to use this folder"
+        other -> expectationFailure (show other)
+      let tid  = getTargetId t
+          path = "/targets/" <> txt_encode (toText tid)
+      atomically (writeTVar env.targets [(tid, t)])
+      sid <- run env ((.sessionId) <$> Session.newSession)
+      -- To where one signs in, told to come back here as the browser knows it.
+      start <- runNoodleOS env (TargetSignIn.targetSignIn tid sid ConfirmLogin Http (Just "files.test:5000"))
+      location start `shouldBe` (303, Just ("https://signin.example/auth?back=http://files.test:5000" <> path <> "/signed-in&state=s1"))
+      -- An answer the plugin doesn't take changes nothing.
+      wrong <- runNoodleOS env (TargetSignIn.targetSignedIn tid sid ConfirmLogin (Just "nope") (Just "s1") Nothing)
+      fst (location wrong) `shouldNotBe` 303
+      (env.store.collection TargetCredentials).get (toText tid) `shouldReturn` Nothing
+      -- The right one: back to the target, which is connected now, and the credential is kept.
+      back <- runNoodleOS env (TargetSignIn.targetSignedIn tid sid ConfirmLogin (Just "c1") (Just "s1") Nothing)
+      location back `shouldBe` (303, Just ("/?target=" <> txt_encode (toText tid)))
+      Just signedIn <- lookup tid <$> readTVarIO env.targets
+      listing signedIn `shouldReturn` Right [AbsPath "/a.txt"]
+      (.name) <$> targetDisplay signedIn `shouldBe` Just "noodleos-sidecar-test"
+      (env.store.collection TargetCredentials).get (toText tid) `shouldReturn` Just (Aeson.object [ "token" Aeson..= ("ok" :: Text) ])
+      -- Opened again (after a restart, say), it goes along.
+      Right again <- runLogT "test" env.logger LogAttention (openTarget [p] "folder" settings)
+      listing again `shouldReturn` Right [AbsPath "/a.txt"]
 
   it "a plugin that crashes is started again, its targets reopened" do
     env <- defaultEnv

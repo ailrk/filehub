@@ -120,6 +120,7 @@ main = Log.withColoredStdoutLogger \logger -> do
   -- What a plugin says, and why one didn't start: logged, and kept for Settings → Debug.
   let logLine t = Sidecar.Log.record pluginLog t >> runLogT "plugins" logger verbosity (logInfo_ t)
       notStarted e = liftIO (Sidecar.Log.record pluginLog e) >> logAttention_ e
+  signedIn <- map_fromList <$> (store.collection Store.TargetCredentials).list
   backendPluginsList <- runLogT "plugins" logger verbosity do
     foldM (\started cfg -> do
       let typ = cfg.typeName
@@ -131,6 +132,8 @@ main = Log.withColoredStdoutLogger \logger -> do
              Right p -> do
                let label = p.manifest.label
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
+               -- What signing in to its targets made, to open them with (Target.Sidecar).
+               atomically (writeTVar p.credentials signedIn)
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: Settings can't add one
 

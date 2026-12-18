@@ -337,6 +337,7 @@ library noodleos-server
                           NoodleOS.Server.Presence
                           NoodleOS.Server.Admin
                           NoodleOS.Server.People
+                          NoodleOS.Server.TargetSignIn
 
 
 library noodleos-templates
@@ -405,6 +406,7 @@ test-suite noodleos_test_integration
                         , http-api-data
                         , http-types
                         , http-client-tls
+                        , servant-server
                         , log-base
                         , time
                         , uuid

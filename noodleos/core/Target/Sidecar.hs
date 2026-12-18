@@ -58,7 +58,14 @@ instance HasTargetId (Target Sidecar) where
 
 
 -- | Whether the plugin has the target open; if not, why, and when it was last tried.
-data Connected = Connected | NotConnected Text UTCTime
+-- Or it waits for someone to sign in: trying again won't help until then.
+data Connected = Connected | NotConnected Text UTCTime | SignedOut Text
+
+
+notConnected :: NoodleOSError -> UTCTime -> Connected
+notConnected err now = case err of
+  NoodleOSError SignInNeeded why -> SignedOut (txt_pack why)
+  _                              -> NotConnected (errorText err) now
 
 
 targetNs :: UUID
@@ -90,9 +97,11 @@ initializeOrPending cfg@SidecarConfig { plugin } = do
       pure SidecarTarget { targetId = tid, plugin, settings = cfg.settings, name, location, state }
     Left err -> do
       let why = errorText err
-      logAttention_ [i|[sc7t3r] Not connected: #{tid} - #{typ}: #{why} (trying again when it's used)|]
+      case err of
+        NoodleOSError SignInNeeded _ -> logInfo_ [i|[sc7t4s] Signed out: #{tid} - #{typ}: #{why} (an admin signs in by opening it)|]
+        _ -> logAttention_ [i|[sc7t3r] Not connected: #{tid} - #{typ}: #{why} (trying again when it's used)|]
       now <- liftIO getCurrentTime
-      state <- liftIO (newTVarIO (NotConnected why now))
+      state <- liftIO (newTVarIO (notConnected err now))
       pure SidecarTarget { targetId = tid, plugin, settings = cfg.settings
                          , name = plugin.manifest.label, location = "not connected: " <> txt_take 300 why, state }
 
@@ -109,14 +118,15 @@ ensureOpen t = readTVarIO t.state >>= \case
       else openWith t.plugin t.targetId t.settings >>= \case
         Right _ -> atomically (writeTVar t.state Connected)
         Left err -> do
-          atomically (writeTVar t.state (NotConnected (errorText err) now))
+          atomically (writeTVar t.state (notConnected err now))
           throwIO err
+  SignedOut why -> throwIO (NoodleOSError SignInNeeded (txt_unpack why))
 
 
 isConnected :: Target Sidecar -> IO Bool
 isConnected t = readTVarIO t.state <&> \case
   Connected -> True
-  NotConnected _ _ -> False
+  _         -> False
 
 
 targetIdOf :: Config Sidecar -> TargetId
@@ -127,12 +137,14 @@ targetIdOf SidecarConfig { plugin, settings } =
 -- | Ask the plugin to open it: its name and location, or its error.
 openWith :: BackendPlugin -> TargetId -> TomlTable -> IO (Either NoodleOSError (Text, Text))
 openWith plugin tid settings = try do
-  let config = tomlToJSON settings
-  answer <- request plugin "target/open" (object [ "target" .= toText tid, "config" .= config ])
+  -- With what signing in to it made, if someone has (NoodleOS.Server.TargetSignIn).
+  credential <- map_lookup (toText tid) <$> readTVarIO plugin.credentials
+  let params = object ([ "target" .= toText tid, "config" .= tomlToJSON settings ] <> [ "credential" .= c | Just c <- [credential] ])
+  answer <- request plugin "target/open" params
   (name, location) <- case parseEither (withObject "target/open result" \o -> (,) <$> o .: "name" <*> o .: "location") answer of
     Left e  -> throwIO (NoodleOSError TargetError ("the backend plugin answered target/open oddly: " <> e))
     Right x -> pure x
-  rememberTarget plugin (toText tid) config
+  rememberTarget plugin (toText tid) params
   pure (txt_take 200 name, txt_take 500 location)
 
 

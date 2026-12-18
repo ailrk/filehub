@@ -44,6 +44,8 @@ import NoodleOS.Server.Notification qualified
 import NoodleOS.Server.Search qualified
 import NoodleOS.Server.History qualified
 import NoodleOS.Server.Settings qualified
+import NoodleOS.Server.TargetSignIn qualified
+import NoodleOS.Server.TargetSignIn (signInPath)
 import NoodleOS.Server.Profile qualified
 import NoodleOS.Server.Workspace qualified
 import NoodleOS.Server.Presence qualified
@@ -55,7 +57,8 @@ import NoodleOS.Server.UI.Platform.Common (sidebarUsage)
 import NoodleOS.Server.UI.Platform.Desktop qualified as Server.Desktop
 import NoodleOS.Server.UI.Platform.Mobile qualified as Server.Mobile
 import NoodleOS.Server.Util (withQueryParam)
-import NoodleOS.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession, restoreSession)
+import NoodleOS.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession, restoreSession, sessionIsAdmin)
+import Control.Exception (fromException)
 import NoodleOS.Template.Common qualified as Template
 import NoodleOS.Types (Display (..), Resolution, NoodleOSEvent (..))
 import NoodleOS.Types (Session(..))
@@ -72,7 +75,7 @@ import Network.Wai.Middleware.Extended qualified as Wai.Middleware
 import Network.Wai.Middleware.Gzip qualified as Wai.Middleware
 import Prelude hiding (init, readFile)
 import Prelude hiding (readFile)
-import Servant (Context (..), Header, Headers, addHeader, err400, err500, serveWithContextT, errBody)
+import Servant (Context (..), Header, Headers, addHeader, err400, err403, err500, serveWithContextT, errBody, errHeaders)
 import Servant.Server.Generic (AsServerT)
 import Target.Types (TargetId)
 import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteLax)
@@ -164,6 +167,8 @@ server env = Api
   , settingsAddJsPlugin       = NoodleOS.Server.Settings.settingsAddJsPlugin
   , settingsUpdateJsPlugin    = NoodleOS.Server.Settings.settingsUpdateJsPlugin
   , settingsDeleteJsPlugin    = NoodleOS.Server.Settings.settingsDeleteJsPlugin
+  , targetSignIn              = NoodleOS.Server.TargetSignIn.targetSignIn
+  , targetSignedIn            = NoodleOS.Server.TargetSignIn.targetSignedIn
   , settingsJsPluginVersions  = NoodleOS.Server.Settings.settingsJsPluginVersions
   , settingsRestoreJsPlugin   = NoodleOS.Server.Settings.settingsRestoreJsPlugin
   , settingsJsPluginSource    = NoodleOS.Server.Settings.settingsJsPluginSource
@@ -235,9 +240,17 @@ changeTarget sessionId _ mTargetId = do
   targetId <- withQueryParam mTargetId
   html <- withRunInIO \unlift -> do
     unlift (index sessionId targetId)
-      `catch` \(e :: SomeException) -> unlift do
-        logAttention "[5ngtzx] Change target failed" (show e)
-        throwIO (HTTPError (err500 { errBody = [i|Invalid target|]}))
+      `catch` \(e :: SomeException) -> unlift case fromException e of
+        -- Nobody is signed in to where its files are: an admin is sent to sign in
+        -- (htmx follows HX-Redirect whatever the status); anyone else is told.
+        Just (NoodleOSError SignInNeeded why) -> do
+          admin <- sessionIsAdmin sessionId
+          throwIO $ HTTPError if admin
+            then err403 { errHeaders = [ ("HX-Redirect", txt_encode (signInPath targetId)) ] }
+            else err403 { errBody = lBS_fromStrict (txt_encode (txt_pack why <> ": an admin has to, before this target can be used")) }
+        _ -> do
+          logAttention "[5ngtzx] Change target failed" (show e)
+          throwIO (HTTPError (err500 { errBody = [i|Invalid target|]}))
   pure $ addHeader TargetChanged html
 
 

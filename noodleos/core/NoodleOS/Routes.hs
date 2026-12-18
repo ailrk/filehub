@@ -183,6 +183,26 @@ data Api mode = Api
                                                     ] (Html ()))
 
 
+  -- Signing in to a target whose files are behind a sign-in (an admin's):
+  -- to where they are, and back with what it gave (NoodleOS.Server.TargetSignIn).
+  , targetSignIn          :: mode
+                          :- "targets" :> Capture "id" TargetId :> "sign-in"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> AuthProtect "scheme"
+                          :> Header "Host" Text
+                          :> Get '[HTML] NoContent
+
+  , targetSignedIn        :: mode
+                          :- "targets" :> Capture "id" TargetId :> "signed-in"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> QueryParam "code" Text
+                          :> QueryParam "state" Text
+                          :> QueryParam "error" Text
+                          :> Get '[HTML] NoContent
+
+
   , loginAuthOIDCRedirect :: mode
                           :- "login" :> "oidc" :> "redirect"
                           :> AuthProtect "session"

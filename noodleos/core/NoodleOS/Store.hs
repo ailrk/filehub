@@ -39,6 +39,7 @@ data CollectionName
   | Rooms          -- ^ a room's name → { grants, members (auth ids) }
   | RoomOccupants  -- ^ auth id → the room that user is in now (its name)
   | Avatars        -- ^ auth id → { version, jpeg (base64) }: the picture they uploaded
+  | TargetCredentials -- ^ target id → what signing in to it made (its plugin's to read): secret
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 
@@ -56,6 +57,7 @@ collectionTable = \case
   Rooms       -> "rooms"
   RoomOccupants -> "room_occupants"
   Avatars     -> "avatars"
+  TargetCredentials -> "target_credentials"
 
 
 -- | Documents by key.

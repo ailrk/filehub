@@ -5,7 +5,7 @@ module Main (main) where
 
 import Control.Concurrent.STM
 import Control.Exception (try)
-import Control.Monad (void)
+import Control.Monad (forM_, void)
 import Data.Aeson (Value(..), object, (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Key qualified as Key
@@ -47,7 +47,8 @@ withWorld k = do
     atomically (writeTVar fake.port port)
     manager <- newManager defaultManagerSettings
     env0 <- newEnv manager
-    let env = env0 { base = "http://127.0.0.1:" <> show port, chunkSize = 256 * 1024 }
+    let here = "http://127.0.0.1:" <> show port
+        env = env0 { base = here, chunkSize = 256 * 1024, signInAt = (here <> "/auth", here <> "/token") }
     creds <- credentialsFile port "user" (authorizedUser port "good")
     k World { fake, env, port, creds }
 
@@ -316,6 +317,39 @@ tests = hspec do
         readTVarIO w.fake.issued `shouldReturn` (issuedBefore + 1)
 
   describe "the program" do
+    it "signs in from noodleOS: an address to sign in at, then a credential for what comes back" do
+      withWorld \w -> do
+        client <- credentialsFile w.port "client" (object [ "installed" .= object [ "client_id" .= ("cid" :: Text), "client_secret" .= ("secret" :: Text) ] ])
+        let settings = object [ "client" .= client ]
+            redirect = "http://localhost:5000/targets/t1/signed-in" :: Text
+            begin = ok w "auth/begin" [ "config" .= settings, "redirect" .= redirect ] >>= \v -> case field "url" v of
+              Just (String url) -> pure url
+              other -> fail (show other)
+            stateOf url = T.takeWhile (/= '&') (snd (T.breakOnEnd "state=" url))
+            finish query = fst <$> request w "auth/finish" [ "config" .= settings, "query" .= object query ] []
+        -- With a client and nobody signed in, opening says what's needed.
+        Left needs <- openWith w [ "client" .= client ]
+        needs.kind `shouldBe` "sign_in"
+        url <- begin
+        forM_ [ "/auth?", "client_id=cid", "redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Ftargets%2Ft1%2Fsigned-in", "code_challenge=", "access_type=offline" ] \part ->
+          (part, part `T.isInfixOf` url) `shouldBe` (part, True)
+        -- An answer that isn't this sign-in's is refused, and ends it.
+        Left wrong <- finish [ "code" .= ("the-code" :: Text), "state" .= ("someone-else" :: Text) ]
+        wrong.kind `shouldBe` "denied"
+        Left over <- finish [ "code" .= ("the-code" :: Text), "state" .= stateOf url ]
+        T.unpack over.message `shouldContain` "no sign-in was under way"
+        -- Google's refusal, and its code traded for the credential.
+        url2 <- begin
+        Left refused <- finish [ "error" .= ("access_denied" :: Text), "state" .= stateOf url2 ]
+        T.unpack refused.message `shouldContain` "access_denied"
+        url3 <- begin
+        Right answer <- finish [ "code" .= ("the-code" :: Text), "state" .= stateOf url3 ]
+        Just credential <- pure (field "credential" answer)
+        field "refresh_token" credential `shouldBe` Just (String "good")
+        -- Which opens the target, handed back by noodleOS.
+        Right opened <- fst <$> request w "target/open" [ "config" .= settings, "credential" .= credential ] []
+        field "name" opened `shouldBe` Just (String "My Drive")
+
     it "speaks the protocol on stdin and stdout" do
       -- cabal puts it on PATH; Setup (Nix) leaves it where it was built.
       onPath <- findExecutable "noodleos-gdrive"

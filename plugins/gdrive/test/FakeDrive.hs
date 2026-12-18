@@ -135,8 +135,13 @@ app f req respond = do
   where
     token body = do
       let form' = parseSimpleQuery body
-      case lookup "refresh_token" form' of
-        Just "revoked" -> pure (json status400 (object [ "error" .= ("invalid_grant" :: Text), "error_description" .= ("Token has been expired or revoked." :: Text) ]))
+      case (lookup "grant_type" form', lookup "refresh_token" form') of
+        -- A sign-in's code, traded for a refresh token: the right code, with the verifier that goes with it.
+        (Just "authorization_code", _)
+          | lookup "code" form' == Just "the-code", Just v <- lookup "code_verifier" form', not (BS.null v) ->
+              pure (json status200 (object [ "access_token" .= ("first" :: Text), "refresh_token" .= ("good" :: Text), "expires_in" .= (3600 :: Int) ]))
+          | otherwise -> pure (json status400 (object [ "error" .= ("invalid_grant" :: Text) ]))
+        (_, Just "revoked") -> pure (json status400 (object [ "error" .= ("invalid_grant" :: Text), "error_description" .= ("Token has been expired or revoked." :: Text) ]))
         _ -> do
           tok <- atomically do
             n <- (+ 1) <$> readTVar f.issued
