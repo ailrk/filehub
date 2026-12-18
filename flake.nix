@@ -20,6 +20,10 @@
               noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
                 (hfinal.callPackage ./plugins/gdrive/default.nix {});
 
+              # Optional: SFTP as a backend plugin. Its tests run OpenSSH's sftp-server,
+              # where there is one; it needs `ssh` on its PATH when it runs.
+              noodleos-sftp = hfinal.callPackage ./plugins/sftp/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -57,6 +61,9 @@
 
         noodleos-gdrive =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gdrive;
+
+        noodleos-sftp =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-sftp;
         };
 
       perSystem = system:
@@ -86,6 +93,7 @@
             default = noodleos;
             noodleos = pkgs.noodleos;
             noodleos-gdrive = pkgs.noodleos-gdrive;
+            noodleos-sftp = pkgs.noodleos-sftp;
           };
         };
     in

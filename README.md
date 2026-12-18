@@ -226,7 +226,7 @@ noodleOS checks every answer: a path outside the folder asked about, a name that
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
-The plugins noodleOS ships are in [`plugins/`](plugins): Google Drive, below.
+The plugins noodleOS ships are in [`plugins/`](plugins): Google Drive and SFTP, below.
 In Haskell, the [`noodleos-sidecar`](noodleos-sidecar) library has the protocol and a
 runtime (`NoodleOS.Sidecar.Plugin`): give it the handshake answer and a handler, and it
 does the framing, concurrency and streaming.
@@ -283,6 +283,33 @@ services.noodleos.main = {
   gdrive.targets = [ { credentials = "/var/lib/noodleos/gdrive.json"; } ];
 };
 ```
+
+### SFTP
+
+SFTP is a backend plugin, [`noodleos-sftp`](plugins/sftp): a folder on a machine reached
+over SSH. Build it with `nix build .#noodleos-sftp` (or `cabal build exe:noodleos-sftp`).
+
+```toml
+[[backend_plugin]]
+type    = "sftp"
+command = ["/path/to/noodleos-sftp"]
+env     = ["SSH_AUTH_SOCK"]          # if keys come from an agent
+
+[[target]]
+type     = "sftp"
+host     = "files.example.com"       # or a Host from ~/.ssh/config
+user     = "ann"                     # optional
+port     = "2222"                    # optional
+folder   = "/srv/files"              # optional: the home folder otherwise
+identity = "/etc/noodleos/id_ed25519"  # optional: a private key file
+```
+
+The plugin runs `ssh` (it must be on the PATH) for each target, as whoever runs noodleOS,
+with their keys, known hosts and `~/.ssh/config`. Sign-in is by key only: `ssh` is never
+asked for a password, and it refuses a host whose key it doesn't know yet, so connect
+once by hand first (`ssh ann@files.example.com`) to accept it. The connection is made
+when first needed and again if it drops. Links show as what they point to; uploads are
+written beside the file and put in place when whole, where the server can do that.
 
 ### Login
 

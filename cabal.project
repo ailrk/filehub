@@ -2,3 +2,4 @@ multi-repl: True
 packages: noodleos
           noodleos-sidecar
           plugins/gdrive
+          plugins/sftp
