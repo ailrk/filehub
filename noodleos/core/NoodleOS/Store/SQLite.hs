@@ -89,10 +89,12 @@ migrations =
     <> [ "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
   , [ "CREATE TABLE logins (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)" ]
   , [ table Users ]
-  , [ table Desktops ]
+  , [ "CREATE TABLE desktops (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)" ]
     -- Users were once in the config too (`logins` remembered their password
     -- hashes); now everyone is in `users`.
   , [ "DROP TABLE logins" ]
+    -- Shared desktops became rooms.
+  , [ "ALTER TABLE desktops RENAME TO rooms" ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

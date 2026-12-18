@@ -1,7 +1,12 @@
-// Users and what they may do: noodleOS's admin plugin. Built in, and sent
-// only to admins (the server refuses its requests from anyone else anyway).
-// It talks to /admin/state, PUT /admin/users, DELETE /admin/users/<id>,
-// POST /admin/users/<id>/logout and PUT /admin/desktop (NoodleOS.Server.Admin).
+// The Users tool: who's here, and the rooms. Built in, wherever there are logins.
+//
+// Everyone sees the people and the rooms, and can make a room, ask to join
+// one, and let in someone who asks (/people, PUT /room, PUT /room/requests:
+// NoodleOS.Server.People). An admin also manages users and what each may do
+// (/admin/state, PUT /admin/users, DELETE /admin/users/<id>,
+// POST /admin/users/<id>/logout, PUT /admin/room: NoodleOS.Server.Admin).
+// What the page shows an admin is only a convenience: the server refuses
+// those requests from anyone else.
 (() => {
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -37,7 +42,10 @@
   function open(ui) {
     const win = ui.window({ title: 'Users', width: 680, height: 560 });
     win.body.classList.add('users-tool');
-    let state = { users: [], people: [], providers: [], authPlugins: [], targets: [], rights: [] };
+    // `here`: what everyone sees. `state`: what an admin manages (empty for anyone else).
+    let here = { me: '', admin: false, people: [], requests: [] };
+    let state = { users: [], providers: [], authPlugins: [], targets: [], rights: [] };
+    let tab = 'people';
 
     const send = async (method, path, body) => {
       const r = await ui.fetch(path, {
@@ -48,10 +56,19 @@
       if (!r.ok) throw new Error((await r.text()) || `Request failed (${r.status})`);
       return r.json();
     };
+    const load = async () => {
+      here = await send('GET', '/people');
+      if (here.admin) state = await send('GET', '/admin/state');
+    };
+    // Do something, then show how things stand now.
     const act = async (fn) => {
-      try { state = await fn(); render(); }
+      try { await fn(); await load(); render(); }
       catch (e) { ui.notify(e.message, 'error'); }
     };
+    const avatar = name =>
+      h('span', { class: 'users-avatar', style: `--avatar-hue:${hueOf(name)}`, title: name }, name.trim().slice(0, 1).toUpperCase());
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const personOf = id => here.people.find(p => p.id === id);
     const section = (iconName, title, ...kids) =>
       h('section', { class: 'users-section' }, h('h3', { class: 'settings-section-title' }, icon(iconName), title), ...kids);
 
@@ -118,9 +135,9 @@
       remove.onclick = () => {
         if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
       };
-      return h('div', { class: 'users-card' },
+      return h('div', { class: 'users-card', 'data-search': [draft.name, draft.email, draft.provider].filter(Boolean).join(' ') },
         h('div', { class: 'users-card-head' },
-          h('span', { class: 'users-avatar', style: `--avatar-hue:${hueOf(draft.name)}` }, draft.name.trim().slice(0, 1).toUpperCase()),
+          avatar(draft.name),
           h('div', { class: 'users-who' },
             h('div', { class: 'users-name', title: draft.name }, draft.name),
             h('div', { class: 'users-login' }, ...(draft.email
@@ -169,42 +186,135 @@
       return h('div', { class: 'users-new' }, name, how, secret, provider, add);
     };
 
-    // --- Shared desktops ------------------------------------------------------
-    // Everyone on the same shared desktop has the same windows, Home and
-    // workspaces, and sees where the others are. A name puts someone on one
-    // (the same name for those who share it); no name is their own desktop.
-    const desktops = () => {
-      const names = [...new Set(state.people.map(p => p.desktop).filter(Boolean))].sort();
-      const row = (person) => {
-        const field = h('input', { class: 'form-control', value: person.desktop ?? '', placeholder: 'Their own desktop', list: 'noodleos-desktop-names' });
-        field.onchange = () => act(() => send('PUT', '/admin/desktop', { id: person.id, desktop: field.value.trim() || null }));
-        return h('label', { class: 'users-desktop' }, h('span', { title: person.name }, person.name), field);
-      };
-      return section('bx-desktop', 'Shared desktops',
-        h('p', { class: 'settings-hint' },
-          'People on the same shared desktop have the same windows, Home and workspaces, and see where each other is. '
-          + 'Give those who share one the same name. What is open on it is open to all of them.'),
-        h('datalist', { id: 'noodleos-desktop-names' }, ...names.map(n => h('option', { value: n }))),
-        ...[...state.people].sort((a, b) => a.name.localeCompare(b.name)).map(row));
-    };
+    // --- Someone, as everyone sees them --------------------------------------
+    const personRow = (person) =>
+      h('div', { class: 'users-person', 'data-search': [person.name, person.room].filter(Boolean).join(' ') },
+        avatar(person.name),
+        h('span', { class: 'users-name', title: person.name }, person.name + (person.id === here.me ? ' (you)' : '')),
+        person.admin ? h('span', { class: 'users-tag' }, 'Admin') : null,
+        person.room ? h('span', { class: 'users-tag', title: 'The room they are in' }, icon('bx-door-open'), person.room) : null,
+        h('span', { class: 'users-online' + (person.online ? ' is-online' : ''), title: person.online ? 'Signed in now' : 'Not signed in' }));
 
-    const render = () => {
-      win.body.replaceChildren(
-        section('bx-group', `People (${state.users.length})`,
-          ...[...state.users].sort((a, b) => a.name.localeCompare(b.name)).map(userCard)),
+    const peopleTab = () => {
+      const people = [...here.people].sort(byName);
+      if (!here.admin) return [section('bx-group', `People (${people.length})`, ...people.map(personRow))];
+      const online = new Set(people.filter(p => p.online).map(p => p.id));
+      return [
         section('bx-user-plus', 'Add someone',
           h('p', { class: 'settings-hint' }, 'A new user can do nothing until given access.'),
           newUserForm()),
-        ...(state.people.length > 1 ? [desktops()] : []));
+        section('bx-group', `People (${state.users.length}, ${online.size} signed in)`,
+          ...[...state.users].sort(byName).map(userCard)),
+      ];
     };
 
+    // --- Rooms ----------------------------------------------------------------
+    // Everyone in a room has the same windows, Home and workspaces, and sees
+    // where the others are. Whoever names a new room is in it; anyone else
+    // asks, and someone already there lets them in.
+    const goTo = room => act(() => send('PUT', '/room', { room }));
+    const answer = (id, admit) => act(() => send('PUT', '/room/requests', { id, admit }));
+
+    const roomCard = (name, members, mine) => {
+      const asking = here.requests.filter(r => r.room === name);
+      const iAsked = asking.some(r => r.id === here.me);
+      const member = (person) => h('span', { class: 'users-member', title: person.name },
+        avatar(person.name), person.name,
+        here.admin && person.id !== here.me
+          ? h('button', { class: 'btn btn-icon btn-xs', title: `Take ${person.name} out of this room`, 'aria-label': `Take ${person.name} out of this room`,
+              onclick: () => act(() => send('PUT', '/admin/room', { id: person.id, room: null })) }, icon('bx-x'))
+          : null);
+      // An admin puts people in without their asking.
+      const outside = here.people.filter(p => p.room !== name).sort(byName);
+      const put = !here.admin || outside.length === 0 ? null
+        : h('select', { class: 'form-control users-room-put', 'aria-label': 'Put someone in this room' },
+            h('option', { value: '' }, 'Put someone in…'),
+            ...outside.map(p => h('option', { value: p.id }, p.name)));
+      if (put) put.onchange = () => put.value && act(() => send('PUT', '/admin/room', { id: put.value, room: name }));
+      return h('div', { class: 'users-card users-room' + (mine ? ' is-mine' : ''), 'data-search': [name, ...members.map(m => m.name)].join(' ') },
+        h('div', { class: 'users-card-head' },
+          h('span', { class: 'users-room-icon' }, icon('bx-door-open')),
+          h('div', { class: 'users-who' },
+            h('div', { class: 'users-name', title: name }, name),
+            h('div', { class: 'users-login' }, `${members.length} ${members.length === 1 ? 'person' : 'people'}` + (mine ? ' · you are here' : ''))),
+          mine ? h('button', { class: 'btn btn-sm', onclick: () => goTo(null) }, 'Leave')
+            : iAsked ? h('button', { class: 'btn btn-sm', title: 'Waiting for someone there to let you in', onclick: () => goTo(myRoom()) }, 'Asked · cancel')
+            : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, 'Ask to join')),
+        h('div', { class: 'users-members' }, ...members.map(member), put),
+        // Those in the room (and admins) answer who's asking.
+        ...asking.filter(r => r.id !== here.me && personOf(r.id)).map(r =>
+          h('div', { class: 'users-request' },
+            avatar(personOf(r.id).name),
+            h('span', { class: 'users-request-text' }, `${personOf(r.id).name} asks to join`),
+            h('button', { class: 'btn btn-sm', onclick: () => answer(r.id, false) }, 'Turn away'),
+            h('button', { class: 'btn btn-accent btn-sm', onclick: () => answer(r.id, true) }, 'Let in'))));
+    };
+
+    const myRoom = () => personOf(here.me)?.room ?? null;
+
+    const roomsTab = () => {
+      const rooms = new Map();
+      for (const p of [...here.people].sort(byName)) if (p.room) rooms.set(p.room, [...(rooms.get(p.room) ?? []), p]);
+      const names = [...rooms.keys()].sort((a, b) => (b === myRoom()) - (a === myRoom()) || a.localeCompare(b));
+      const name = h('input', { class: 'form-control', placeholder: 'Name of a new room', 'aria-label': 'Name of a new room', maxlength: 64 });
+      const make = h('button', { class: 'btn btn-accent' }, icon('bx-plus'), 'Make a room');
+      make.onclick = () => name.value.trim() && goTo(name.value.trim());
+      name.onkeydown = e => { if (e.key === 'Enter') make.click(); };
+      return [
+        section('bx-door-open', `Rooms (${names.length})`,
+          h('p', { class: 'settings-hint' },
+            'People in a room have the same windows, Home and workspaces, and see where each other is. '
+            + 'What is open in a room is open to everyone in it, so someone already there lets you in. '
+            + 'A room is gone when the last person leaves it.'),
+          h('div', { class: 'users-new' }, name, make),
+          ...(names.length === 0 ? [h('p', { class: 'users-note' }, 'No rooms yet.')] : names.map(n => roomCard(n, rooms.get(n), n === myRoom())))),
+      ];
+    };
+
+    // --- The window: tabs, a search, and the tab's content ----------------------
+    const search = h('input', { class: 'form-control users-search', type: 'search', placeholder: 'Search', 'aria-label': 'Search' });
+    const tabs = h('div', { class: 'users-tabs', role: 'tablist' });
+    const content = h('div', { class: 'users-content' });
+    const none = h('p', { class: 'users-note', hidden: true }, 'Nothing matches.');
+    win.body.append(h('div', { class: 'users-bar' }, tabs, search), content);
+
+    // Hide what the search doesn't match (the cards stay, with what was typed in them).
+    const filter = () => {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const items = [...content.querySelectorAll('[data-search]')];
+      for (const el of items) el.hidden = !words.every(w => el.dataset.search.toLowerCase().includes(w));
+      none.hidden = words.length === 0 || items.some(el => !el.hidden);
+    };
+    search.oninput = filter;
+
+    const render = () => {
+      const asking = here.requests.filter(r => r.id !== here.me).length;
+      const tabBtn = (id, iconName, label, count) => h('button',
+        { class: 'users-tab' + (tab === id ? ' is-active' : ''), role: 'tab', 'aria-selected': String(tab === id),
+          onclick: () => { tab = id; render(); } },
+        icon(iconName), label, count ? h('span', { class: 'users-count', title: `${count} asking to join` }, String(count)) : null);
+      tabs.replaceChildren(tabBtn('people', 'bx-group', 'People'), tabBtn('rooms', 'bx-door-open', 'Rooms', asking));
+      content.replaceChildren(...(tab === 'people' ? peopleTab() : roomsTab()), none);
+      filter();
+    };
+
+    // Rooms change under you (someone asks, someone leaves): look again now and
+    // then. Not while an admin has the people open: that would drop what's typed.
+    const poll = setInterval(async () => {
+      if (tab === 'people' && here.admin) return;
+      if (content.contains(document.activeElement)) return;
+      try { here = await send('GET', '/people'); render(); } catch { /* next time */ }
+    }, 5000);
+    const closed = win.onClose;
+    win.onClose = () => { clearInterval(poll); closed?.(); };
+
     win.show();
-    act(() => send('GET', '/admin/state'));
+    act(() => {});
   }
 
   window.noodleos.registerPlugin({
     name: 'Users',
-    description: 'For admins: add users, and say what each may do, in which folders.',
-    desktop: { label: 'Users', icon: 'bx-shield-quarter', run: open },
+    description: 'Who is here, and rooms to share a desktop in. For admins: add users, and say what each may do.',
+    desktop: { label: 'Users', icon: 'bx-group', run: open },
   });
 })();

@@ -24,7 +24,7 @@ import NoodleOS.Config.Options qualified as Config.Options
 import NoodleOS.Config.Toml qualified as Config.Toml
 import NoodleOS.State qualified as State
 import NoodleOS.Users qualified as Users
-import NoodleOS.Desktop qualified as Desktop
+import NoodleOS.Room qualified as Room
 import NoodleOS.Store (Store(..), allDocs)
 import NoodleOS.Store qualified as Store
 import NoodleOS.Store.SQLite qualified as Store.SQLite
@@ -229,7 +229,8 @@ main = Log.withColoredStdoutLogger \logger -> do
         [ (aid, (ver, st)) | (k, StoredWorkspace ver st) <- storedWorkspaces, Just aid <- [authIdFromKey k] ]
 
       presenceVar      <- newTVarIO map_empty
-      desktopsVar      <- liftIO (Desktop.loadDesktops (store.collection Store.Desktops)) >>= newTVarIO
+      roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
+      roomRequestsVar  <- newTVarIO map_empty
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
@@ -283,7 +284,8 @@ main = Log.withColoredStdoutLogger \logger -> do
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
         , presence          = presenceVar
-        , desktops          = desktopsVar
+        , rooms             = roomsVar
+        , roomRequests      = roomRequestsVar
         }
 
     -- Sessions that changed go to the state file every few seconds.

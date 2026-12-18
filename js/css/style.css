@@ -2334,17 +2334,58 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
              [data-ext="xml"]) { --kind: #2C9C9C; }
 
 /* ==========================================================================
-   Users tool (noodleos/data/admin.js): people, what each may do, shared desktops
+   Users tool (noodleos/data/users.js): people, rooms, and for admins what each may do
    ========================================================================== */
 .users-tool {
   display: flex;
   flex-direction: column;
-  gap: 22px;
   height: 100%;
+  font-size: 0.85rem;
+}
+.users-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.users-tabs { display: flex; gap: 4px; }
+.users-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.users-tab:hover { background: var(--hover); }
+.users-tab.is-active { color: var(--primary); background: color-mix(in srgb, var(--primary) 13%, transparent); font-weight: 600; }
+.users-count {
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  color: var(--on-primary);
+  background: var(--primary);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.1rem;
+  text-align: center;
+}
+.users-tool .users-search { flex: 1; }
+.users-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 0;
   box-sizing: border-box;
   padding: 18px;
   overflow: auto;
-  font-size: 0.85rem;
 }
 .users-tool .form-control { padding: 0.4rem 0.65rem; font-size: 0.85rem; min-width: 0; }
 .users-tool [hidden] { display: none; }
@@ -2439,6 +2480,49 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .users-new .form-control { flex: 1 1 130px; }
 .users-new .btn { gap: 4px; }
 
-.users-desktop { display: flex; align-items: center; gap: 10px; }
-.users-desktop span { flex: 0 0 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.users-desktop .form-control { flex: 1; }
+/* Someone, as everyone sees them */
+.users-person { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius); }
+.users-person:hover { background: var(--hover); }
+.users-person .users-avatar { width: 28px; height: 28px; font-size: 0.8rem; }
+.users-person .users-name { flex: 1; min-width: 0; font-weight: 500; }
+.users-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--background3);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.users-online { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.users-online.is-online { background: var(--primary); }
+
+/* Rooms */
+.users-room.is-mine { border-color: var(--primary); }
+.users-room-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  font-size: 1.2rem;
+}
+.users-members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.users-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 999px;
+  background: var(--background3);
+}
+.users-member .users-avatar,
+.users-request .users-avatar { width: 22px; height: 22px; font-size: 0.7rem; }
+.users-tool .users-room-put { flex: 0 1 160px; width: auto; }
+.users-request { display: flex; align-items: center; gap: 8px; }
+.users-request-text { flex: 1; min-width: 0; }

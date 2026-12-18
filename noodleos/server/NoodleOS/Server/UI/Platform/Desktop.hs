@@ -16,7 +16,7 @@ import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
 import NoodleOS.Session (lsCurrentDir, withSession, Session(..))
 import NoodleOS.Auth.Types (authIdKey)
-import NoodleOS.Desktop (documentFor)
+import NoodleOS.Room (documentFor)
 import NoodleOS.Server.UI.Platform.Common (sideBar)
 import NoodleOS.Sort (sortFiles)
 import NoodleOS.Session.Types (TargetView(..))

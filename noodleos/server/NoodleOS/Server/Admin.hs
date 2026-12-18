@@ -1,13 +1,13 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TupleSections #-}
--- | Managing users and their grants: what the admin plugin (data/admin.js)
--- talks to. Every request here is an admin's, or refused.
+-- | Managing users and their grants: the admin's part of the Users tool
+-- (data/users.js). Every request here is an admin's, or refused.
 module NoodleOS.Server.Admin
   ( adminState
   , adminPutUser
   , adminDeleteUser
   , adminLogoutUser
-  , adminSetDesktop
+  , adminSetRoom
   ) where
 
 import NoodleOS.Prelude
@@ -15,7 +15,7 @@ import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
-import NoodleOS.Desktop (setDesktop)
+import NoodleOS.Room (roomName, setRoom)
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
 import NoodleOS.Auth.Plugin (AuthManifest(..))
@@ -47,16 +47,11 @@ adminState sessionId _ = do
                        , "lastSeen" .= s.lastSeen, "current" .= s.current ]
   -- Where each user is signed in right now.
   signedIn <- map_fromList <$> for (map_keys users) \aid -> (aid,) . map shown <$> sessionsOf sessionId aid
-  desktops <- readTVarIO env.desktops
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
                  , "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
-        | (aid, u) <- map_toList users ]
-    -- Who is on which shared desktop (NoodleOS.Desktop).
-    , "people" .=
-        [ object [ "id" .= authIdKey aid, "name" .= u.name, "desktop" .= map_lookup aid desktops ]
         | (aid, u) <- map_toList users ]
     -- The OIDC providers a user can be made for.
     , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
@@ -150,20 +145,21 @@ adminDeleteUser key sessionId login = do
   when (Users.isLastAdmin users aid) do
     throwIO (HTTPError err400 { errBody = "This is the only admin: make someone else an admin first" })
   Users.removeUser aid
-  setDesktop aid Nothing
+  setRoom aid Nothing
   adminState sessionId login
 
 
--- | Put someone on a shared desktop (by its name: a new name makes one), or
--- with no name, back on their own. Their open tabs load it at once.
-adminSetDesktop :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
-adminSetDesktop sessionId login body = do
+-- | Put someone in a room without their asking (a new name makes one), or
+-- with no name, take them out of theirs. Their open tabs load it at once.
+adminSetRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
+adminSetRoom sessionId login body = do
   requireAdmin sessionId
-  (key, desktop) <- either (const (throwIO (HTTPError err400 { errBody = "Bad request" }))) pure
-    (parseEither (withObject "desktop" \o -> (,) <$> o .: "id" <*> o .:? "desktop") body)
-  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
-  when (maybe False ((> 64) . txt_length) desktop) (throwIO (HTTPError err400 { errBody = "That name is too long" }))
-  setDesktop aid desktop
+  (key, asked) <- either (const (throwIO (HTTPError err400 { errBody = "Bad request" }))) pure
+    (parseEither (withObject "room" \o -> (,) <$> o .: "id" <*> o .:? "room") body)
+  aid  <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  room <- for asked \raw ->
+    maybe (throwIO (HTTPError err400 { errBody = "A room needs a name, of at most 64 characters" })) pure (roomName raw)
+  setRoom aid room
   adminState sessionId login
 
 

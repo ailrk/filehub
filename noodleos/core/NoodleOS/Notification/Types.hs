@@ -63,7 +63,7 @@ data Notification
       { serverVersion :: Int
       , payload       :: Aeson.Value
       }
-  -- | The user's desktop is now another document (NoodleOS.Desktop): load it.
+  -- | The user's desktop is now another document (NoodleOS.Room): load it.
   | WorkspaceMoved
   -- | Who's in the workspace document now, and where (NoodleOS.Server.Presence).
   | PresenceChanged

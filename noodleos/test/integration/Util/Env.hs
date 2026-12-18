@@ -57,7 +57,8 @@ defaultEnv = do
   wsStatesVar    <- newTVarIO mempty
   presenceVar    <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
-  desktopsVar    <- newTVarIO mempty
+  roomsVar       <- newTVarIO mempty
+  roomRequestsVar <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
         Env
@@ -100,7 +101,8 @@ defaultEnv = do
           , pluginJsFiles     = []
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
-          , desktops          = desktopsVar
+          , rooms             = roomsVar
+          , roomRequests      = roomRequestsVar
           }
   pure env
 

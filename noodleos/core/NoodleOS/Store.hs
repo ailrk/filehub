@@ -36,7 +36,7 @@ data CollectionName
   | ActiveUsers    -- ^ auth id → who, since when
   | Workspaces     -- ^ auth id → { version, state }
   | Users          -- ^ auth id → a user made by an admin: name, password hash or email, grants
-  | Desktops       -- ^ auth id → the shared desktop that user is on (its name)
+  | Rooms          -- ^ auth id → the room that user is in (its name)
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 
@@ -51,7 +51,7 @@ collectionTable = \case
   ActiveUsers -> "active_users"
   Workspaces  -> "workspaces"
   Users       -> "users"
-  Desktops    -> "desktops"
+  Rooms       -> "rooms"
 
 
 -- | Documents by key.

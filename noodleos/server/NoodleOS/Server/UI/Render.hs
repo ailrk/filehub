@@ -160,7 +160,7 @@ runUIPartialUpdate1 sessionId targetId = \case
   UpdatePlugins -> do
     env     <- ask
     ps      <- readTVarIO env.plugins
-    jsFiles <- Session.pluginJsFilesFor sessionId
+    jsFiles <- Session.pluginJsFiles
     pure (Server.Desktop.pluginsDataEl ps jsFiles `with` [ hxSwapOOB True ])
 
 

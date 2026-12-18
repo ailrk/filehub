@@ -118,9 +118,11 @@ data Env = Env
     -- Workspace state store: latest (serverVersion, WorkspaceState JSON) per AuthId.
     -- Used by PUT /workspace/state to relay state across a user's sessions.
   , workspaceStates   :: TVar (Map AuthId (Int, Value))
-    -- Who is on which shared desktop (NoodleOS.Desktop): everyone on one has
-    -- its workspace document, not their own. Kept in the state file.
-  , desktops          :: TVar (Map AuthId Text)
+    -- Who is in which room (NoodleOS.Room): everyone in one has its
+    -- workspace document, not their own. Kept in the state file.
+  , rooms             :: TVar (Map AuthId Text)
+    -- Who is asking to be let into which room. In memory only.
+  , roomRequests      :: TVar (Map AuthId Text)
     -- Who's in each workspace document right now, by tab: when last heard
     -- from, and where they are (NoodleOS.Server.Presence). In memory only.
   , presence          :: TVar (Map AuthId (Map Text (UTCTime, Value)))

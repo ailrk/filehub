@@ -80,7 +80,7 @@ module NoodleOS.Session
   , flushSessions
   , restoreSession
   , sessionIsAdmin
-  , pluginJsFilesFor
+  , pluginJsFiles
   , endSessionsOf
   , requireAdmin
   , isHome
@@ -121,7 +121,7 @@ import NoodleOS.Notification.Notifier (newNotifier)
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Access (Access(..), Users, accessFor, denied, guardStorage, isAdmin)
 import NoodleOS.Env qualified as Env
-import NoodleOS.AdminPlugin (adminPluginFile)
+import NoodleOS.UsersPlugin (usersPluginFile)
 import NoodleOS.Plugin (PluginJsFile)
 import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Session.Persist qualified as Persist
@@ -505,14 +505,13 @@ sessionIsAdmin sessionId = do
     pure (isAdmin (Env.hasNoLogin env) users s.authId)
 
 
--- | The JS plugins a session's page loads: everyone's, and for an admin (where
--- there are logins at all) the built-in admin plugin.
-pluginJsFilesFor :: SessionId -> NoodleOS [PluginJsFile]
-pluginJsFilesFor sessionId = do
+-- | The JS plugins a page loads: the ones added, and where there are logins
+-- the built-in Users tool.
+pluginJsFiles :: NoodleOS [PluginJsFile]
+pluginJsFiles = do
   env   <- ask
   files <- Env.allPluginJsFiles env
-  admin <- sessionIsAdmin sessionId
-  pure (files <> [ adminPluginFile | admin && not (Env.hasNoLogin env) ])
+  pure (files <> [ usersPluginFile | not (Env.hasNoLogin env) ])
 
 
 -- | Only an admin goes on.

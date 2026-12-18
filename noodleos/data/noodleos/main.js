@@ -16,6 +16,7 @@ import * as Home from './hdesktop/home.js';
 import * as Editor from './hdesktop/editor.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
+import * as Plugins from './hdesktop/pluginLaunch.js';
 import * as WorkspaceStore from './workspace/browser.js';
 import * as Doc from './workspace/doc.js';
 import Viewer, { setWindowProvider } from './viewer.js';
@@ -200,7 +201,16 @@ function onActionClick(e) {
         case 'settings-window':
             openSettingsWindow();
             break;
+        case 'people-window':
+            openPeopleWindow();
+            break;
     }
+}
+/** The Users tool (built in where there are logins: noodleos/data/users.js). */
+function openPeopleWindow() {
+    const tool = Plugins.desktopTools().find(t => t.pluginName === 'Users');
+    if (tool)
+        Plugins.launchTool(tool);
 }
 function handleToggleSidebar() {
     document.getElementById('index')?.classList.toggle('sidebar-collapsed');

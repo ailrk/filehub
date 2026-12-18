@@ -642,13 +642,23 @@ function renderPresence() {
     if (!presenceEl)
         return;
     const peers = Presence.peers();
-    // The taskbar: everyone; those in another workspace are dimmed.
+    // The taskbar: everyone; those in another workspace are dimmed. Then a way
+    // to the Users tool, which says who each of them is.
     presenceEl.replaceChildren(...peers.map(peer => {
         const el = Presence.avatar(peer, whereabouts(peer));
         el.classList.toggle('presence-elsewhere', peer.workspace !== activeWorkspaceId);
         el.addEventListener('click', () => goTo(peer));
         return el;
     }));
+    if (peers.length > 0) {
+        const people = document.createElement('button');
+        people.className = 'noodleos-taskbar-panel-btn tooltip';
+        people.setAttribute('data-action', 'people-window');
+        people.setAttribute('data-tooltip', "Who's here");
+        people.setAttribute('aria-label', "Who's here");
+        people.innerHTML = '<i class="bx bx-group"></i>';
+        presenceEl.appendChild(people);
+    }
     // Titlebars: those with the window in front.
     for (const [id, mw] of windows) {
         const titlebar = mw.handle.root.querySelector('.noodleos-window-titlebar');

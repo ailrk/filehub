@@ -13,7 +13,7 @@ import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Auth.Types (authIdKey)
-import NoodleOS.Desktop (documentFor, sessionsOn)
+import NoodleOS.Room (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Handler (ConfirmLogin)
@@ -48,7 +48,7 @@ putPresence sessionId _ body = do
       when (txt_null form.tab || txt_length form.tab > 64) (throwIO (HTTPError err400 { errBody = "Bad presence" }))
       now  <- liftIO time_now
       name <- displayNameOf aid
-      -- The room is the document: a shared desktop's, for everyone on it.
+      -- Who sees whom goes by the document: a room's, for everyone in it.
       document <- documentFor aid
       let here = object
             [ "tab" .= form.tab, "user" .= authIdKey aid, "name" .= name, "browser" .= maybe "A browser" browserOf s.userAgent

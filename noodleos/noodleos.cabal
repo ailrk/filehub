@@ -4,8 +4,8 @@ version:                  0.1.3.0
 author: Ailrk
 maintainer:               jimmy@ailrk.com
 build-type:               Simple
--- Compiled in (NoodleOS.AdminPlugin): listed so that a change rebuilds.
-extra-source-files:       data/admin.js
+-- Compiled in (NoodleOS.UsersPlugin): listed so that a change rebuilds.
+extra-source-files:       data/users.js
 data-files:               data/**/*.css
                           data/**/*.js
                           data/**/*.png
@@ -223,7 +223,7 @@ library noodleos-core
                           NoodleOS.Auth.Plugin
                           NoodleOS.Auth.Simple
                           NoodleOS.Auth.Types
-                          NoodleOS.Desktop
+                          NoodleOS.Room
                           NoodleOS.Backend
                           NoodleOS.Backend.Types
                           NoodleOS.Backend.File
@@ -234,7 +234,7 @@ library noodleos-core
                           NoodleOS.Access
                           NoodleOS.Access.Types
                           NoodleOS.Users
-                          NoodleOS.AdminPlugin
+                          NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
                           NoodleOS.Sidecar.Client
                           NoodleOS.Backend.Sidecar
@@ -331,6 +331,7 @@ library noodleos-server
                           NoodleOS.Server.Workspace
                           NoodleOS.Server.Presence
                           NoodleOS.Server.Admin
+                          NoodleOS.Server.People
 
 
 library noodleos-templates

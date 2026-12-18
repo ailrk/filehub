@@ -357,9 +357,10 @@ checked", never as a yes. Auth plugins are set in the config file only.
 ### Users and permissions
 
 **Admins** may do everything, and they manage everyone else. The first is made with the
-setup secret (see Login); an admin has a **Users** tool on the Home desktop to add users,
-make others admins, and say what each may do. Users and their grants are kept in the state
-file.
+setup secret (see Login). Everyone has a **Users** tool on the Home desktop: it lists who's
+here (with a search) and the rooms (see [The desktop](#the-desktop)). For an admin it's also
+where users are added, made admins, and given what each may do. Users and their grants are
+kept in the state file.
 
 A user can do nothing until granted something. A grant names a target, a folder in it, and
 rights that hold there and below:
@@ -440,12 +441,14 @@ the same desktop; when login is configured, it also follows you to other devices
 window's title bar has a small badge saying whether it's local to the tab, synced, or
 offline and catching up.
 
-Everyone has a desktop of their own. An admin can also put people on a **shared desktop**
-(the Users tool, under "Shared desktops": give those who share one the same name). They then
-have the same windows, Home and workspaces, changing live for all of them. What's open on a
-shared desktop is open to everyone on it, a file's text in the editor included, whatever
-their own grants: share one only among people who may see the same things. Taken off it,
-someone is back on their own desktop as they left it.
+Everyone has a desktop of their own. People can also share one, in a **room** (the Users
+tool, under Rooms). Name a new room and you're in it; to join one that exists you ask, and
+someone already in it lets you in. Everyone in a room has the same windows, Home and
+workspaces, changing live for all of them. What's open in a room is open to everyone in it,
+a file's text in the editor included, whatever their own grants: let in only people who may
+see the same things. Leave, and you're back on your own desktop as you left it. A room is
+gone, with what was on it, when the last person leaves. An admin can put anyone in a room or
+take them out.
 
 With login configured, you also see who else has the desktop open and where they are. Each
 other person, tab or device is a small coloured circle on the taskbar; hover it for the

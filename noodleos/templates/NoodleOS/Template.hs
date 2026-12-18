@@ -66,7 +66,7 @@ makeTemplateContext sessionId targetId = do
   needsSetup        <- Users.needsSetup
   oidcAuthProviders <- asks (.oidcAuthProviders)
   plugins           <- readTVarIO =<< asks (.plugins)
-  pluginJsFiles     <- Session.pluginJsFilesFor sessionId
+  pluginJsFiles     <- Session.pluginJsFiles
 
   withSession sessionId \s -> do
     display       <- getDisplay s

@@ -23,6 +23,7 @@ import * as Home from './hdesktop/home.js';
 import * as Editor from './hdesktop/editor.js';
 import * as NodeGraph from './hdesktop/nodeGraph.js';
 import * as Workspace from './hdesktop/workspace.js';
+import * as Plugins from './hdesktop/pluginLaunch.js';
 import * as WorkspaceStore from './workspace/browser.js';
 import * as Doc from './workspace/doc.js';
 import type { Live, WindowFields } from './workspace/doc.js';
@@ -209,7 +210,15 @@ function onActionClick(e: MouseEvent): void {
     case 'toggle-sidebar': handleToggleSidebar();  break;
     case 'debug-window':    openDebugWindow();        break;
     case 'settings-window': openSettingsWindow();     break;
+    case 'people-window':   openPeopleWindow();       break;
   }
+}
+
+
+/** The Users tool (built in where there are logins: noodleos/data/users.js). */
+function openPeopleWindow(): void {
+  const tool = Plugins.desktopTools().find(t => t.pluginName === 'Users');
+  if (tool) Plugins.launchTool(tool);
 }
 
 

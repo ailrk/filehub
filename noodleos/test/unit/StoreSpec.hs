@@ -84,6 +84,6 @@ spec = describe "NoodleOS.Store.SQLite" do
     s2.close
     conn <- Sqlite.open path
     Sqlite.query_ conn "PRAGMA auto_vacuum" `shouldReturn` [Sqlite.Only (1 :: Int)]   -- FULL
-    Sqlite.query_ conn "PRAGMA user_version" `shouldReturn` [Sqlite.Only (5 :: Int)]
+    Sqlite.query_ conn "PRAGMA user_version" `shouldReturn` [Sqlite.Only (6 :: Int)]
     Sqlite.close conn
     removeFile path

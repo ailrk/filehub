@@ -616,7 +616,30 @@ data Api mode = Api
                           :> ReqBody '[JSON] Aeson.Value
                           :> Post '[JSON] Aeson.Value
 
-  -- Users and grants, for admins (the admin plugin's API).
+  -- Who's here and the rooms, for everyone signed in (the Users tool).
+  , peopleState           :: mode
+                          :- "people"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  -- Go to a room (made if nobody's in it, asked if someone is), or leave.
+  , putRoom               :: mode
+                          :- "room"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
+
+  -- Let someone who asked into the room, or turn them away.
+  , answerRoomRequest     :: mode
+                          :- "room" :> "requests"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
+
+  -- Users and grants, for admins (the Users tool's admin part).
   , adminState            :: mode
                           :- "admin" :> "state"
                           :> AuthProtect "session"
@@ -636,9 +659,9 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
 
-  -- Put someone on a shared desktop, or back on their own.
-  , adminSetDesktop       :: mode
-                          :- "admin" :> "desktop"
+  -- Put someone in a room, or take them out of theirs.
+  , adminSetRoom          :: mode
+                          :- "admin" :> "room"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> ReqBody '[JSON] Aeson.Value

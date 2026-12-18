@@ -37,6 +37,7 @@ import NoodleOS.QQ qualified
 import NoodleOS.Routes (Api (..))
 import NoodleOS.Routes qualified as Routes
 import NoodleOS.Server.Admin qualified
+import NoodleOS.Server.People qualified
 import NoodleOS.Server.File qualified
 import NoodleOS.Server.Login qualified
 import NoodleOS.Server.Notification qualified
@@ -145,7 +146,10 @@ server env = Api
   , adminState                = NoodleOS.Server.Admin.adminState
   , adminPutUser              = NoodleOS.Server.Admin.adminPutUser
   , adminLogoutUser           = NoodleOS.Server.Admin.adminLogoutUser
-  , adminSetDesktop           = NoodleOS.Server.Admin.adminSetDesktop
+  , adminSetRoom              = NoodleOS.Server.Admin.adminSetRoom
+  , peopleState               = NoodleOS.Server.People.peopleState
+  , putRoom                   = NoodleOS.Server.People.putRoom
+  , answerRoomRequest         = NoodleOS.Server.People.answerRoomRequest
   , adminDeleteUser           = NoodleOS.Server.Admin.adminDeleteUser
   , healthz                   = healthz
   , settingsPanel             = NoodleOS.Server.Settings.settingsPanel

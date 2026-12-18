@@ -14,12 +14,12 @@ import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session (SessionId, Session(..), withSession)
 import NoodleOS.WorkspaceDoc (mergeStored)
 import Control.Monad.Reader (ask, asks)
-import NoodleOS.Desktop (documentFor, sessionsOn)
+import NoodleOS.Room (documentFor, sessionsOn)
 import Servant (err403, err409, errBody)
 
 
--- | The workspace document of the session's user: their own, or the shared
--- desktop's they're on (NoodleOS.Desktop). `doc` names which, so a browser
+-- | The workspace document of the session's user: their own, or their
+-- room's (NoodleOS.Room). `doc` names which, so a browser
 -- keeps each apart.
 getWorkspaceState :: SessionId -> ConfirmLogin -> NoodleOS Aeson.Value
 getWorkspaceState sessionId _ = do
