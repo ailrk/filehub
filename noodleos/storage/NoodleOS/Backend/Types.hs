@@ -16,8 +16,7 @@ import NoodleOS.Prelude
 import Data.ClientPath (Root)
 import Data.DiskUsage (DiskUsage)
 import Data.Typeable (Typeable)
-import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Storage (Storage)
+import NoodleOS.Storage (MonadStorage, Storage)
 import Log (MonadLog)
 import Target.Types (IsTarget(..))
 import Text.Debug (Debug)
@@ -33,8 +32,8 @@ data Backend a = Backend
   , initialize   :: forall m. (MonadLog m, MonadIO m) => Config a -> m (Target a)
   , root         :: Target a -> Root                           -- ^ every path of the target is under it
   , display      :: Target a -> TargetDisplay
-  , storage      :: Target a -> Storage NoodleOS
-  , usage        :: Target a -> NoodleOS (Maybe DiskUsage)       -- ^ how full it is, if that can be known
+  , storage      :: forall m. MonadStorage m => Target a -> Storage m
+  , usage        :: forall m. MonadStorage m => Target a -> m (Maybe DiskUsage)   -- ^ how full it is, if that can be known
   , capabilities :: Capabilities
   }
 

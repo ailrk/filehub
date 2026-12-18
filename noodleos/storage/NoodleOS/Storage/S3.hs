@@ -41,12 +41,11 @@ import Data.File (File (..), FileType (..), FileInfo, FileWithContent, FileConte
 import Data.List (sort)
 import Data.List.NonEmpty qualified as NonEmpty
 import NoodleOS.Error (Error'(InvalidPath, CopyError, S3Error, FileExists), NoodleOSError(NoodleOSError))
-import NoodleOS.Storage (invalidFileName)
+import NoodleOS.Storage (MonadStorage, invalidFileName)
 import NoodleOS.Storage.CacheKey (CacheKind, storageKey)
 import Network.HTTP.Types.Status (statusCode)
 import Network.URI.Encode qualified as URI.Encode
 import Amazonka qualified as AWS
-import NoodleOS.Monad (NoodleOS)
 import Log (logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
@@ -92,7 +91,7 @@ createCacheKey :: forall s a . CacheKind s a => TargetId -> Builder -> CacheKey 
 createCacheKey targetId = storageKey @s "s3" [Target.targetIdBuilder targetId]
 
 
-get :: Target S3 -> AbsPath -> NoodleOS FileInfo
+get :: MonadStorage m => Target S3 -> AbsPath -> m FileInfo
 get (s3@S3Backend { targetId }) path = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -137,7 +136,7 @@ get (s3@S3Backend { targetId }) path = do
 
 -- | Because S3 doesn't have real directory, we need to list all keys in the
 -- bucket and check if the file path is prefix of any key.
-isDirectory :: Target S3 -> AbsPath -> NoodleOS Bool
+isDirectory :: MonadStorage m => Target S3 -> AbsPath -> m Bool
 isDirectory s3@S3Backend { targetId } filePath = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -157,11 +156,11 @@ isDirectory s3@S3Backend { targetId } filePath = do
 
 
 
-readStream :: Target S3
+readStream :: MonadStorage m => Target S3
            -> FileInfo
            -> Maybe Integer -- ^ Offest
            -> Maybe Integer -- ^ Max Bytes
-           -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+           -> m (ConduitT () ByteString (ResourceT IO) ())
 readStream s3 file mOff mMax = do
   let bucket  = BucketName s3.bucket
       key     = ObjectKey (toS3Key file.path)
@@ -186,7 +185,7 @@ readStream s3 file mOff mMax = do
     conduit
 
 
-new :: Target S3 -> AbsPath -> NoodleOS FileInfo
+new :: MonadStorage m => Target S3 -> AbsPath -> m FileInfo
 new s3@S3Backend { targetId } path = do
   write s3 $ defaultFileWithContent
     { path     = path
@@ -200,7 +199,7 @@ new s3@S3Backend { targetId } path = do
   pure file
 
 
-write :: Target S3 -> FileWithContent -> NoodleOS ()
+write :: MonadStorage m => Target S3 -> FileWithContent -> m ()
 write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
   LockManager.withLock (LockManager.mkLockKey path) do
     case content of
@@ -221,13 +220,13 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
       FileContentDir _ -> pure ()
       FileContentNull -> pure ()
   where
-    invalidatePath :: AbsPath -> NoodleOS ()
+    invalidatePath :: MonadStorage m => AbsPath -> m ()
     invalidatePath p = do
       cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo   targetId (coerce Builder.string8 p)))
       cacheDelete (SomeCacheKey (createCacheKey @"dir"         @[FileInfo] targetId (Builder.string8 (coerce takeDirectory p))))
       cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer    targetId ""))
 
-    writePutObject :: AbsPath -> RequestBody -> NoodleOS ()
+    writePutObject :: MonadStorage m => AbsPath -> RequestBody -> m ()
     writePutObject filePath body =
       let bucket  = BucketName s3.bucket
           key     = ObjectKey (toS3Key filePath)
@@ -235,7 +234,7 @@ write s3@S3Backend { targetId } File { content, mimetype, size = mSize, path } =
                       (Amazonka.newPutObject bucket key body) :: PutObject
        in void $ send s3.env request
 
-    writeMultipart :: ConduitT () ByteString (ResourceT IO) () -> NoodleOS ()
+    writeMultipart :: MonadStorage m => ConduitT () ByteString (ResourceT IO) () -> m ()
     writeMultipart conduit = do
       let bucket   = BucketName s3.bucket
           key      = ObjectKey (toS3Key path)
@@ -325,7 +324,7 @@ chunking chunkSize = flip fix (1, ChunkBuilder (Builder.byteString bs_empty) 0)
             rec (idx, combined)
 
 
-mv :: Target S3 -> [(AbsPath, AbsPath)] -> NoodleOS ()
+mv :: MonadStorage m => Target S3 -> [(AbsPath, AbsPath)] -> m ()
 mv _ [] = throwIO (NoodleOSError CopyError "Nothing to copy")
 mv s3@S3Backend { targetId } cpPairs = do
   let pairs = sort cpPairs
@@ -342,13 +341,13 @@ mv s3@S3Backend { targetId } cpPairs = do
         Just _ -> do
           cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId (Builder.string8 (coerce takeDirectory src))))
           cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] targetId (Builder.string8 (coerce takeDirectory dst))))
-          coerce delete' s3 src
+          delete' s3 src
         Nothing -> do
           logAttention_ (txt_pack $ "[s3cp01] S3 copy failed for " <> coerce src)
           throwIO (NoodleOSError S3Error "S3 copy failed")
 
 
-rename :: Target S3 -> AbsPath -> String -> NoodleOS ()
+rename :: MonadStorage m => Target S3 -> AbsPath -> String -> m ()
 rename s3 oldPath newName = do
   for_ (invalidFileName newName) \why -> throwIO (NoodleOSError InvalidPath why)
   let dir     = coerce takeDirectory oldPath
@@ -363,18 +362,18 @@ rename s3 oldPath newName = do
 
 
 -- | Whether an object with this key exists.
-exists :: Target S3 -> AbsPath -> NoodleOS Bool
+exists :: MonadStorage m => Target S3 -> AbsPath -> m Bool
 exists s3 path = (True <$ get s3 path) `catch` \case
   NoodleOSError InvalidPath _ -> pure False
   e                          -> throwIO e
 
 
-delete :: Target S3 -> AbsPath -> NoodleOS ()
+delete :: MonadStorage m => Target S3 -> AbsPath -> m ()
 delete s3 filePath = LockManager.withLock (LockManager.mkLockKey filePath) do
   delete' s3 filePath
 
 
-delete' :: Target S3 -> AbsPath -> NoodleOS ()
+delete' :: MonadStorage m => Target S3 -> AbsPath -> m ()
 delete' s3@S3Backend { targetId } filePath = do
   let bucket = BucketName s3.bucket
       key    = ObjectKey (toS3Key filePath)
@@ -384,7 +383,7 @@ delete' s3@S3Backend { targetId } filePath = do
   cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer targetId ""))
 
 
-ls :: Target S3 -> AbsPath -> NoodleOS [FileInfo]
+ls :: MonadStorage m => Target S3 -> AbsPath -> m [FileInfo]
 ls s3@S3Backend { targetId } filePath = do
     mCached <- cacheLookup cacheKey
     case mCached of
@@ -449,7 +448,7 @@ ls s3@S3Backend { targetId } filePath = do
 
 
 
-getBucketSize :: Target S3 -> NoodleOS Integer
+getBucketSize :: MonadStorage m => Target S3 -> m Integer
 getBucketSize s3@S3Backend { targetId } = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -474,7 +473,7 @@ getBucketSize s3@S3Backend { targetId } = do
 
 
 
-download :: Target S3 -> AbsPath -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+download :: MonadStorage m => Target S3 -> AbsPath -> m (ConduitT () ByteString (ResourceT IO) ())
 download s3 path = do
   file <- get s3 path
 

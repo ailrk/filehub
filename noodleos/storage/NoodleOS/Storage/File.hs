@@ -33,9 +33,8 @@ import Data.Conduit.Binary qualified as Conduit
 import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), IsLink (..))
 import Data.List (sort)
 import NoodleOS.Error (NoodleOSError(..), Error' (..))
-import NoodleOS.Storage (invalidFileName)
+import NoodleOS.Storage (MonadStorage, invalidFileName)
 import NoodleOS.Storage.CacheKey (CacheKind, storageKey)
-import NoodleOS.Monad (NoodleOS)
 import Log (logAttention, logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
@@ -51,7 +50,7 @@ import Control.Concurrent (threadDelay)
 -- | Whether a path, with every symlink resolved, is inside the root. This is
 -- what decides whether the server may follow it (read, write, list, enter).
 -- Works for paths that don't exist yet: the existing part is resolved.
-resolvesWithinRoot :: Root -> AbsPath -> NoodleOS Bool
+resolvesWithinRoot :: MonadStorage m => Root -> AbsPath -> m Bool
 resolvesWithinRoot (Root (AbsPath root)) (AbsPath path) = do
   realRoot <- canonicalizePath root
   realPath <- canonicalizePath path
@@ -61,7 +60,7 @@ resolvesWithinRoot (Root (AbsPath root)) (AbsPath path) = do
 -- | Where a path really is, as a path under the root again: symlinks
 -- followed (also when the root itself is reached through one). A path that
 -- leads outside the root stays as resolved: nothing is granted there.
-resolveInRoot :: Root -> AbsPath -> NoodleOS AbsPath
+resolveInRoot :: MonadStorage m => Root -> AbsPath -> m AbsPath
 resolveInRoot (Root (AbsPath root)) (AbsPath path) = do
   realRoot <- canonicalizePath root
   realPath <- canonicalizePath path
@@ -74,11 +73,11 @@ resolveInRoot (Root (AbsPath root)) (AbsPath path) = do
 -- | Whether the folder a path lives in, with symlinks resolved, is inside the
 -- root. Enough for operations on the entry itself (delete, rename, move), which
 -- don't follow it: a symlink pointing outside can still be deleted.
-parentWithinRoot :: Root -> AbsPath -> NoodleOS Bool
+parentWithinRoot :: MonadStorage m => Root -> AbsPath -> m Bool
 parentWithinRoot root (AbsPath path) = resolvesWithinRoot root (AbsPath (takeDirectory (dropTrailingPathSeparator path)))
 
 
-validateFileName :: String -> NoodleOS ()
+validateFileName :: MonadStorage m => String -> m ()
 validateFileName name = for_ (invalidFileName name) \why -> throwIO (NoodleOSError InvalidPath why)
 
 
@@ -146,7 +145,7 @@ sniffMimetype bs
        in not (bs_null sample) && bs_all (\w -> w >= 9 && w <= 126 || w >= 128) sample
 
 
-get :: AbsPath -> NoodleOS FileInfo
+get :: MonadStorage m => AbsPath -> m FileInfo
 get path = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -198,7 +197,7 @@ get path = do
     cacheTTL  = Just (time_fromSeconds 10)
 
 
-isDirectory :: AbsPath -> NoodleOS Bool
+isDirectory :: MonadStorage m => AbsPath -> m Bool
 isDirectory filePath = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -213,17 +212,17 @@ isDirectory filePath = do
     cacheKey = createCacheKey @"file" @FileInfo (coerce BB.string8 filePath)
 
 
-doesExist :: AbsPath -> NoodleOS Bool
+doesExist :: MonadStorage m => AbsPath -> m Bool
 doesExist filePath = liftIO $ doesPathExist (coerce filePath)
 
 
 
 
-readStream :: FileInfo -> Maybe Integer -> Maybe Integer -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+readStream :: MonadStorage m => FileInfo -> Maybe Integer -> Maybe Integer -> m (ConduitT () ByteString (ResourceT IO) ())
 readStream File{ path = AbsPath path } mOffset mCount = pure $ Conduit.sourceFileRange path mOffset mCount
 
 
-newFolder :: AbsPath -> NoodleOS FileInfo
+newFolder :: MonadStorage m => AbsPath -> m FileInfo
 newFolder path = do
   let dir = coerce takeDirectory path
   exists <- doesFileExist (coerce path)
@@ -240,7 +239,7 @@ newFolder path = do
   pure file
 
 
-new :: AbsPath -> NoodleOS FileInfo
+new :: MonadStorage m => AbsPath -> m FileInfo
 new path = do
   let dir = coerce takeDirectory path
   exists   <- doesFileExist (coerce path)
@@ -256,7 +255,7 @@ new path = do
   pure file
 
 
-write :: FileWithContent -> NoodleOS ()
+write :: MonadStorage m => FileWithContent -> m ()
 write File{ content, path = path } = do
   case content of
     FileContentRaw bytes -> go \_ h -> do liftIO $ B.hPut h bytes
@@ -293,7 +292,7 @@ write File{ content, path = path } = do
           cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
 
 
-mv :: [(AbsPath, AbsPath)] -> NoodleOS ()
+mv :: MonadStorage m => [(AbsPath, AbsPath)] -> m ()
 mv [] = throwIO (NoodleOSError CopyError "Nothing to copy")
 mv cpPairs = do
   let pairs = sort cpPairs
@@ -315,7 +314,7 @@ mv cpPairs = do
       cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory dst))))
 
 
-rename :: AbsPath -> String -> NoodleOS ()
+rename :: MonadStorage m => AbsPath -> String -> m ()
 rename oldPath newName = do
   let dir     = coerce takeDirectory oldPath
       oldName = coerce takeFileName oldPath
@@ -346,7 +345,7 @@ rename oldPath newName = do
 -- symlinks are copied as symlinks and never followed, so a copy can't pull in
 -- files from outside the root or loop forever on a link back up the tree.
 -- Callers are responsible for locking src and dst.
-copyEntry :: AbsPath -> AbsPath -> NoodleOS ()
+copyEntry :: MonadStorage m => AbsPath -> AbsPath -> m ()
 copyEntry src dst = do
   isLink <- isSymlink src
   isDir  <- doesDirectoryExist (coerce src)
@@ -359,7 +358,7 @@ copyEntry src dst = do
 
 
 -- | Make dst a symlink with the same target as the symlink src.
-copyLink :: AbsPath -> AbsPath -> NoodleOS ()
+copyLink :: MonadStorage m => AbsPath -> AbsPath -> m ()
 copyLink (AbsPath src) (AbsPath dst) = do
   target  <- getSymbolicLinkTarget src
   toDir   <- doesDirectoryExist src
@@ -368,20 +367,20 @@ copyLink (AbsPath src) (AbsPath dst) = do
 
 
 -- | Whether a path is a symlink (False if it doesn't exist).
-isSymlink :: AbsPath -> NoodleOS Bool
+isSymlink :: MonadStorage m => AbsPath -> m Bool
 isSymlink (AbsPath p) = pathIsSymbolicLink p `catch` \(_ :: IOException) -> pure False
 
 
 -- | Whether anything is at the path, including a broken symlink.
-entryExists :: AbsPath -> NoodleOS Bool
+entryExists :: MonadStorage m => AbsPath -> m Bool
 entryExists path = (||) <$> doesPathExist (coerce path) <*> isSymlink path
 
 
-delete :: AbsPath -> NoodleOS ()
+delete :: MonadStorage m => AbsPath -> m ()
 delete path = LockManager.withLock (LockManager.mkLockKey path) do delete' path
 
 
-delete' :: AbsPath -> NoodleOS ()
+delete' :: MonadStorage m => AbsPath -> m ()
 delete' path = do
   isLink     <- isSymlink path
   fileExists <- doesFileExist (coerce path)
@@ -409,7 +408,7 @@ delete' path = do
             Left e                         -> throwIO e
 
 
-ls :: AbsPath -> NoodleOS [FileInfo]
+ls :: MonadStorage m => AbsPath -> m [FileInfo]
 ls path = do
   mCached <- cacheLookup cacheKey
   case mCached of
@@ -440,7 +439,7 @@ ls path = do
 
 
 -- | Callers check the path against the root (see NoodleOS.Session).
-download :: AbsPath -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+download :: MonadStorage m => AbsPath -> m (ConduitT () ByteString (ResourceT IO) ())
 download path = do
   file <- get path
 

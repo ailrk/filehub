@@ -32,7 +32,7 @@ import Data.UUID.V4 qualified as UUID.V4
 import Data.UUID.V5 qualified as UUID.V5
 import Network.URI.Encode qualified as URI.Encode
 import Prelude hiding (readFile, writeFile)
-import Servant (ToHttpApiData (..), FromHttpApiData (..))
+import Web.HttpApiData (ToHttpApiData (..), FromHttpApiData (..))
 import System.IO.Unsafe (unsafePerformIO)
 import Text.Debug (Debug(..))
 import Data.Aeson (FromJSON, ToJSON)

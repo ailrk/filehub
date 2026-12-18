@@ -1,9 +1,11 @@
+{-# LANGUAGE ConstraintKinds #-}
 -- | What a backend does with files: the one interface every backend
 -- implements (see NoodleOS.Backend). It has no state: every operation names the
 -- path it acts on. Where a session is (its current folder) is the session's
 -- business (NoodleOS.Session), not the storage's.
 module NoodleOS.Storage
   ( Storage(..)
+  , MonadStorage
   , readAll
   , upload
   , zipFolder
@@ -12,7 +14,11 @@ module NoodleOS.Storage
 
 import NoodleOS.Prelude
 import Conduit (ResourceT, bracketP, runConduitRes, sinkFile, sinkLazy, sourceFile, (.|), yieldMany)
+import Control.Monad.Trans.Resource (MonadResource)
+import Control.Service.Cache (MonadCache)
+import Control.Service.LockManager (MonadLockManager)
 import Data.ClientPath (AbsPath(..))
+import Log (MonadLog)
 import Data.Conduit (ConduitT)
 import Data.File (File(..), FileContent(..), FileInfo, FileType(..), FileWithContent, defaultFileWithContent)
 import Data.UUID qualified as UUID
@@ -24,6 +30,13 @@ import Servant.Multipart (Mem, FileData(..))
 import System.FilePath ((</>), takeFileName)
 import UnliftIO.Async (pooledForConcurrentlyN_)
 import UnliftIO.Directory (createDirectoryIfMissing, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
+
+
+-- | What storages need of the monad they run in: to do IO and hand it to
+-- other threads, to log, a cache and locks (Control.Service.*), and to hold
+-- things open until the request is over. noodleOS's own monad is one
+-- (NoodleOS.Monad); the storages don't know it.
+type MonadStorage m = (MonadUnliftIO m, MonadLog m, MonadCache m, MonadLockManager m, MonadResource m)
 
 
 data Storage m = Storage

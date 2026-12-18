@@ -9,8 +9,7 @@ import Data.DiskUsage (getDiskUsage)
 import Data.Map.Strict qualified as Map
 import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
-import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Storage (Storage(..))
+import NoodleOS.Storage (MonadStorage, Storage(..))
 import NoodleOS.Storage.File qualified as File
 import System.FilePath (takeFileName, dropTrailingPathSeparator)
 import Target.File (FileSys, Target(..), Config(..))
@@ -43,7 +42,7 @@ backend = Backend
 -- whether it's a folder, as entering one does) refuses one that resolves
 -- outside the root, e.g. through a symlink. Operations on an entry itself
 -- (get, delete, rename, move) don't follow it.
-storage :: Target FileSys -> Storage NoodleOS
+storage :: MonadStorage m => Target FileSys -> Storage m
 storage FileBackend { root } =
   Storage
     { get         = File.get
@@ -62,7 +61,7 @@ storage FileBackend { root } =
     , download    = \path -> followable path >> File.download path
     }
   where
-    followable :: AbsPath -> NoodleOS ()
+    followable :: MonadStorage m => AbsPath -> m ()
     followable path = do
       ok <- File.resolvesWithinRoot root path
       unless ok do

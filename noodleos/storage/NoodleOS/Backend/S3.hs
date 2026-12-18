@@ -10,8 +10,7 @@ import Data.DiskUsage (DiskUsage(..))
 import Data.Map.Strict qualified as Map
 import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
-import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Storage (Storage(..), zipFolder)
+import NoodleOS.Storage (MonadStorage, Storage(..), zipFolder)
 import NoodleOS.Storage.S3 qualified as S3
 import Target.S3 (S3, Target(..), Config(..))
 import Target.S3 qualified as Target
@@ -40,7 +39,7 @@ backend = Backend
   }
 
 
-storage :: Target S3 -> Storage NoodleOS
+storage :: MonadStorage m => Target S3 -> Storage m
 storage s3 =
   Storage
     { get         = S3.get s3

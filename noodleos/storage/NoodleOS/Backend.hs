@@ -37,8 +37,7 @@ import NoodleOS.Backend.WebDAV qualified as WebDAV
 import NoodleOS.Backend.Sidecar qualified as Sidecar
 import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..))
 import NoodleOS.Backend.Types
-import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Storage (Storage)
+import NoodleOS.Storage (MonadStorage, Storage)
 import Log (MonadLog)
 import Target.Types (AnyTarget(..), Target, TargetHandler(..), handleTarget)
 import Target.Sidecar (Sidecar, Target(..), Config(..))
@@ -84,12 +83,13 @@ targetCapabilities :: AnyTarget -> Maybe Capabilities
 targetCapabilities t = withBackend t \b _ -> b.capabilities
 
 
-targetUsage :: AnyTarget -> NoodleOS (Maybe DiskUsage)
-targetUsage t = fromMaybe (pure Nothing) (withBackend t \b x -> b.usage x)
+-- (Matched, not b.usage and b.storage: a field polymorphic in m has no HasField.)
+targetUsage :: MonadStorage m => AnyTarget -> m (Maybe DiskUsage)
+targetUsage t = fromMaybe (pure Nothing) (withBackend t \Backend { usage } x -> usage x)
 
 
-targetStorage :: AnyTarget -> Maybe (Storage NoodleOS)
-targetStorage t = withBackend t \b x -> b.storage x
+targetStorage :: MonadStorage m => AnyTarget -> Maybe (Storage m)
+targetStorage t = withBackend t \Backend { storage } x -> storage x
 
 
 -- | What to save to make the target again: its backend's name and its table.

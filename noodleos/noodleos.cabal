@@ -72,6 +72,7 @@ library
   import:                 shared
   hs-source-dirs:         lib
   build-depends:          noodleos:noodleos-core,
+                          noodleos:noodleos-storage,
                           noodleos:noodleos-prelude,
                           log-base,
                           optparse-applicative,
@@ -102,8 +103,11 @@ library noodleos-prelude
                           text,
                           bytestring,
                           base64-bytestring,
-                          time
+                          time,
+                          servant-server
+  -- What every layer shares: the prelude, and the errors they raise.
   exposed-modules:        NoodleOS.Prelude
+                          NoodleOS.Error
 
 
 library noodleos-utils
@@ -159,12 +163,14 @@ library noodleos-utils
                           Text.Fuzzy
                           Text.Toml
 
-library noodleos-core
+-- Where files are: the storage interface, the storages built in (a folder,
+-- S3, WebDAV), targets, backends, and the client side of backend plugins.
+-- It knows nothing of sessions, users or the web: noodleos-core is built on it.
+library noodleos-storage
   import:                 shared
-  hs-source-dirs:         core
+  hs-source-dirs:         storage
   build-depends:          noodleos:noodleos-prelude,
-                          unix,
-                          sqlite-simple,
+                          noodleos:noodleos-utils,
                           noodleos-sidecar,
                           http-client-tls,
                           http-conduit,
@@ -173,7 +179,57 @@ library noodleos-core
                           hashable,
                           unliftio,
                           containers,
+                          time,
+                          log-base,
+                          network-uri,
+                          vector,
+                          filepath,
+                          uri-encode,
+                          amazonka,
+                          amazonka-core,
+                          amazonka-s3,
+                          http-client,
+                          stm,
+                          resourcet,
+                          conduit,
+                          mime-types,
+                          conduit-extra,
+                          http-api-data,
+                          servant-multipart,
+                          http-types
+  exposed-modules:
+                          NoodleOS.Backend
+                          NoodleOS.Backend.File
+                          NoodleOS.Backend.S3
+                          NoodleOS.Backend.Sidecar
+                          NoodleOS.Backend.Types
+                          NoodleOS.Backend.WebDAV
+                          NoodleOS.Sidecar.Client
+                          NoodleOS.Sidecar.Shapes
+                          NoodleOS.Storage
+                          NoodleOS.Storage.CacheKey
+                          NoodleOS.Storage.File
+                          NoodleOS.Storage.S3
+                          NoodleOS.Storage.WebDAV
+                          Target.File
+                          Target.S3
+                          Target.Sidecar
+                          Target.Types
+                          Target.WebDAV
+
+library noodleos-core
+  import:                 shared
+  hs-source-dirs:         core
+  build-depends:          noodleos:noodleos-prelude,
+                          unix,
+                          sqlite-simple,
+                          noodleos-sidecar,
+                          uuid,
+                          hashable,
+                          unliftio,
+                          containers,
                           noodleos:noodleos-utils,
+                          noodleos:noodleos-storage,
                           servant-server,
                           http-api-data,
                           file-embed,
@@ -191,9 +247,7 @@ library noodleos-core
                           uri-encode,
                           servant-conduit,
                           jwt,
-                          amazonka,
                           amazonka-core,
-                          amazonka-s3,
                           timers,
                           http-client,
                           stm,
@@ -202,9 +256,7 @@ library noodleos-core
                           resourcet,
                           transformers-base,
                           conduit,
-                          mime-types,
                           servant-multipart,
-                          conduit-extra,
                           suspend,
                           wai,
                           transformers,
@@ -228,25 +280,16 @@ library noodleos-core
                           NoodleOS.Avatar.Types
                           NoodleOS.Room.Types
                           NoodleOS.Plugin.Versions
-                          NoodleOS.Backend
-                          NoodleOS.Backend.Types
-                          NoodleOS.Backend.File
-                          NoodleOS.Backend.S3
-                          NoodleOS.Backend.WebDAV
-                          NoodleOS.Sidecar.Shapes
                           NoodleOS.Store
                           NoodleOS.Access
                           NoodleOS.Access.Types
                           NoodleOS.Users
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
-                          NoodleOS.Sidecar.Client
                           NoodleOS.Sidecar.Log
-                          NoodleOS.Backend.Sidecar
                           NoodleOS.Cookie
                           NoodleOS.Display
                           NoodleOS.Env
-                          NoodleOS.Error
                           NoodleOS.Handler
                           NoodleOS.History
                           NoodleOS.Locale
@@ -264,20 +307,10 @@ library noodleos-core
                           NoodleOS.Session.Persist
                           NoodleOS.SharedLink
                           NoodleOS.Sort
-                          NoodleOS.Storage
-                          NoodleOS.Storage.File
-                          NoodleOS.Storage.CacheKey
-                          NoodleOS.Storage.S3
-                          NoodleOS.Storage.WebDAV
                           NoodleOS.Theme
                           NoodleOS.Types
                           NoodleOS.WorkspaceDoc
                           Paths_noodleos
-                          Target.File
-                          Target.S3
-                          Target.WebDAV
-                          Target.Sidecar
-                          Target.Types
 
 library noodleos-server
   import:                 shared
@@ -286,6 +319,7 @@ library noodleos-server
                           time,
                           uuid,
                           noodleos:noodleos-core,
+                          noodleos:noodleos-storage,
                           noodleos:noodleos-templates,
                           log-base,
                           lucid,
@@ -347,6 +381,7 @@ library noodleos-templates
                           mtl,
                           noodleos:noodleos-utils,
                           noodleos:noodleos-core,
+                          noodleos:noodleos-storage,
                           lucid,
                           servant-server,
                           http-api-data,
@@ -414,6 +449,7 @@ test-suite noodleos_test_integration
                         , wai-extra
                         , noodleos:noodleos-utils
                         , noodleos:noodleos-core
+                        , noodleos:noodleos-storage
                         , noodleos:noodleos-server
                         , noodleos:noodleos-prelude
 
@@ -450,6 +486,7 @@ test-suite noodleos_test_unit
                         , time
                         , uri-encode
                         , noodleos:noodleos-core
+                        , noodleos:noodleos-storage
                         , noodleos:noodleos-prelude
 
 
@@ -460,6 +497,7 @@ benchmark noodleos_bench
   main-is:                Main.hs
   other-modules:          Gen
   build-depends:          noodleos:noodleos-core
+                        , noodleos:noodleos-storage
                         , noodleos:noodleos-utils
                         , noodleos:noodleos-templates
                         , noodleos:noodleos-prelude

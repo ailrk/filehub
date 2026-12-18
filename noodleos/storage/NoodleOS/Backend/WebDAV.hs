@@ -14,8 +14,7 @@ import Data.ClientPath (AbsPath(..), Root(..))
 import Data.Map.Strict qualified as Map
 import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
-import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Storage (Storage(..), zipFolder)
+import NoodleOS.Storage (MonadStorage, Storage(..), zipFolder)
 import NoodleOS.Storage.WebDAV qualified as DAV
 import Target.WebDAV (WebDAV, Target(..), Config(..))
 import Target.WebDAV qualified as Target
@@ -61,7 +60,7 @@ backend = Backend
       []      -> u
 
 
-storage :: Target WebDAV -> Storage NoodleOS
+storage :: MonadStorage m => Target WebDAV -> Storage m
 storage dav =
   Storage
     { get         = DAV.get dav

@@ -17,11 +17,10 @@ import Data.File (File(..), FileContent(..), FileType(..))
 import Data.Vector qualified as Vector
 import NoodleOS.Backend.Types
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), request, requestEither, requestRead, requestWrite)
 import NoodleOS.Sidecar.Protocol (RpcError(..))
 import NoodleOS.Sidecar.Shapes (fileInfoFromJSON)
-import NoodleOS.Storage (Storage(..), invalidFileName, zipFolder)
+import NoodleOS.Storage (MonadStorage, Storage(..), invalidFileName, zipFolder)
 import System.FilePath (takeDirectory, takeFileName, normalise)
 import Target.Sidecar (Sidecar, Target(..), Config(..))
 import Target.Sidecar qualified as Target
@@ -56,7 +55,7 @@ backendFor plugin = Backend
             _                               -> Nothing
 
 
-storage :: Target Sidecar -> Storage NoodleOS
+storage :: MonadStorage m => Target Sidecar -> Storage m
 storage t = Storage
   { get         = \path -> do
       call "stat" (at path) >>= fileInfo >>= sameAs path
@@ -131,5 +130,5 @@ storage t = Storage
 
     norm (AbsPath p) = normalise ("/" <> dropWhile (== '/') p)
 
-    badAnswer :: String -> String -> NoodleOS a
+    badAnswer :: MonadStorage m => String -> String -> m a
     badAnswer what why = throwIO (NoodleOSError TargetError ("the backend plugin " <> txt_unpack plugin.config.typeName <> " gave a bad answer to " <> what <> ": " <> why))

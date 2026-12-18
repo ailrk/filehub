@@ -35,7 +35,6 @@ import Data.ClientPath (AbsPath(..))
 import Data.DiskUsage (DiskUsage(..))
 import Data.File (File(..), FileContent(..), FileInfo, FileType(..), FileWithContent, IsLink(..))
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
-import NoodleOS.Monad (NoodleOS)
 import Network.HTTP.Client (Request, RequestBody(..), applyBasicAuth, httpLbs, method, parseRequest, requestBody, requestHeaders, responseBody, responseClose, responseOpen, responseStatus)
 import Network.HTTP.Client.Conduit (bodyReaderSource, requestBodySource, requestBodySourceChunked)
 import Network.HTTP.Types (Status(..), hRange)
@@ -43,6 +42,7 @@ import Network.HTTP.Types.URI (urlDecode, urlEncode)
 import Network.Mime (defaultMimeLookup)
 import Cache.Key (CacheKey, SomeCacheKey(..))
 import Data.Typeable (Typeable)
+import NoodleOS.Storage (MonadStorage)
 import NoodleOS.Storage.CacheKey (CacheKind, storageKey)
 import Control.Service.Cache (MonadCache(..))
 import Data.ByteString.Builder qualified as Builder
@@ -57,24 +57,24 @@ import Text.XML.Cursor (Cursor, content, fromDocument, laxElement, ($/), ($//), 
 ------------------------------------------------------------
 -- Operations
 
-get :: Target WebDAV -> AbsPath -> NoodleOS FileInfo
+get :: MonadStorage m => Target WebDAV -> AbsPath -> m FileInfo
 get dav path = stat dav path >>= maybe (throwIO (NoodleOSError InvalidPath "no such file")) pure
 
 
-ls :: Target WebDAV -> AbsPath -> NoodleOS [FileInfo]
+ls :: MonadStorage m => Target WebDAV -> AbsPath -> m [FileInfo]
 ls dav dir = children dav dir >>= maybe (throwIO (NoodleOSError InvalidDir "no such folder")) pure
 
 
-isDirectory :: Target WebDAV -> AbsPath -> NoodleOS Bool
+isDirectory :: MonadStorage m => Target WebDAV -> AbsPath -> m Bool
 isDirectory dav path = maybe False ((== Dir) . (.content)) <$> stat dav path
 
 
-doesExist :: Target WebDAV -> AbsPath -> NoodleOS Bool
+doesExist :: MonadStorage m => Target WebDAV -> AbsPath -> m Bool
 doesExist dav path = isJust <$> stat dav path
 
 
 -- | The bytes from an offset, up to a length (an HTTP Range).
-readStream :: Target WebDAV -> FileInfo -> Maybe Integer -> Maybe Integer -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+readStream :: MonadStorage m => Target WebDAV -> FileInfo -> Maybe Integer -> Maybe Integer -> m (ConduitT () ByteString (ResourceT IO) ())
 readStream dav file mOff mLen = do
   req <- request dav "GET" file.path
   let range = case (mOff, mLen) of
@@ -90,7 +90,7 @@ readStream dav file mOff mLen = do
 
 
 -- | PUT, streamed: with its length when it's known, chunked when not.
-write :: Target WebDAV -> FileWithContent -> NoodleOS ()
+write :: MonadStorage m => Target WebDAV -> FileWithContent -> m ()
 write dav File { path, size, content = body } = do
   req <- request dav "PUT" path
   status <- case body of
@@ -109,15 +109,15 @@ write dav File { path, size, content = body } = do
     throwIO (NoodleOSError WriteError [i|WebDAV PUT answered #{status}|])
 
 
-mv :: Target WebDAV -> [(AbsPath, AbsPath)] -> NoodleOS ()
+mv :: MonadStorage m => Target WebDAV -> [(AbsPath, AbsPath)] -> m ()
 mv dav = traverse_ \(from, to) -> move dav from to
 
 
-rename :: Target WebDAV -> AbsPath -> String -> NoodleOS ()
+rename :: MonadStorage m => Target WebDAV -> AbsPath -> String -> m ()
 rename dav from@(AbsPath p) name = move dav from (AbsPath (takeDirectory p </> name))
 
 
-delete :: Target WebDAV -> AbsPath -> NoodleOS ()
+delete :: MonadStorage m => Target WebDAV -> AbsPath -> m ()
 delete dav path = do
   status <- send dav =<< request dav "DELETE" path
   forget dav path
@@ -125,7 +125,7 @@ delete dav path = do
     throwIO (NoodleOSError WriteError [i|WebDAV DELETE answered #{status}|])
 
 
-new :: Target WebDAV -> AbsPath -> NoodleOS FileInfo
+new :: MonadStorage m => Target WebDAV -> AbsPath -> m FileInfo
 new dav path = do
   taken <- doesExist dav path
   when taken do throwIO (NoodleOSError FileExists "a file with that name already exists")
@@ -136,7 +136,7 @@ new dav path = do
   get dav path
 
 
-newFolder :: Target WebDAV -> AbsPath -> NoodleOS FileInfo
+newFolder :: MonadStorage m => Target WebDAV -> AbsPath -> m FileInfo
 newFolder dav path = do
   status <- send dav =<< request dav "MKCOL" path
   forget dav path
@@ -147,7 +147,7 @@ newFolder dav path = do
 
 
 -- | A file as is. (A folder is zipped by NoodleOS.Storage.zipFolder: see the backend.)
-download :: Target WebDAV -> AbsPath -> NoodleOS (ConduitT () ByteString (ResourceT IO) ())
+download :: MonadStorage m => Target WebDAV -> AbsPath -> m (ConduitT () ByteString (ResourceT IO) ())
 download dav path = do
   file <- get dav path
   case file.content of
@@ -156,7 +156,7 @@ download dav path = do
 
 
 -- | How full the server says the folder is (RFC 4331), when it says.
-usage :: Target WebDAV -> NoodleOS (Maybe DiskUsage)
+usage :: MonadStorage m => Target WebDAV -> m (Maybe DiskUsage)
 usage dav = do
   req  <- request dav "PROPFIND" (AbsPath "/")
   resp <- liftIO $ httpLbs req { requestHeaders = [("Depth", "0"), ("Content-Type", "application/xml")] <> requestHeaders req
@@ -173,7 +173,7 @@ usage dav = do
     quotaBody = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>"
 
 
-move :: Target WebDAV -> AbsPath -> AbsPath -> NoodleOS ()
+move :: MonadStorage m => Target WebDAV -> AbsPath -> AbsPath -> m ()
 move dav from to = do
   req    <- request dav "MOVE" from
   status <- send dav req { requestHeaders = [("Destination", txt_encode (urlOf dav.url to)), ("Overwrite", "F")] <> requestHeaders req }
@@ -193,18 +193,18 @@ move dav from to = do
 -- Keys: see NoodleOS.Storage.CacheKey.
 
 -- | A path's entry; Nothing when it isn't there.
-stat :: Target WebDAV -> AbsPath -> NoodleOS (Maybe FileInfo)
+stat :: MonadStorage m => Target WebDAV -> AbsPath -> m (Maybe FileInfo)
 stat dav path = cached (davKey @"file" dav path) $
   (>>= listToMaybe) <$> propfind dav "0" path
 
 
 -- | A folder's entries, not the folder itself; Nothing when it isn't there.
-children :: Target WebDAV -> AbsPath -> NoodleOS (Maybe [FileInfo])
+children :: MonadStorage m => Target WebDAV -> AbsPath -> m (Maybe [FileInfo])
 children dav dir = cached (davKey @"dir" dav dir) $
   fmap (filter (\e -> e.path /= normalize dir)) <$> propfind dav "1" dir
 
 
-cached :: Typeable a => CacheKey a -> NoodleOS (Maybe a) -> NoodleOS (Maybe a)
+cached :: MonadStorage m => Typeable a => CacheKey a -> m (Maybe a) -> m (Maybe a)
 cached key fetch = cacheLookup key >>= \case
   Just hit -> pure (Just hit)
   Nothing  -> do
@@ -214,7 +214,7 @@ cached key fetch = cacheLookup key >>= \case
 
 
 -- | Forget what's kept about a path and its folder, after changing it.
-forget :: Target WebDAV -> AbsPath -> NoodleOS ()
+forget :: MonadStorage m => Target WebDAV -> AbsPath -> m ()
 forget dav path =
   for_ [path, AbsPath (takeDirectory (coerce (normalize path)))] \p -> do
     cacheDelete (SomeCacheKey (davKey @"file" dav p))
@@ -230,7 +230,7 @@ davKey dav path = storageKey @s "dav" [targetIdBuilder dav.targetId] (Builder.st
 
 -- | Entries at a path (depth "0": the path itself; "1": and its children).
 -- Nothing when the path isn't there.
-propfind :: Target WebDAV -> ByteString -> AbsPath -> NoodleOS (Maybe [FileInfo])
+propfind :: MonadStorage m => Target WebDAV -> ByteString -> AbsPath -> m (Maybe [FileInfo])
 propfind dav depth path = do
   req  <- request dav "PROPFIND" path
   resp <- liftIO $ httpLbs req { requestHeaders = [("Depth", depth), ("Content-Type", "application/xml")] <> requestHeaders req
@@ -272,7 +272,7 @@ entry base c = do
     }
 
 
-request :: Target WebDAV -> ByteString -> AbsPath -> NoodleOS Request
+request :: MonadStorage m => Target WebDAV -> ByteString -> AbsPath -> m Request
 request dav verb path = do
   req <- liftIO (parseRequest (txt_unpack (urlOf dav.url path)))
   pure $ maybe id (uncurry applyBasicAuth) dav.credentials req { method = verb }
@@ -280,14 +280,14 @@ request dav verb path = do
 
 -- | Send, and answer with the status. A refused login is an error whatever
 -- was asked, with a message that says so.
-send :: Target WebDAV -> Request -> NoodleOS Int
+send :: MonadStorage m => Target WebDAV -> Request -> m Int
 send dav req = do
   status <- liftIO (statusCode . responseStatus <$> httpLbs req dav.manager)
   when (status `elem` [401, 403]) (refused status)
   pure status
 
 
-refused :: Int -> NoodleOS a
+refused :: MonadStorage m => Int -> m a
 refused = \case
   401 -> throwIO (NoodleOSError TargetError "The WebDAV server refused the login: check the username and password")
   403 -> throwIO (NoodleOSError TargetError "The WebDAV server doesn't allow that")
