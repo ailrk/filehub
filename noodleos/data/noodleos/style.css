@@ -1169,19 +1169,25 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 .target-tab.current-target .target-tab-name { color: var(--primary); font-weight: 600; }
 
+/* How many are selected there: on the name's line, out of the row's flow, so
+   the usage bar under the name keeps its whole width */
+.target-tab { position: relative; }
 .target-tab-selected-counter {
-  flex: none;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 18px;
   text-align: center;
   color: var(--on-primary);
   background: var(--primary);
 }
+.target-tab:has(.target-tab-selected-counter) .target-tab-name { padding-right: 30px; }
 
 .sidebar-usage {
   display: flex;
