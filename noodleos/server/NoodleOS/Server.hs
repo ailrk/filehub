@@ -167,6 +167,7 @@ server env = Api
   , settingsAddJsPlugin       = NoodleOS.Server.Settings.settingsAddJsPlugin
   , settingsUpdateJsPlugin    = NoodleOS.Server.Settings.settingsUpdateJsPlugin
   , settingsDeleteJsPlugin    = NoodleOS.Server.Settings.settingsDeleteJsPlugin
+  , pluginScripts             = NoodleOS.Server.Settings.pluginScripts
   , targetSignIn              = NoodleOS.Server.TargetSignIn.targetSignIn
   , targetSignedIn            = NoodleOS.Server.TargetSignIn.targetSignedIn
   , settingsJsPluginVersions  = NoodleOS.Server.Settings.settingsJsPluginVersions

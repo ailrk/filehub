@@ -776,6 +776,14 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())
 
+  -- The plugins pages run, as they are now: asked for when told they changed
+  -- (the PluginsChanged notification), and swapped in out of band.
+  , pluginScripts         :: mode
+                          :- "plugins"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[HTML] (Html ())
+
   -- The codes a plugin has had (NoodleOS.Plugin.Versions).
   , settingsJsPluginVersions :: mode
                           :- "settings" :> "js-plugins" :> Capture "name" Text :> "versions"

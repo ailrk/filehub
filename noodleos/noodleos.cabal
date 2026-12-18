@@ -313,6 +313,7 @@ library noodleos-core
                           NoodleOS.Auth.Simple
                           NoodleOS.Room
                           NoodleOS.Plugin.Versions
+                          NoodleOS.Plugin.Added
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
                           NoodleOS.Display

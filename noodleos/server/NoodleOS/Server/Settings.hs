@@ -6,6 +6,7 @@ module NoodleOS.Server.Settings
   , settingsAddJsPlugin
   , settingsUpdateJsPlugin
   , settingsDeleteJsPlugin
+  , pluginScripts
   , settingsJsPluginVersions
   , settingsRestoreJsPlugin
   , settingsJsPluginSource
@@ -28,6 +29,7 @@ import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin.Versions (Version(..))
 import NoodleOS.Plugin.Versions qualified as Versions
+import NoodleOS.Plugin.Added qualified as Added
 import NoodleOS.Server.UI.Render (index, runUIPartialUpdate, UIPartialUpdate(..))
 import NoodleOS.Session (withSession, withSession_, firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Types
@@ -85,16 +87,13 @@ settingsExport sessionId _ = do
 settingsAddJsPlugin :: SessionId -> ConfirmLogin -> JsPluginForm -> NoodleOS (Html ())
 settingsAddJsPlugin sessionId _ form = do
   requireAdmin sessionId
-  env   <- ask
-  added <- readTVarIO env.addedJsPlugins
+  added <- Added.added
   let name = txt_strip form.jsName
   case checkJsPlugin added Nothing name form.jsSource of
     Just err -> pure $ Template.addPluginForm (Just err) name form.jsSource
     Nothing  -> do
-      let plugin = JsPluginSource { name = name, source = form.jsSource }
-      changingSettings \e -> modifyTVar e.addedJsPlugins (++ [plugin])
-      _ <- Versions.versionsOf plugin
-      jsChanged sessionId (Just Template.addPluginClosed)
+      Added.add JsPluginSource { name = name, source = form.jsSource }
+      addedList (Just Template.addPluginClosed)
 
 
 -- | New code for a plugin, from an editor. The editor says which code it
@@ -104,24 +103,15 @@ settingsAddJsPlugin sessionId _ form = do
 settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 settingsUpdateJsPlugin name sessionId _ body = do
   requireAdmin sessionId
-  env    <- ask
   plugin <- addedJsPlugin name
   (base, source) <- either (const (badRequest "Bad request")) pure
     (parseEither (withObject "code" \o -> (,) <$> o .: "base" <*> o .: "source") body)
-  let current = Versions.hashOf plugin.source
-  when (base /= current) do
+  when (base /= Versions.hashOf plugin.source) do
     throwIO (HTTPError err409 { errBody = "It was saved by someone else since you opened it: open it again to see how it is now." })
-  added <- readTVarIO env.addedJsPlugins
+  added <- Added.added
   for_ (checkJsPlugin added (Just name) name source) (badRequest . txt_unpack)
-  setJsPlugin plugin { source }
+  Added.replace plugin { source }
   pure (object [ "hash" .= Versions.hashOf source ])
-
-
--- | A plugin with new code: in its place, and the code noted among its versions.
-setJsPlugin :: JsPluginSource -> NoodleOS ()
-setJsPlugin plugin = do
-  changingSettings \env -> modifyTVar env.addedJsPlugins (map \p -> if p.name == plugin.name then plugin else p)
-  void (Versions.versionsOf plugin)
 
 
 -- | The codes a plugin has had, newest first: drawn when its card's
@@ -147,8 +137,8 @@ settingsRestoreJsPlugin name hash sessionId _ = do
   requireAdmin sessionId
   plugin <- addedJsPlugin name
   v      <- versionOf name hash
-  setJsPlugin plugin { source = v.source }
-  jsChanged sessionId Nothing
+  Added.replace plugin { source = v.source }
+  addedList Nothing
 
 
 versionOf :: Text -> Text -> NoodleOS Version
@@ -158,32 +148,33 @@ versionOf name hash = do
 
 
 addedJsPlugin :: Text -> NoodleOS JsPluginSource
-addedJsPlugin name = do
-  env   <- ask
-  added <- readTVarIO env.addedJsPlugins
-  maybe (throwIO (HTTPError err404 { errBody = "No such plugin" })) pure (find ((== name) . (.name)) added)
+addedJsPlugin name = Added.find name >>= maybe (throwIO (HTTPError err404 { errBody = "No such plugin" })) pure
 
 
 settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
 settingsDeleteJsPlugin name sessionId _ = do
   requireAdmin sessionId
-  changingSettings \env -> modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
-  Versions.forget name
-  jsChanged sessionId Nothing
+  Added.remove name
+  addedList Nothing
 
 
--- | After a change: answer with the new list of added plugins (or with
--- `main`, the list then swapped in out of band), and have pages load the new scripts.
-jsChanged :: SessionId -> Maybe (Html ()) -> NoodleOS (Html ())
-jsChanged sessionId main = do
-  env <- ask
-  added    <- readTVarIO env.addedJsPlugins
+-- | The plugins pages run, as they are now, to swap in: a page asks when
+-- it's told they changed.
+pluginScripts :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
+pluginScripts sessionId _ = do
   targetId <- firstTargetId sessionId
-  oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
-  let list = Template.addedJsList added
+  runUIPartialUpdate sessionId targetId [UpdatePlugins]
+
+
+-- | After a change: the new list of added plugins (or `main`, the list then
+-- swapped in out of band). Pages load the plugins again when told the list
+-- changed (NoodleOS.Plugin.Added): this page too.
+addedList :: Maybe (Html ()) -> NoodleOS (Html ())
+addedList main = do
+  list <- Template.addedJsList <$> Added.added
   pure $ case main of
-    Nothing   -> list <> oob
-    Just body -> body <> (list `with` [term "hx-swap-oob" "true"]) <> oob
+    Nothing   -> list
+    Just body -> body <> (list `with` [term "hx-swap-oob" "true"])
 
 
 -- | Why a JavaScript plugin can't be saved under this name, if it can't.

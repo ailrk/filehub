@@ -65,6 +65,8 @@ data Notification
       }
   -- | The user's desktop is now another document (NoodleOS.Room): load it.
   | WorkspaceMoved
+  -- | The plugins added in Settings changed (NoodleOS.Plugin.Added): load them again.
+  | PluginsChanged
   -- | Who's in the workspace document now, and where (NoodleOS.Server.Presence).
   | PresenceChanged
       { peers :: [Aeson.Value]
@@ -138,6 +140,11 @@ instance ToServerEvent Notification where
     }
   toServerEvent WorkspaceMoved = ServerEvent
     { eventType = Just "WorkspaceMoved"
+    , eventId   = Nothing
+    , eventData = "{}"
+    }
+  toServerEvent PluginsChanged = ServerEvent
+    { eventType = Just "PluginsChanged"
     , eventId   = Nothing
     , eventData = "{}"
     }

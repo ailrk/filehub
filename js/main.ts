@@ -560,6 +560,11 @@ function startListenSSE() {
   // left one): load it.
   evtSource.addEventListener('WorkspaceMoved', () => location.reload());
 
+  // The plugins added in Settings changed, here or from another page: run them as they are now.
+  evtSource.addEventListener('PluginsChanged', () => {
+    void htmx.ajax('GET', '/plugins', { target: '#index', swap: 'none' });
+  });
+
   // Someone else in the workspace moved (see hdesktop/presence.ts).
   evtSource.addEventListener('PresenceChanged', e => {
     Presence.fromServer((JSON.parse(e.data) as { peers: Presence.Peer[] }).peers);
