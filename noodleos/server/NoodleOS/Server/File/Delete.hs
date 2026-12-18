@@ -12,9 +12,10 @@ import Data.Ratio ((%))
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
 import NoodleOS.History (Operation(..), withHistory)
 import NoodleOS.Monad
-import NoodleOS.Notification.Types (Notification(..), newTaskId)
+import NoodleOS.Notification.Types (Notification(..))
+import NoodleOS.Server.Task (Task(..), withTask)
 import NoodleOS.Server.UI qualified as UI
-import NoodleOS.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
+import NoodleOS.Session (SessionId(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
 import NoodleOS.Target.Types (getTargetId)
 import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
@@ -22,7 +23,6 @@ import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader)
 import UnliftIO.STM (newTQueueIO, writeTQueue)
 import Control.Concurrent.STM (flushTQueue)
-import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import NoodleOS.Server.Util (throttle, withQueryParam)
 import NoodleOS.Target.Types (TargetId)
@@ -37,19 +37,15 @@ import NoodleOS.Target.Types (TargetId)
 delete :: SessionId -> ConfirmLogin -> ConfirmReadOnly
        -> Maybe TargetId -> [ClientPath] -> Bool
        -> NoodleOS (Headers '[ Header "X-NoodleOS-Selected-Count" Int ] (Html ()))
-delete sessionId _ _ mTargetId clientPaths deleteSelected = do
-  taskId    <- newTaskId
+delete sessionId _ _ mTargetId clientPaths deleteSelected = withTask sessionId \Task { taskId, notifications } -> do
   env       <- ask
   targetId  <- withQueryParam mTargetId
-  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
-  ( notifications
-    , root
+  ( root
     , AllSelected { count , allSelected }
     ) <- withSession sessionId \s -> do
     root        <- getRoot env s targetId
     allSelected <- getAllSelected =<< getTargetViews env s
-    pure ( s.notifications
-         , root
+    pure ( root
          , allSelected
          )
 
@@ -65,7 +61,6 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
   -- States
   deleteCounter <- newTVarIO @_ @Integer 0
   deletedPaths  <- newTQueueIO @_ @ClientPath
-  lk            <- newEmptyMVar
 
   let total = fromIntegral (count + length clientPaths)
 
@@ -110,37 +105,16 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
             selectionStorage <- makeStorageForTarget sessionId target
             deleteAll selectionStorage paths
 
-      cleanup = do
-        UI.clear sessionId
-
-      handleErr = do
-        atomically $
-          Notifier.notify notifications $ TaskFailed
+      -- The deleting, after this request has answered; then the folder as it is.
+      work = do
+        atomically do
+          Notifier.notify notifications $ DeleteProgressed
             { taskId       = taskId
+            , progress     = 0
             , htmxResponse = Nothing
             }
-
-
-  forkNoodleOS_ env $ do
-    _ <- takeMVar lk
-    -- Make sure the frontend opens a /listen connection otherwise this will block.
-    atomically do
-      Notifier.notify notifications $ DeleteProgressed
-        { taskId       = taskId
-        , progress     = 0
-        , htmxResponse = Nothing
-        }
-
-    doDelete
-      `onException` handleErr
-      `finally` cleanup
-
-    htmxUpdate <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
-    atomically do
-      Notifier.notify notifications $ TaskCompleted
-        { taskId       = taskId
-        , htmxResponse = Just htmxUpdate
-        }
+        doDelete `finally` UI.clear sessionId
+        Just <$> runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
 
   UI.clear sessionId
 
@@ -148,9 +122,7 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
       getAllSelected =<< getTargetViews env s
 
   htmx <- mkHtmx sessionId targetId
-  putMVar lk ()
-
-  addHeader newCount <$> pure htmx
+  pure (work, addHeader newCount htmx)
 
 
 mkHtmx :: SessionId -> TargetId -> NoodleOS (Html ())

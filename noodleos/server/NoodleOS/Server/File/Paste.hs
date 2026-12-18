@@ -12,7 +12,8 @@ import NoodleOS.Error ( NoodleOSError(..), Error' (..) )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
 import NoodleOS.History (Operation(..), withHistory)
 import NoodleOS.Monad
-import NoodleOS.Notification.Types (Notification(..), newTaskId)
+import NoodleOS.Notification.Types (Notification(..))
+import NoodleOS.Server.Task (Task(..), withTask)
 import NoodleOS.Server.UI qualified as UI
 import NoodleOS.Server.Util (throttle, withQueryParam)
 import Data.ClientPath qualified as ClientPath
@@ -27,7 +28,6 @@ import System.FilePath (takeFileName, (</>), splitExtension, splitDirectories)
 import Data.ClientPath ((<./>))
 import NoodleOS.Backend (Capabilities(..), targetCapabilities)
 import NoodleOS.Target.Types (AnyTarget, getTargetId, TargetId)
-import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import UnliftIO.Async (pooledForConcurrentlyN_)
 import UnliftIO.Concurrent (getNumCapabilities)
 
@@ -122,26 +122,21 @@ isInside (AbsPath dir) (AbsPath path) = splitDirectories dir `isPrefixOf` splitD
 
 
 paste :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> NoodleOS (Headers '[ Header "X-NoodleOS-Selected-Count" Int ] (Html ()))
-paste sessionId _ _ mTargetId = do
+paste sessionId _ _ mTargetId = withTask sessionId \Task { taskId, notifications } -> do
   env      <- ask
   targetId <- withQueryParam mTargetId
-  taskId   <- newTaskId
   nCores   <- getNumCapabilities
-  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
 
-  ( notifications
-    , state
+  ( state
     , TargetView pasteTo sdata
     ) <- withSession sessionId \s -> do
     pasteTarget <- getTarget env s targetId
-    pure ( s.notifications
-         , s.copyState
+    pure ( s.copyState
          , pasteTarget
          )
 
   -- States
   pasteCounter <- newTVarIO @_ @Integer 0
-  lk           <- newEmptyMVar
 
   let
       jot = do
@@ -193,14 +188,6 @@ paste sessionId _ _ mTargetId = do
         clearSelectedAllTargets sessionId
         UI.clear sessionId
 
-      handleErr (e :: SomeException) = do
-        atomically $
-          Notifier.notify notifications $ TaskFailed
-            { taskId       = taskId
-            , htmxResponse = Nothing
-            }
-        throwIO e
-
       -- What's pasted here is one entry in the history: done, or not.
       recorded selections act = do
         currentDir' <- readTVarIO sdata.currentDir
@@ -229,32 +216,19 @@ paste sessionId _ _ mTargetId = do
           sideBar' `with` [ hxSwapOOB True ]
           hlTrigger
 
-  case state of
-    Paste selections -> forkNoodleOS_ env do
-      _ <- takeMVar lk
-
-      response <- recorded selections (go Copying selections)
-        `catch` handleErr
-        `finally`  cleanup
-
-      atomically $
-        Notifier.notify notifications $ TaskCompleted
-          { taskId       = taskId
-          , htmxResponse = response
-          }
+  -- The pasting, after this request has answered; it answers the folder as it is then.
+  work <- case state of
+    Paste selections -> pure (recorded selections (go Copying selections) `finally` cleanup)
 
     Cut selections -> do
-     -- Moving a folder into itself would delete the copy with the original.
-     pasteDir <- readTVarIO sdata.currentDir
-     for_ selections \(from, files) -> for_ files \file ->
-       case file.content of
-         Dir | from == pasteTo && isInside file.path pasteDir ->
-           throwIO (NoodleOSError InvalidDir "Can't move a folder into itself")
-         _ -> pure ()
-     forkNoodleOS_ env do
-      _ <- takeMVar lk
-
-      response <- recorded selections (do
+      -- Moving a folder into itself would delete the copy with the original.
+      pasteDir <- readTVarIO sdata.currentDir
+      for_ selections \(from, files) -> for_ files \file ->
+        case file.content of
+          Dir | from == pasteTo && isInside file.path pasteDir ->
+            throwIO (NoodleOSError InvalidDir "Can't move a folder into itself")
+          _ -> pure ()
+      pure $ (`finally` cleanup) $ recorded selections do
         currentDir' <- readTVarIO sdata.currentDir
         result <- go Moving selections
         for_ selections \(from, files) -> do
@@ -263,15 +237,7 @@ paste sessionId _ _ mTargetId = do
             let dstPath = AbsPath (coerce currentDir' </> takeFileName (coerce file.path))
             unless (from == pasteTo && dstPath == file.path) $
               storage.delete file.path
-        pure result)
-        `catch` handleErr
-        `finally` cleanup
-
-      atomically $
-        Notifier.notify notifications $ TaskCompleted
-          { taskId       = taskId
-          , htmxResponse = response
-          }
+        pure result
 
     _ -> do
       logAttention_ [i|[v8dsaz] #{sessionId}, not in pastable state.|]
@@ -284,9 +250,7 @@ paste sessionId _ _ mTargetId = do
     getAllSelected =<< getTargetViews env s
 
   htmx <- mkHtmx sessionId targetId
-  _    <- putMVar lk ()
-
-  addHeader count <$> pure htmx
+  pure (work, addHeader count htmx)
 
 
 mkHtmx :: SessionId -> TargetId -> NoodleOS (Html ())

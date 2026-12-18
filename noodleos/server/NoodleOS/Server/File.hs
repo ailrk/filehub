@@ -34,10 +34,11 @@ import Data.Ratio ((%))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..), toServerError )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
 import NoodleOS.Monad
-import NoodleOS.Notification.Types (Notification(..), newTaskId)
+import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Server.File.Paste (paste)
 import NoodleOS.Server.File.Delete (delete)
 import NoodleOS.Server.UI qualified as UI
+import NoodleOS.Server.Task (Task(..), withTask)
 import NoodleOS.Server.Util (withQueryParam, contentDisposition)
 import NoodleOS.History (Operation(..), withHistory, recordHistory)
 import Network.URI.Encode qualified as URI.Encode
@@ -59,7 +60,6 @@ import System.FilePath (takeFileName, (</>), makeRelative, takeDirectory, dropTr
 import System.IO (openTempFile, hClose)
 import System.Random (randomRIO)
 import Text.Printf (printf)
-import UnliftIO (newEmptyMVar, takeMVar, putMVar, withException)
 import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import Log (logAttention_)
 
@@ -228,20 +228,11 @@ cut1 sessionId _ _ mTargetId mClientPath = do
 
 move :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> MoveFile
      -> NoodleOS (Headers '[ Header "HX-Trigger" NoodleOSEvent ] (Html ()))
-move sessionId _ _ mTargetId (MoveFile src tgt) = do
+move sessionId _ _ mTargetId (MoveFile src tgt) = withTask sessionId \_ -> do
   env      <- ask
   targetId <- withQueryParam mTargetId
   storage  <- makeStorageForTargetId sessionId targetId
-
-  (notifications, root) <- withSession sessionId \s -> do
-    root <- getRoot env s targetId
-    pure ( s.notifications
-         , root
-         )
-
-  taskId <- newTaskId
-  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
-  lk     <- newEmptyMVar
+  root     <- withSession sessionId \s -> getRoot env s targetId
 
   srcPaths <- traverse (fromClientPathChecked root) src
   tgtPath  <- fromClientPathChecked root tgt
@@ -276,44 +267,19 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = do
                pure Nothing
              else pure $ Just srcPath
 
-  let handleMoveFailed =
-        atomically $ Notifier.notify notifications TaskFailed { taskId, htmxResponse = Nothing }
-
-  forkNoodleOS_ env $ do
-    _ <- takeMVar lk
-    flip onException handleMoveFailed do
-      withHistory sessionId (OpMove targetId src tgt) do
-        unless (null checkedSrcPaths) do
-          storage.mv
-            let
-                merge srcPath =
-                  let
-                      fileName = coerce takeFileName srcPath
-                   in
-                      tgtPath <./> fileName
-
-                check a = (a, merge a)
-             in
-                fmap check checkedSrcPaths
-
-      htmx <- runUIPartialUpdate sessionId targetId [UpdateView]
-
-      atomically do
-        Notifier.notify notifications TaskCompleted
-          { taskId       = taskId
-          , htmxResponse = Just htmx
-          }
+  -- The move itself, after this request has answered; then the folder as it is.
+  let work = do
+        withHistory sessionId (OpMove targetId src tgt) do
+          unless (null checkedSrcPaths) do
+            storage.mv [ (srcPath, tgtPath <./> coerce takeFileName srcPath) | srcPath <- checkedSrcPaths ]
+        Just <$> runUIPartialUpdate sessionId targetId [UpdateView]
 
   UI.clear sessionId
-
   htmx <- runUIPartialUpdate sessionId targetId
     [ UpdateSideBar
     , UpdateControlPanel
     ]
-
-  putMVar lk ()
-
-  addHeader FileMoved <$> pure htmx
+  pure (work, addHeader FileMoved htmx)
 
 
 download :: SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Maybe TargetId -> [ClientPath]
@@ -377,7 +343,7 @@ download sessionId _ _ mTargetId clientPaths = do
 
 upload :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> ConfirmRateLimitUpload -> Maybe TargetId -> MultipartData Mem
        -> NoodleOS (Html ())
-upload sessionId _ _ _ mTargetId multipart = do
+upload sessionId _ _ _ mTargetId multipart = withTask sessionId \task -> do
   env           <- ask
   targetId      <- withQueryParam mTargetId
   (root, dir, access) <- withSession sessionId \s -> do
@@ -387,56 +353,28 @@ upload sessionId _ _ _ mTargetId multipart = do
     pure (root, dir, td.access)
   -- Said now: the upload itself runs after this request has answered.
   unless (allows access Write dir) (denied "upload here")
-  taskId        <- newTaskId
-  withSession sessionId \s -> modifyTVar' s.pendingTasks (set_insert taskId)
-  notifications <- withSession sessionId (pure . (.notifications))
-  let taskCount =  fromIntegral $ length multipart.files
-
   uploadCounter <- newTVarIO @_ @Integer 0
-  lk            <- newEmptyMVar
+  let taskCount = fromIntegral (length multipart.files)
+      progressed n = Notifier.notify task.notifications UploadProgressed
+        { taskId = task.taskId, progress = n, htmxResponse = Nothing }
 
-  -- Whatever stops it (the storage refusing, a full disk), the task ends
-  -- and says so: its notice doesn't hang.
-  forkNoodleOS_ env $ flip withException (\(_ :: SomeException) ->
-      atomically (Notifier.notify notifications TaskFailed { taskId, htmxResponse = Nothing })) do
-    _ <- takeMVar lk
-    atomically do
-      Notifier.notify notifications UploadProgressed
-        { taskId       = taskId
-        , progress     = 0
-        , htmxResponse = Nothing
-        }
-
-    storage   <- makeStorageForTargetId sessionId targetId
-    forConcurrently_ multipart.files \filedata -> do
-      let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
-      withHistory sessionId (OpUpload targetId clientPath) (Storage.upload storage dir filedata)
-      atomically do
-        modifyTVar' uploadCounter (+ 1)
-        n <- readTVar uploadCounter
-        Notifier.notify notifications UploadProgressed
-          { taskId       = taskId
-          , progress     = n % max 1 taskCount
-          , htmxResponse = Nothing
-          }
-
-    htmx <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
-
-    atomically do
-      Notifier.notify notifications UploadProgressed
-        { taskId       = taskId
-        , progress     = 1
-        , htmxResponse = Nothing
-        }
-      Notifier.notify notifications TaskCompleted
-        { taskId       = taskId
-        , htmxResponse = Just htmx
-        }
+      -- The files, after this request has answered; then the folder as it is.
+      work = do
+        atomically (progressed 0)
+        storage <- makeStorageForTargetId sessionId targetId
+        forConcurrently_ multipart.files \filedata -> do
+          let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
+          withHistory sessionId (OpUpload targetId clientPath) (Storage.upload storage dir filedata)
+          atomically do
+            modifyTVar' uploadCounter (+ 1)
+            n <- readTVar uploadCounter
+            progressed (n % max 1 taskCount)
+        htmx <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
+        atomically (progressed 1)
+        pure (Just htmx)
 
   htmx <- UI.index sessionId targetId
-  putMVar lk ()
-
-  pure htmx
+  pure (work, htmx)
 
 
 serve :: Env -> SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Tagged NoodleOS Application

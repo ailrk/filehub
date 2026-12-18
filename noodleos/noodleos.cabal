@@ -405,6 +405,7 @@ library noodleos-server
                           NoodleOS.Server.Admin
                           NoodleOS.Server.People
                           NoodleOS.Server.Handler
+                          NoodleOS.Server.Task
                           NoodleOS.Server.Cookie
                           NoodleOS.Server.QQ
                           NoodleOS.Server.WorkspaceDoc
