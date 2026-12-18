@@ -86,6 +86,11 @@ export function checkDef(def: unknown): string | null {
     if (entries !== undefined && !Array.isArray(entries)) return `${key} must be a list`;
     for (const e of entries ?? []) if (typeof e?.mime !== 'string') return `every ${key} entry needs a mime (use "" for empty spots)`;
   }
+  if (d.opens !== undefined && !Array.isArray(d.opens)) return 'opens must be a list';
+  for (const o of d.opens ?? []) {
+    if (typeof o?.kind !== 'string' || !o.kind) return 'every opens entry needs a kind';
+    if (typeof o.run !== 'function') return 'every opens entry needs run(subject, ui)';
+  }
   return null;
 }
 

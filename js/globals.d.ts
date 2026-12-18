@@ -31,8 +31,18 @@ interface JsPluginDef {
   node?: JsPluginNodeDef;
   /** A desktop tool: an icon on the Home desktop. Clicking it calls run, or for a node plugin, opens the node. */
   desktop?: JsPluginDesktopDef;
+  /** Kinds of things it can open when something asks (`ui.open(kind, subject)`): see pluginUI.ts. */
+  opens?: JsPluginOpener[];
   /** The file that registered it (set by the page's loader). */
   _file?: string;
+}
+
+interface JsPluginOpener {
+  /** What it opens, e.g. "plugin-script" (a plugin's code, to edit). */
+  kind: string;
+  /** How it's named where people choose between openers. */
+  label?: string;
+  run(subject: any, ui: any): void;
 }
 
 interface JsPluginDesktopDef {
@@ -45,6 +55,9 @@ interface Window {
   noodleos?: {
     _jsPlugins: JsPluginDef[];
     registerPlugin(def: JsPluginDef): void;
+    /** Run a plugin file's code; what it registers is that file's (set by the page's loader). */
+    _loadPlugin(file: string, source: string): void;
+    _currentPluginFile: string | null;
     /** Load problems the page caught before the app started (see pluginLog.ts). */
     _pluginErrors?: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }[];
     _reportPlugin?(e: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }): void;

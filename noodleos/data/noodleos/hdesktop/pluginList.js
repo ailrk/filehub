@@ -7,6 +7,18 @@
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
 import * as Workspace from './workspace.js';
+import { chooseOpener, chosenOpener, openersOf } from './pluginUI.js';
+/** The kind an editor of plugin code opens (KIND in pluginScripts.ts, which draws on this module). */
+const SCRIPT = 'plugin-script';
+/** Which editor "Edit" opens a plugin's code in: a choice among those there are. */
+function renderEditorChoice() {
+    const box = document.getElementById('plugin-editor-choice');
+    if (!box)
+        return;
+    const chosen = chosenOpener(SCRIPT)?.plugin;
+    box.innerHTML = `<label>Edit plugins with <select class="form-control">${openersOf(SCRIPT).map(o => `<option value="${esc(o.plugin)}"${o.plugin === chosen ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
+    box.querySelector('select').onchange = e => chooseOpener(SCRIPT, e.target.value);
+}
 /** The window badge (titlebar) for how this plugin's windows sync. */
 function syncBadge(pluginName) {
     const b = Workspace.syncLevelBadge(Workspace.pluginSync(pluginName));
@@ -16,9 +28,9 @@ const CONTAINER = 'settings-js-plugins';
 /** Plugins added in Settings load as "added/<name>" (addedJsKey in NoodleOS/Plugin.hs). */
 const ADDED_PREFIX = 'added/';
 /**
- * The server draws a card for each JavaScript plugin added in Settings, with
- * its code editor; what the code registers is only known here, so fill in its
- * description, chips, badge and errors.
+ * The server draws a card for each JavaScript plugin added in Settings; what
+ * its code registers is only known here, so fill in its description, chips,
+ * badge and errors.
  */
 function fillAddedCards(plugins, problems) {
     for (const cardEl of document.querySelectorAll('[data-js-file]')) {
@@ -50,6 +62,7 @@ export function render() {
     const files = (box.dataset.files ?? '').split('\n').filter(Boolean);
     const plugins = window.noodleos?._jsPlugins ?? [];
     const problems = PluginLog.getProblems();
+    renderEditorChoice();
     fillAddedCards(plugins, problems);
     if (files.length === 0 && plugins.every(p => p._file?.startsWith(ADDED_PREFIX))) {
         box.innerHTML = document.querySelector('[data-js-file]') ? ''
@@ -129,6 +142,8 @@ function chipsOf(d) {
         chip('bx-dock-top', `Toolbar: ${e.label ?? d.name}`, `for ${e.mime} files`);
     for (const e of d.viewer ?? [])
         chip('bx-show', `Opens ${e.mime}`, 'replaces the viewer for these files');
+    for (const o of d.opens ?? [])
+        chip('bx-window-open', `Opens ${o.kind}`, 'what asks for this kind to be opened can be given to it');
     return chips.join('');
 }
 function card(d, file) {

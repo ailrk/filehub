@@ -10,7 +10,6 @@ module NoodleOS.Plugin.Versions
   ( Version(..)
   , hashOf
   , versionsOf
-  , rename
   , forget
   ) where
 
@@ -63,15 +62,6 @@ versionsOf p = do
       let versions = take mostKept (Version { hash, at = now, source = p.source } : filter ((/= hash) . (.hash)) kept)
       liftIO (putDoc c (addedJsKey p.name) versions)
       pure versions
-
-
--- | The plugin has another name: its versions go with it.
-rename :: Text -> Text -> NoodleOS ()
-rename old new = unless (addedJsKey old == addedJsKey new) do
-  c <- collection
-  liftIO $ c.get (addedJsKey old) >>= traverse_ \versions -> do
-    c.put (addedJsKey new) versions
-    c.delete (addedJsKey old)
 
 
 -- | The plugin is gone, and its versions with it.

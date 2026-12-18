@@ -8,6 +8,7 @@ module NoodleOS.Server.Settings
   , settingsDeleteJsPlugin
   , settingsJsPluginVersions
   , settingsRestoreJsPlugin
+  , settingsJsPluginSource
   , settingsAddTarget
   , settingsDeleteTarget
   , settingsSetLanguage
@@ -32,7 +33,10 @@ import NoodleOS.Session (withSession, withSession_, Pool(..), Selected(..), firs
 import NoodleOS.Access (Access(..))
 import NoodleOS.Types
 import Lucid (Html, with, term)
-import Servant (err400, err404, errBody)
+import Servant (err400, err404, err409, errBody)
+import Data.Aeson (Value, object, withObject, (.:), (.=))
+import Data.Aeson.Types (parseEither)
+import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
@@ -92,25 +96,32 @@ settingsAddJsPlugin sessionId _ form = do
       jsChanged sessionId (Just Template.addPluginClosed)
 
 
-settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> JsPluginForm -> NoodleOS (Html ())
-settingsUpdateJsPlugin oldName sessionId _ form = do
+-- | New code for a plugin, from an editor. The editor says which code it
+-- started from (`base`, its hash): if the plugin has other code by now,
+-- someone else saved meanwhile, and this is refused instead of undoing that.
+-- Answers with the new code's hash.
+settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> Value -> NoodleOS Value
+settingsUpdateJsPlugin name sessionId _ body = do
   requireAdmin sessionId
-  env   <- ask
+  env    <- ask
+  plugin <- addedJsPlugin name
+  (base, source) <- either (const (badRequest "Bad request")) pure
+    (parseEither (withObject "code" \o -> (,) <$> o .: "base" <*> o .: "source") body)
+  let current = Versions.hashOf plugin.source
+  when (base /= current) do
+    throwIO (HTTPError err409 { errBody = "It was saved by someone else since you opened it: open it again to see how it is now." })
   added <- readTVarIO env.addedJsPlugins
-  let name = txt_strip form.jsName
-  case checkJsPlugin added (Just oldName) name form.jsSource of
-    Just err -> pure $ Template.addedJsList added (Just (oldName, err, form.jsSource))
-    Nothing  -> do
-      Versions.rename oldName name
-      setJsPlugin oldName JsPluginSource { name = name, source = form.jsSource }
-      jsChanged sessionId Nothing
+  for_ (checkJsPlugin added (Just name) name source) (badRequest . txt_unpack)
+  setJsPlugin plugin { source }
+  liftIO env.saveSettings
+  pure (object [ "hash" .= Versions.hashOf source ])
 
 
--- | Put this in a plugin's place, and note its code among the plugin's versions.
-setJsPlugin :: Text -> JsPluginSource -> NoodleOS ()
-setJsPlugin oldName plugin = do
+-- | A plugin with new code: in its place, and the code noted among its versions.
+setJsPlugin :: JsPluginSource -> NoodleOS ()
+setJsPlugin plugin = do
   env <- ask
-  atomically $ modifyTVar env.addedJsPlugins (map \p -> if p.name == oldName then plugin else p)
+  atomically $ modifyTVar env.addedJsPlugins (map \p -> if p.name == plugin.name then plugin else p)
   void (Versions.versionsOf plugin)
 
 
@@ -123,18 +134,28 @@ settingsJsPluginVersions name sessionId _ = do
   Template.jsPluginVersions name <$> Versions.versionsOf plugin
 
 
+-- | One version's code, by its hash.
+settingsJsPluginSource :: Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS Text
+settingsJsPluginSource name hash sessionId _ = do
+  requireAdmin sessionId
+  (.source) <$> versionOf name hash
+
+
 -- | Make an earlier version a plugin's code again. It becomes the newest;
 -- what it replaces stays among the versions.
 settingsRestoreJsPlugin :: Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
 settingsRestoreJsPlugin name hash sessionId _ = do
   requireAdmin sessionId
-  plugin   <- addedJsPlugin name
-  versions <- Versions.versionsOf plugin
-  case find ((== hash) . (.hash)) versions of
-    Nothing -> throwIO (HTTPError err404 { errBody = "No such version" })
-    Just v  -> do
-      setJsPlugin name plugin { source = v.source }
-      jsChanged sessionId Nothing
+  plugin <- addedJsPlugin name
+  v      <- versionOf name hash
+  setJsPlugin plugin { source = v.source }
+  jsChanged sessionId Nothing
+
+
+versionOf :: Text -> Text -> NoodleOS Version
+versionOf name hash = do
+  versions <- addedJsPlugin name >>= Versions.versionsOf
+  maybe (throwIO (HTTPError err404 { errBody = "No such version" })) pure (find ((== hash) . (.hash)) versions)
 
 
 addedJsPlugin :: Text -> NoodleOS JsPluginSource
@@ -162,7 +183,7 @@ jsChanged sessionId main = do
   added    <- readTVarIO env.addedJsPlugins
   targetId <- firstTargetId sessionId
   oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
-  let list = Template.addedJsList added Nothing
+  let list = Template.addedJsList added
   pure $ case main of
     Nothing   -> list <> oob
     Just body -> body <> (list `with` [term "hx-swap-oob" "true"]) <> oob

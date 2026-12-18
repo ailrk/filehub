@@ -126,8 +126,6 @@ spec = describe "Sessions in the state file" do
       -- Asked again, nothing changes; the first code again, and it's the newest.
       hashes (plugin "two()") `shouldReturn` [two, one]
       hashes (plugin "one()") `shouldReturn` [one, two]
-      -- They follow the plugin to another name, and go when it goes.
-      run env (Versions.rename "My Plugin" "Renamed")
-      hashes JsPluginSource { name = "Renamed", source = "one()" } `shouldReturn` [one, two]
-      run env (Versions.forget "Renamed")
-      hashes JsPluginSource { name = "Renamed", source = "three()" } `shouldReturn` [Versions.hashOf "three()"]
+      -- They go when the plugin goes.
+      run env (Versions.forget "My Plugin")
+      hashes (plugin "three()") `shouldReturn` [Versions.hashOf "three()"]

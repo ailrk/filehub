@@ -745,12 +745,14 @@ data Api mode = Api
                           :> ReqBody '[FormUrlEncoded] JsPluginForm
                           :> Post '[HTML] (Html ())
 
+  -- New code for a plugin, from an editor: {base, source} → {hash}. `base`
+  -- is the hash of the code the editor opened; refused if it's no longer that.
   , settingsUpdateJsPlugin :: mode
                           :- "settings" :> "js-plugins" :> Capture "name" Text
                           :> AuthProtect "session"
                           :> AuthProtect "login"
-                          :> ReqBody '[FormUrlEncoded] JsPluginForm
-                          :> Put '[HTML] (Html ())
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
 
   , settingsDeleteJsPlugin :: mode
                           :- "settings" :> "js-plugins" :> Capture "name" Text
@@ -764,6 +766,13 @@ data Api mode = Api
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Get '[HTML] (Html ())
+
+  -- One of them, by its hash: the code itself.
+  , settingsJsPluginSource :: mode
+                          :- "settings" :> "js-plugins" :> Capture "name" Text :> "versions" :> Capture "hash" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[PlainText] Text
 
   -- Make an earlier one its code again.
   , settingsRestoreJsPlugin :: mode

@@ -38,6 +38,19 @@
  * (its current target, folder or file list). E.g. the viewer stores
  * { targetId, path, mime } and loads the file from that alone; the file list
  * on screen only adds extras (prev/next) when it happens to match.
+ *
+ * Opening something with another plugin
+ * -------------------------------------
+ * A plugin doesn't call another plugin: it asks for a kind of thing to be
+ * opened, and whichever plugin opens that kind does it.
+ *
+ *   ui.open('plugin-script', script);            // asks
+ *   registerPlugin({ name: 'My editor',          // answers
+ *     opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { … } }] });
+ *
+ * Several plugins may open the same kind; which one does is the person's
+ * choice, kept in their browser (`chooseOpener`). Neither side knows the
+ * other, so either can be replaced. What a subject is, is the kind's to say.
  */
 
 import * as Balloon from '../widget.js';
@@ -62,6 +75,58 @@ export interface PluginUI {
   fetch(path: string, opts?: RequestInit): Promise<Response>;
   selectedFiles(): string[];
   refresh(): void;
+  /** Have a plugin that opens this kind of thing open it. False: none does. */
+  open(kind: string, subject: unknown): boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Openers
+// ---------------------------------------------------------------------------
+
+/** Something that opens a kind of thing: a plugin's `opens` entry, or built in. */
+export interface Opener {
+  /** Who it is, for the choice: the plugin's name. */
+  plugin: string;
+  kind: string;
+  label: string;
+  run(subject: unknown): void;
+}
+
+const builtinOpeners: Opener[] = [];
+
+/** An opener that's part of noodleOS: it's there when no plugin is, and first among them. */
+export function registerOpener(plugin: string, kind: string, label: string, run: (subject: any, ui: PluginUI) => void): void {
+  builtinOpeners.push({ plugin, kind, label, run: subject => PluginLog.guard(plugin, () => run(subject, createPluginUI(plugin))) });
+}
+
+/** Everything that opens this kind, built in first. */
+export function openersOf(kind: string): Opener[] {
+  const fromPlugins = (window.noodleos?._jsPlugins ?? []).flatMap(p => (p.opens ?? [])
+    .filter(o => o.kind === kind)
+    .map(o => ({ plugin: p.name, kind, label: o.label ?? p.name,
+                 run: (subject: unknown) => { PluginLog.guard(p.name, () => o.run(subject, createPluginUI(p.name))); } })));
+  return [...builtinOpeners.filter(o => o.kind === kind), ...fromPlugins];
+}
+
+const choiceKey = (kind: string) => `noodleos-opens-${kind}`;
+
+/** The one the person chose for this kind; else the first there is. */
+export function chosenOpener(kind: string): Opener | undefined {
+  const all = openersOf(kind);
+  let chosen: string | null = null;
+  try { chosen = localStorage.getItem(choiceKey(kind)); } catch { /* private mode: the first */ }
+  return all.find(o => o.plugin === chosen) ?? all[0];
+}
+
+export function chooseOpener(kind: string, plugin: string): void {
+  try { localStorage.setItem(choiceKey(kind), plugin); } catch { /* private mode: not kept */ }
+}
+
+/** Open a thing with the opener chosen for its kind. False: nothing opens that kind. */
+export function open(kind: string, subject: unknown): boolean {
+  const opener = chosenOpener(kind);
+  opener?.run(subject);
+  return opener !== undefined;
 }
 
 /**
@@ -110,6 +175,8 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
     refresh() {
       htmx.ajax('GET', '/', { target: '#index', swap: 'none' });
     },
+
+    open,
 
   };
 }

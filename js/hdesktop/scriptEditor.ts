@@ -1,0 +1,66 @@
+/*
+ * The built-in editor for a plugin's code: the opener of 'plugin-script'
+ * (pluginScripts.ts) that's there when no plugin is chosen for it. Written
+ * against the plugin API, like any plugin that would take its place.
+ *
+ * "Try" runs what's typed in this page only, in place of the plugin, and opens
+ * what it adds; "Save" makes it the plugin's code for everyone. Ctrl+S saves.
+ */
+
+import * as CodeEditor from '../codeEditor.js';
+import { registerOpener } from './pluginUI.js';
+import type { PluginUI } from './pluginUI.js';
+import { KIND } from './pluginScripts.js';
+import type { PluginScript } from './pluginScripts.js';
+
+export function register(): void {
+  registerOpener('Script editor', KIND, 'Built-in editor', open);
+}
+
+function open(script: PluginScript, ui: PluginUI): void {
+  const win = ui.window({ title: `Edit: ${script.name}`, width: 720, height: 560 });
+  win.body.classList.add('script-editor');
+
+  const area = document.createElement('textarea');
+  area.className = 'code-textarea';
+  area.spellcheck = false;
+  area.value = script.source;
+
+  const status = document.createElement('span');
+  status.className = 'script-editor-status';
+  const button = (label: string, icon: string, cls: string, title: string, act: () => void) => {
+    const b = document.createElement('button');
+    b.className = `btn btn-sm ${cls}`;
+    b.title = title;
+    b.innerHTML = `<i class="bx ${icon}"></i> ${label}`;
+    b.onclick = act;
+    return b;
+  };
+  const draw = () => {
+    const changed = area.value !== script.source;
+    status.textContent = `${script.hash.slice(0, 10)}${changed ? ' · changed, not saved' : ''}`;
+    status.title = `The hash of the code as saved: ${script.hash}`;
+    save.disabled = !changed;
+  };
+  const doSave = async () => {
+    try { await script.save(area.value); ui.notify(`Saved "${script.name}"`); }
+    catch (e) { ui.notify(e instanceof Error ? e.message : String(e), 'error'); }
+    draw();
+  };
+  const tryIt = button('Try', 'bx-play', '', 'Run this in this page only, without saving', () => script.run(area.value));
+  const save = button('Save', 'bx-save', 'btn-accent', 'Make this the plugin’s code, for everyone (Ctrl+S)', () => void doSave());
+
+  const bar = document.createElement('div');
+  bar.className = 'script-editor-bar';
+  bar.append(status, tryIt, save);
+  win.body.append(area, bar);
+  CodeEditor.enhance(area);
+
+  area.addEventListener('input', draw);
+  area.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (!save.disabled) void doSave(); }
+  });
+  draw();
+  win.show();
+  area.focus();
+}

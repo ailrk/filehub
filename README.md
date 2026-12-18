@@ -477,7 +477,17 @@ is in `js/workspace/` and `noodleos/core/NoodleOS/WorkspaceDoc.hs`, if you're cu
 ## Plugins
 
 A plugin is JavaScript that the page runs. Put it in a file and load it with `plugin_js`
-or `--plugin-js`, or add it in Settings → Plugins → Add plugin (kept in the state file).
+or `--plugin-js`, or add it in Settings → Plugins (kept in the state file): type it under
+Add plugin, or drop its `.js` file on the tab. A dropped file is tried first, and refused
+with the reason if it doesn't run or registers no usable plugin.
+
+A plugin added in Settings is edited there too: Edit opens its code in an editor window,
+where Try runs what you typed in your page only, and Save makes it the plugin's code for
+everyone. Every code a plugin has had is kept as a version, known by the hash of its
+content (the plugin's card shows the hash of its code now), and an earlier one can be
+restored. A save says which hash it started from, and is refused if someone else saved
+meanwhile.
+
 A plugin registers itself, and says what it adds:
 
 ```js
@@ -552,6 +562,23 @@ The `ui` object gives a plugin:
 | `ui.fetch(path, options)` | `fetch` against the noodleOS server |
 | `ui.selectedFiles()` | Paths of the selected files |
 | `ui.refresh()` | Reload the file list |
+| `ui.open(kind, subject)` | Have a plugin that opens this kind of thing open it (false if none does) |
+
+A plugin doesn't call another plugin: it asks for a kind of thing to be opened, and a
+plugin that says it opens that kind does it. Neither knows the other, so either can be
+replaced; when several open the same kind, each person chooses which.
+
+```js
+window.noodleos.registerPlugin({
+  name: 'My editor',
+  opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { /* … */ } }],
+});
+```
+
+`plugin-script` is a plugin's code, to edit: `{ name, hash, source, run(source),
+save(source) }`, where `run` tries code in this page only and `save` returns a promise. A
+plugin that opens it can be chosen as the editor in Settings → Plugins, in place of the
+one built in.
 
 `win.state` keeps the last value written. `win.text` merges concurrent edits character by
 character, for things like a shared notepad:

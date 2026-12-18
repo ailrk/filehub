@@ -479,6 +479,13 @@ export function findPluginWindow(pluginName) {
     }
     return null;
 }
+/** Close every window a plugin has open, as if the person did. True: there was one. */
+export function closePluginWindows(pluginName) {
+    const theirs = [...windows.values()].filter(mw => mw.pluginName === pluginName);
+    for (const mw of theirs)
+        mw.handle.close();
+    return theirs.length > 0;
+}
 /** Close without animation. Used when the doc says the window is gone. */
 function closeWindowNow(id) {
     const mw = windows.get(id);

@@ -17,22 +17,37 @@ import Util.Env (defaultEnv, withAdmins)
 spec :: Spec
 spec = with (NoodleOS.application <$> patchedEnv) $ do
   describe "JavaScript plugins in Settings" do
-    it "can be edited and deleted whatever their name" do
+    it "are saved from the code an editor opened, kept as versions, and deleted, whatever their name" do
       cookie <- login
       -- "a/b?c#d%": each of these would break a URL built by pasting the name in.
       _ <- send cookie methodPost "/settings/js-plugins" "name=a%2Fb%3Fc%23d%25&source=one()"
       panel <- simpleBody <$> request methodGet "/settings" [(hCookie, cookie)] ""
-      let url attr = BC.takeWhile (/= '"') . B.drop (B.length attr) . snd $ B.breakSubstring attr (LB.toStrict panel)
-          putUrl = url "hx-put=\""
-          deleteUrl = url "hx-delete=\"/settings/js-plugins/"
-      liftIO $ putUrl `shouldSatisfy` ("/settings/js-plugins/" `B.isPrefixOf`)
+      let after attr = BC.takeWhile (/= '"') . B.drop (B.length attr) . snd . B.breakSubstring attr . LB.toStrict
+          plugin      = "/settings/js-plugins/a%2Fb%3Fc%23d%25"
+          versionsUrl = after "hx-get=\"" panel
+          saveJson base source = request methodPut plugin [(hCookie, cookie), (hContentType, "application/json")]
+            (LB.fromStrict ("{\"base\":\"" <> base <> "\",\"source\":\"" <> source <> "\"}"))
+          get path = request methodGet path [(hCookie, cookie)] ""
+      liftIO $ versionsUrl `shouldBe` (plugin <> "/versions")
+      -- The card names the code by its hash, and that hash fetches it.
+      let first = after "data-hash=\"" panel
+      liftIO $ B.length first `shouldBe` 64
+      opened <- get (plugin <> "/versions/" <> first)
+      liftIO $ simpleBody opened `shouldBe` "one()"
+      -- Saved from the code that was opened; from code it no longer is, refused.
+      saved <- saveJson first "two()"
+      liftIO $ simpleStatus saved `shouldBe` toEnum 200
+      let second = after "\"hash\":\"" (simpleBody saved)
+      stale <- saveJson first "three()"
+      liftIO $ simpleStatus stale `shouldBe` toEnum 409
+      -- Both are versions, the new one first; the old one restored is the plugin's code again.
+      listed <- LB.toStrict . simpleBody <$> get versionsUrl
+      liftIO $ (B.breakSubstring second listed, B.isInfixOf first listed) `shouldSatisfy` \((before, _), hasFirst) ->
+        hasFirst && not (first `B.isInfixOf` before)
+      restored <- send cookie methodPost (plugin <> "/versions/" <> first) ""
+      liftIO $ after "data-hash=\"" (simpleBody restored) `shouldBe` first
 
-      edited <- send cookie methodPut putUrl "name=a%2Fb%3Fc%23d%25&source=two()"
-      liftIO $ simpleStatus edited `shouldBe` toEnum 200
-      after <- simpleBody <$> request methodGet "/settings" [(hCookie, cookie)] ""
-      liftIO $ ("two()" `B.isInfixOf` LB.toStrict after) `shouldBe` True
-
-      deleted <- send cookie methodDelete ("/settings/js-plugins/" <> deleteUrl) ""
+      deleted <- send cookie methodDelete plugin ""
       liftIO $ ("a/b?c#d%" `B.isInfixOf` LB.toStrict (simpleBody deleted)) `shouldBe` False
 
     it "refuses a name that loads as the same plugin as another" do

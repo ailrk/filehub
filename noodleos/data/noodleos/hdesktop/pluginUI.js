@@ -38,11 +38,60 @@
  * (its current target, folder or file list). E.g. the viewer stores
  * { targetId, path, mime } and loads the file from that alone; the file list
  * on screen only adds extras (prev/next) when it happens to match.
+ *
+ * Opening something with another plugin
+ * -------------------------------------
+ * A plugin doesn't call another plugin: it asks for a kind of thing to be
+ * opened, and whichever plugin opens that kind does it.
+ *
+ *   ui.open('plugin-script', script);            // asks
+ *   registerPlugin({ name: 'My editor',          // answers
+ *     opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { … } }] });
+ *
+ * Several plugins may open the same kind; which one does is the person's
+ * choice, kept in their browser (`chooseOpener`). Neither side knows the
+ * other, so either can be replaced. What a subject is, is the kind's to say.
  */
 import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
 import * as PluginLog from '../pluginLog.js';
+const builtinOpeners = [];
+/** An opener that's part of noodleOS: it's there when no plugin is, and first among them. */
+export function registerOpener(plugin, kind, label, run) {
+    builtinOpeners.push({ plugin, kind, label, run: subject => PluginLog.guard(plugin, () => run(subject, createPluginUI(plugin))) });
+}
+/** Everything that opens this kind, built in first. */
+export function openersOf(kind) {
+    const fromPlugins = (window.noodleos?._jsPlugins ?? []).flatMap(p => (p.opens ?? [])
+        .filter(o => o.kind === kind)
+        .map(o => ({ plugin: p.name, kind, label: o.label ?? p.name,
+        run: (subject) => { PluginLog.guard(p.name, () => o.run(subject, createPluginUI(p.name))); } })));
+    return [...builtinOpeners.filter(o => o.kind === kind), ...fromPlugins];
+}
+const choiceKey = (kind) => `noodleos-opens-${kind}`;
+/** The one the person chose for this kind; else the first there is. */
+export function chosenOpener(kind) {
+    const all = openersOf(kind);
+    let chosen = null;
+    try {
+        chosen = localStorage.getItem(choiceKey(kind));
+    }
+    catch { /* private mode: the first */ }
+    return all.find(o => o.plugin === chosen) ?? all[0];
+}
+export function chooseOpener(kind, plugin) {
+    try {
+        localStorage.setItem(choiceKey(kind), plugin);
+    }
+    catch { /* private mode: not kept */ }
+}
+/** Open a thing with the opener chosen for its kind. False: nothing opens that kind. */
+export function open(kind, subject) {
+    const opener = chosenOpener(kind);
+    opener?.run(subject);
+    return opener !== undefined;
+}
 /**
  * `windowDefaults` override what the plugin asks for; used to reopen a synced
  * window with its saved id, title and geometry.
@@ -85,5 +134,6 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
         refresh() {
             htmx.ajax('GET', '/', { target: '#index', swap: 'none' });
         },
+        open,
     };
 }

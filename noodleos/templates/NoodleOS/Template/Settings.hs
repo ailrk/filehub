@@ -36,9 +36,6 @@ settingsAddJsPluginUrl :: Text
 settingsAddJsPluginUrl = "/settings/js-plugins"
 
 -- Plugin names go in the path: typed links percent-encode them ("/", "?", "#", "%").
-settingsUpdateJsPluginUrl :: Text -> Text
-settingsUpdateJsPluginUrl = linkToText . apiLinks.settingsUpdateJsPlugin
-
 settingsDeleteJsPluginUrl :: Text -> Text
 settingsDeleteJsPluginUrl = linkToText . apiLinks.settingsDeleteJsPlugin
 
@@ -116,6 +113,8 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           span_ "Drop plugin files (.js) here to install them, or click to choose."
           input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
         div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
+        -- Which editor "Edit" opens: drawn by js/hdesktop/pluginList.ts, which knows the editors there are.
+        div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty
         p_ [class_ "settings-hint"] "Everything that adds to noodleOS: what each plugin adds, and where it comes from."
         div_ [class_ "plugin-legend"] do
           syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
@@ -123,7 +122,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           syncBadge Local; span_ "this tab only"
         pluginGroup "bx-cube" "Built in" builtinPlugins
         pluginGroup "bx-plug" "Added" do
-          addedJsList addedJs Nothing
+          addedJsList addedJs
           -- Filled in by js/hdesktop/pluginList.ts: plugins only exist once the browser runs them.
           div_ [ id_ "settings-js-plugins", class_ "plugin-cards"
                , data_ "files" (txt_intercalate "\n" jsFiles) ] do
@@ -246,24 +245,23 @@ addedJsListId :: Text
 addedJsListId = "settings-js-added"
 
 
--- | The JavaScript plugins added in Settings, each editable. `failed` is one
--- whose save failed: (its name, why, the code as typed), shown open.
--- js/hdesktop/pluginList.ts fills in what each adds, its badge and errors.
-addedJsList :: [JsPluginSource] -> Maybe (Text, Text, Text) -> Html ()
-addedJsList added failed =
+-- | The JavaScript plugins added in Settings. js/hdesktop/pluginList.ts fills
+-- in what each adds, its badge and errors. "Edit" opens the code, named by
+-- its hash, in the editor chosen (js/hdesktop/pluginScripts.ts).
+addedJsList :: [JsPluginSource] -> Html ()
+addedJsList added =
   div_ [id_ addedJsListId, class_ "plugin-cards"] do
     forM_ added \p -> do
-      let mFail = case failed of
-            Just (n, err, src) | n == p.name -> Just (err, src)
-            _                                -> Nothing
-      div_ [ class_ (if isJust mFail then "plugin-item expanded" else "plugin-item")
-           , data_ "js-file" (Plugin.addedJsKey p.name) ] do
+      let hash = Versions.hashOf p.source
+      div_ [class_ "plugin-item", data_ "js-file" (Plugin.addedJsKey p.name)] do
         div_ [class_ "plugin-item-header"] do
           span_ [class_ "plugin-item-toggle"] $ i_ [class_ "bx bx-chevron-right"] mempty
           span_ [class_ "plugin-item-name"] (toHtml p.name)
           span_ [class_ "plugin-sync-slot"] mempty
-          code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash (Versions.hashOf p.source)))
+          code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash hash))
           span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
+          button_ [ class_ "btn btn-icon btn-xs", title_ "Edit its code", term "aria-label" "Edit its code"
+                  , data_ "edit-plugin" p.name, data_ "hash" hash ] (i_ [class_ "bx bx-edit"] mempty)
           button_ [ class_ "btn btn-icon btn-urgent btn-xs"
                   , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
                   , term "hx-target" ("#" <> addedJsListId)
@@ -273,15 +271,10 @@ addedJsList added failed =
         div_ [class_ "plugin-desc plugin-js-desc"] mempty
         div_ [class_ "plugin-chips"] mempty
         div_ [class_ "plugin-item-body"] do
-          jsPluginEditor
-            [ term "hx-put" (settingsUpdateJsPluginUrl p.name)
-            , term "hx-target" ("#" <> addedJsListId)
-            , term "hx-swap" "outerHTML" ]
-            (fst <$> mFail) p.name (maybe p.source snd mFail) "Save"
-          -- Asked for when opened (`jsPluginVersions`): the codes can be long.
+          -- Asked for each time it's opened (`jsPluginVersions`): they change with every save.
           details_ [ class_ "plugin-versions"
                    , term "hx-get" (settingsJsPluginVersionsUrl p.name)
-                   , term "hx-trigger" "toggle once"
+                   , term "hx-trigger" "toggle[this.open]"
                    , term "hx-target" "find .plugin-versions-list" ] do
             summary_ "Versions"
             div_ [class_ "plugin-versions-list"] mempty
@@ -319,37 +312,30 @@ addPluginToggle :: Html ()
 addPluginToggle = input_ [ type_ "checkbox", id_ addPluginToggleId, class_ "plugin-add-toggle", term "aria-hidden" "true", tabindex_ "-1" ]
 
 
--- | The form for a new plugin: as typed, with why it wasn't taken, if it wasn't.
+-- | The form for a new plugin, a name and its code: as typed, with why it
+-- wasn't taken, if it wasn't. (One that's there is edited in an editor
+-- window: `addedJsList`.)
 addPluginForm :: Maybe Text -> Text -> Text -> Html ()
 addPluginForm mErr name source =
   div_ [id_ addPluginFormId, class_ "plugin-add-form"] do
-    jsPluginEditor
-      [ term "hx-post" settingsAddJsPluginUrl
-      , term "hx-target" ("#" <> addPluginFormId)
-      , term "hx-swap" "outerHTML" ]
-      mErr name source "Add"
+    form_ [ class_ "js-plugin-editor"
+          , term "hx-post" settingsAddJsPluginUrl
+          , term "hx-target" ("#" <> addPluginFormId)
+          , term "hx-swap" "outerHTML" ] do
+      input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
+             , required_ "", autocomplete_ "off" ]
+      textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
+      p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens noodleOS, like a plugin_js file."
+      div_ [class_ "plugin-editor-footer"] do
+        forM_ mErr \err -> div_ [class_ "plugin-editor-error"] do
+          i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
+        button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
+          i_ [class_ "bx bx-save"] mempty; " Add"
 
 
 -- | After a plugin was added: the form empty again, and closed.
 addPluginClosed :: Html ()
 addPluginClosed = addPluginForm Nothing "" Plugin.jsPluginHint <> addPluginToggle `with` [term "hx-swap-oob" "true"]
-
-
--- | A name and the code, saved by the form's own request (`attrs`).
-jsPluginEditor :: [Attribute] -> Maybe Text -> Text -> Text -> Text -> Html ()
-jsPluginEditor attrs mErr name source submit =
-  form_ (class_ "js-plugin-editor" : attrs) do
-    input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
-           , required_ "", autocomplete_ "off" ]
-    textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
-    p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens noodleOS, like a plugin_js file."
-    div_ [class_ "plugin-editor-footer"] do
-      case mErr of
-        Nothing  -> mempty
-        Just err -> div_ [class_ "plugin-editor-error"] do
-          i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
-      button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
-        i_ [class_ "bx bx-save"] mempty; " " <> toHtml submit
 
 
 ------------------------------------

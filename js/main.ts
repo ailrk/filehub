@@ -11,6 +11,9 @@ import * as Cookie from './cookie.js';
 import * as DesktopContextmenu from './hdesktop/contextmenu.js';
 import * as DesktopDrag from './hdesktop/drag.js';
 import * as PluginInstall from './hdesktop/pluginInstall.js';
+import * as PluginScripts from './hdesktop/pluginScripts.js';
+import * as ScriptEditor from './hdesktop/scriptEditor.js';
+import * as CodeEditor from './codeEditor.js';
 import * as DesktopScroll from './hdesktop/scroll.js';
 import * as DesktopSelected from './hdesktop/selected.js';
 import * as DesktopSort from './hdesktop/sort.js';
@@ -57,7 +60,7 @@ const taskLabels: Map<number, string> = new Map();
 document.addEventListener('DOMContentLoaded', () => {
   PluginLog.install();  // first: report plugins that failed to load
   PluginLog.onProblem(() => PluginList.render());
-  document.body.addEventListener('htmx:afterSettle', () => PluginList.render());
+  document.body.addEventListener('htmx:afterSettle', () => { PluginList.render(); CodeEditor.enhanceAll(); });
   registerModal();
   Client.init();
   document.body.addEventListener('noodleos:sessionExpired', onSessionExpired);
@@ -72,6 +75,8 @@ document.addEventListener('DOMContentLoaded', () => {
     DesktopSelected.register();
     DesktopDrag.register();
     PluginInstall.register();
+    PluginScripts.register();
+    ScriptEditor.register();
     DesktopScroll.register();
     DesktopSort.register();
     document.addEventListener('click', closeDropdowns);
@@ -408,7 +413,11 @@ function patchRegisterPlugin(): void {
   if (!fh) return;
   // Already loaded by the page (before this ran): keep the usable ones.
   fh._jsPlugins = fh._jsPlugins.filter(acceptPlugin);
-  fh.registerPlugin = (def: JsPluginDef) => { if (acceptPlugin(def)) fh._jsPlugins.push(def); };
+  fh.registerPlugin = (def: JsPluginDef) => {
+    // As the page's loader does: what a file registers is that file's.
+    if (def && typeof def === 'object') def._file = fh._currentPluginFile ?? undefined;
+    if (acceptPlugin(def)) fh._jsPlugins.push(def);
+  };
 }
 
 
