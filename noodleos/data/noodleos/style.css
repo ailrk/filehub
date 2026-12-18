@@ -2014,6 +2014,10 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-editor-choice label { display: flex; align-items: center; gap: 8px; }
 .plugin-editor-choice .form-control { width: auto; }
 
+/* What a plugin is, in a window of its own (showDetails in js/hdesktop/pluginList.ts) */
+.plugin-details { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+.plugin-details h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+
 /* A plugin's versions, each known by the hash of its code */
 .plugin-versions { font-size: 0.82rem; }
 .plugin-versions summary { cursor: pointer; color: var(--muted); }

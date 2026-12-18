@@ -5,6 +5,7 @@
  *
  * "Try" runs what's typed in this page only, in place of the plugin, and opens
  * what it adds; "Save" makes it the plugin's code for everyone. Ctrl+S saves.
+ * Code that can only be read is shown the same, without them.
  */
 import * as CodeEditor from '../codeEditor.js';
 import { registerOpener } from './pluginUI.js';
@@ -13,14 +14,26 @@ export function register() {
     registerOpener('Script editor', KIND, 'Built-in editor', open);
 }
 function open(script, ui) {
-    const win = ui.window({ title: `Edit: ${script.name}`, width: 720, height: 560 });
+    const win = ui.window({ title: `${script.readOnly ? 'Code' : 'Edit'}: ${script.name}`, width: 720, height: 560 });
     win.body.classList.add('script-editor');
     const area = document.createElement('textarea');
     area.className = 'code-textarea';
     area.spellcheck = false;
     area.value = script.source;
+    area.readOnly = script.readOnly;
     const status = document.createElement('span');
     status.className = 'script-editor-status';
+    const bar = document.createElement('div');
+    bar.className = 'script-editor-bar';
+    win.body.append(area, bar);
+    CodeEditor.enhance(area);
+    win.show();
+    area.focus();
+    if (script.readOnly) {
+        status.textContent = 'Read only: it comes from a file, or with noodleOS';
+        bar.append(status);
+        return;
+    }
     const button = (label, icon, cls, title, act) => {
         const b = document.createElement('button');
         b.className = `btn btn-sm ${cls}`;
@@ -47,11 +60,7 @@ function open(script, ui) {
     };
     const tryIt = button('Try', 'bx-play', '', 'Run this in this page only, without saving', () => script.run(area.value));
     const save = button('Save', 'bx-save', 'btn-accent', 'Make this the plugin’s code, for everyone (Ctrl+S)', () => void doSave());
-    const bar = document.createElement('div');
-    bar.className = 'script-editor-bar';
     bar.append(status, tryIt, save);
-    win.body.append(area, bar);
-    CodeEditor.enhance(area);
     area.addEventListener('input', draw);
     area.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -61,6 +70,4 @@ function open(script, ui) {
         }
     });
     draw();
-    win.show();
-    area.focus();
 }

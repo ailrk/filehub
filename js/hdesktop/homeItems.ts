@@ -26,9 +26,18 @@ export function onDesktop(): Item[] {
   const links: Leaf[] = Workspace.getHLinks().map(link => ({ kind: 'link', link }));
   const placed = Workspace.getToolIcons();
   const width = document.getElementById('home-canvas')?.clientWidth || window.innerWidth;
-  const tools: Leaf[] = Plugins.desktopTools().map((tool, i) => {
-    // Tools nobody has moved yet stand in a column at the right edge.
-    const at = placed[tool.key] ?? { x: Math.max(0, width - 140), y: 64 + i * 120, box: null };
+  // Tools nobody has moved yet stand in a column at the right edge, each in
+  // the first place down it that nothing else has.
+  const column = Math.max(0, width - 140);
+  const taken = Object.values(placed).filter(at => at.box === null);
+  const free = () => {
+    for (let y = 64; ; y += 120) {
+      if (!taken.some(at => Math.abs(at.x - column) < 100 && Math.abs(at.y - y) < 100)) return { x: column, y, box: null };
+    }
+  };
+  const tools: Leaf[] = Plugins.desktopTools().map(tool => {
+    const at = placed[tool.key] ?? free();
+    taken.push(at);
     return { kind: 'tool', tool, x: at.x, y: at.y, box: at.box };
   });
   const boxOf = (leaf: Leaf) => leaf.kind === 'link' ? leaf.link.box : leaf.box;

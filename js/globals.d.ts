@@ -58,6 +58,8 @@ interface Window {
     /** Run a plugin file's code; what it registers is that file's (set by the page's loader). */
     _loadPlugin(file: string, source: string): void;
     _currentPluginFile: string | null;
+    /** The code of each plugin file as last run, by file. */
+    _sources: Record<string, string>;
     /** Load problems the page caught before the app started (see pluginLog.ts). */
     _pluginErrors?: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }[];
     _reportPlugin?(e: { phase: 'load' | 'register' | 'run'; file?: string; plugin?: string; message: string; stack?: string }): void;

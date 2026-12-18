@@ -24,9 +24,11 @@ export const KIND = 'plugin-script';
 
 /** What an opener of 'plugin-script' is given. */
 export interface PluginScript {
-  /** The plugin's name in Settings. */
+  /** The plugin's name in Settings; for code that isn't one added there, what it's called. */
   readonly name: string;
-  /** The hash of the code as last opened or saved here. */
+  /** Only to be read (a file's plugin, or part of noodleOS): `run` and `save` refuse. */
+  readonly readOnly: boolean;
+  /** The hash of the code as last opened or saved here; '' for code that's only read. */
   hash: string;
   source: string;
   /** Run this code in this page only, in place of the plugin's own, and show what it adds. Nothing is saved. */
@@ -37,27 +39,51 @@ export interface PluginScript {
 
 const url = (name: string, rest = '') => `/settings/js-plugins/${encodeURIComponent(name)}${rest}`;
 
-/** "Edit" on a plugin's card: open the code with that hash in the editor chosen. */
+/**
+ * "Edit" on a plugin's row opens the code with that hash in the editor chosen;
+ * "View code" opens what can only be read: a plugin file's code as the page
+ * ran it (`data-view-file`), or a part of noodleOS by its URL (`data-view-url`).
+ */
 export function register(): void {
   document.addEventListener('click', e => {
-    const btn = (e.target as Element).closest<HTMLElement>('[data-edit-plugin]');
-    if (btn) void edit(btn.dataset.editPlugin!, btn.dataset.hash!);
+    const btn = (e.target as Element).closest<HTMLElement>('[data-edit-plugin], [data-view-file], [data-view-url]');
+    if (!btn) return;
+    if (btn.dataset.editPlugin !== undefined) void edit(btn.dataset.editPlugin, btn.dataset.hash!);
+    else if (btn.dataset.viewFile !== undefined) viewFile(btn.dataset.viewFile);
+    else void viewUrl(btn.dataset.name ?? '', btn.dataset.viewUrl!);
   });
+}
+
+const cant = (what: string, why: string) => Balloon.pushBalloon({ kind: 'ErrorMsg', msg: `Can't open ${what}: ${why}`, duration: 5000 });
+
+/** A plugin file's code, as this page ran it: to read. */
+export function viewFile(file: string): void {
+  const source = window.noodleos?._sources[file];
+  if (source === undefined) cant(file, "this page didn't load it");
+  else PluginUI.open(KIND, readOnly(file, source));
+}
+
+async function viewUrl(name: string, at: string): Promise<void> {
+  const res = await fetch(at).catch(() => null);
+  if (res?.ok) PluginUI.open(KIND, readOnly(name, await res.text()));
+  else cant(name, res ? `${res.status}` : 'no answer');
+}
+
+function readOnly(name: string, source: string): PluginScript {
+  const refuse = () => { throw new Error(`"${name}" can only be read`); };
+  return { name, readOnly: true, hash: '', source, run: refuse, save: async () => refuse() };
 }
 
 async function edit(name: string, hash: string): Promise<void> {
   const res = await Client.noodleosFetch(url(name, `/versions/${hash}`)).catch(() => null);
-  if (!res?.ok) {
-    Balloon.pushBalloon({ kind: 'ErrorMsg', msg: `Can't open "${name}": ${res ? await res.text() : 'no answer'}`, duration: 5000 });
-    return;
-  }
-  PluginUI.open(KIND, script(name, hash, await res.text()));
+  if (res?.ok) PluginUI.open(KIND, script(name, hash, await res.text()));
+  else cant(`"${name}"`, res ? await res.text() : 'no answer');
 }
 
 function script(name: string, hash: string, source: string): PluginScript {
   const file = fileOf(name);
   const it: PluginScript = {
-    name, hash, source,
+    name, readOnly: false, hash, source,
     run: code => load(file, code, true),
     async save(code) {
       const res = await Client.noodleosFetch(url(name), {

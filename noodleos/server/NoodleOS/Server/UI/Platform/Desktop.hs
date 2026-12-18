@@ -22,7 +22,8 @@ import NoodleOS.Sort (sortFiles)
 import NoodleOS.Session.Types (TargetView(..))
 import NoodleOS.Template (TemplateContext(..), runTemplate, makeTemplateContext)
 import NoodleOS.Template.Desktop qualified as Template.Desktop
-import NoodleOS.Types (SessionId(..))
+import NoodleOS.Types (Env(..), SessionId(..))
+import Control.Monad.Reader (ask)
 import Lucid
 import Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..), Home)
 
@@ -38,13 +39,16 @@ index sessionId targetId = do
   -- desktop's): the browser keeps each apart. Empty without a login.
   authId   <- withSession sessionId (pure . (.authId))
   document <- maybe (pure "") (fmap authIdKey . documentFor) authId
+  -- The room they're in, to say so on the taskbar: none is their own.
+  env      <- ask
+  room     <- maybe (pure Nothing) (\aid -> map_lookup aid <$> readTVarIO env.roomOccupants) authId
   let i18nScript = script_ [type_ "text/javascript"] $
-        i18nPayload ctx.readOnly ctx.noLogin document (phrase ctx.locale)
+        i18nPayload ctx.readOnly ctx.noLogin document room (phrase ctx.locale)
   pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
 
 
-i18nPayload :: Bool -> Bool -> Text -> Phrase -> Text
-i18nPayload readOnly noLogin document p = "window.noodleosI18n=" <> obj <> ";"
+i18nPayload :: Bool -> Bool -> Text -> Maybe Text -> Phrase -> Text
+i18nPayload readOnly noLogin document room p = "window.noodleosI18n=" <> obj <> ";"
   where
     obj = "{" <> txt_intercalate ","
       [ kv "delete"              p.contextmenu_delete
@@ -96,6 +100,7 @@ i18nPayload readOnly noLogin document p = "window.noodleosI18n=" <> obj <> ";"
       , "\"readOnly\":" <> if readOnly then "true" else "false"
       , "\"noLogin\":" <> if noLogin then "true" else "false"
       , kv "workspaceDoc"          document
+      , maybe "\"room\":null" (kv "room") room
       ] <> "}"
     kv key val = "\"" <> key <> "\":\"" <> escape val <> "\""
     escape = txt_replace "\t" "\\t" . txt_replace "\r" "\\r" . txt_replace "\n" "\\n" . txt_replace "\"" "\\\"" . txt_replace "\\" "\\\\"
@@ -119,16 +124,17 @@ pluginsDataEl jsFiles =
 
 -- | Registers plugins, and loads plugin files, keeping their errors until the
 -- app takes over reporting (window.noodleos._reportPlugin is replaced then).
--- `//# sourceURL` names the file in stack traces, also for later errors.
+-- `//# sourceURL` names the file in stack traces, also for later errors. The
+-- code of each file is kept (`_sources`), to be read in Settings.
 pluginLoader :: Text
 pluginLoader = txt_intercalate "\n"
   [ "(function(){"
   , "var f=window.noodleos=window.noodleos||{};"
-  , "f._jsPlugins=[];f._pluginErrors=f._pluginErrors||[];f._currentPluginFile=null;"
+  , "f._jsPlugins=[];f._sources={};f._pluginErrors=f._pluginErrors||[];f._currentPluginFile=null;"
   , "f._reportPlugin=f._reportPlugin||function(e){f._pluginErrors.push(e);};"
   , "f.registerPlugin=function(d){if(d&&typeof d==='object')d._file=f._currentPluginFile;f._jsPlugins.push(d);};"
   , "f._loadPlugin=function(file,src){"
-  , "  f._currentPluginFile=file;"
+  , "  f._currentPluginFile=file;f._sources[file]=src;"
   , "  try{(new Function(src+'\\n//# sourceURL=noodleos-plugin/'+file))();}"
   , "  catch(e){f._reportPlugin({file:file,phase:'load',message:e instanceof Error?e.name+': '+e.message:String(e),stack:String(e&&e.stack||'')});}"
   , "  f._currentPluginFile=null;"

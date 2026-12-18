@@ -537,6 +537,24 @@ body.has-taskbar #index {
   color: var(--muted);
 }
 
+/* Which room the desktop is: one's own, or (coloured) one shared with others */
+.noodleos-taskbar-room {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--background3);
+  border: none;
+  cursor: pointer;
+}
+.noodleos-taskbar-room.is-shared { color: var(--on-primary); background: var(--primary); }
+
 /* Between the workspace and its windows */
 .noodleos-workspace-btn + .noodleos-taskbar-chips {
   padding-left: 8px;

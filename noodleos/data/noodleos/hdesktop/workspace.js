@@ -74,6 +74,8 @@ export function init(theStore, theKinds) {
     inLanguage(() => sidebarBtn.setAttribute('data-tooltip', i18n().toggle_sidebar));
     sidebarBtn.innerHTML = '<i class="bx bx-sidebar"></i>';
     taskbar.appendChild(sidebarBtn);
+    if (!i18n().noLogin)
+        taskbar.appendChild(roomChip());
     taskbar.appendChild(workspaceBtnEl);
     // Who else is here (see "Presence" below), before this tab's own controls.
     presenceEl = document.createElement('div');
@@ -98,6 +100,18 @@ export function init(theStore, theKinds) {
         updateBadge(id); });
     store.onRender(render);
     Presence.init(here, renderPresence);
+}
+/** Which room this desktop is: one's own, or a shared one. Clicked, the Users tool, where rooms are changed. */
+function roomChip() {
+    const room = i18n().room;
+    const chip = document.createElement('button');
+    chip.className = 'noodleos-taskbar-room tooltip' + (room === null ? '' : ' is-shared');
+    chip.setAttribute('data-action', 'people-window');
+    chip.setAttribute('data-tooltip', room === null ? 'You are in your own room' : `You are in the room "${room}", shared with others`);
+    const icon = document.createElement('i');
+    icon.className = `bx ${room === null ? 'bx-home-alt' : 'bx-door-open'}`;
+    chip.append(icon, room ?? 'My room');
+    return chip;
 }
 /** Render again, e.g. after plugins registered and more windows can be reopened. */
 export function rerender() {

@@ -19,6 +19,8 @@ export interface I18n {
   confirm_logout: string;
   /** Which workspace document this page is on (see workspace/browser.ts); '' without a login. */
   workspaceDoc: string;
+  /** The shared room this page is in; null in one's own. */
+  room: string | null;
   modal_file: string;
   modal_folder: string;
   modal_create: string;
@@ -67,6 +69,7 @@ export const defaultI18n: I18n = {
   noLogin: false,
   confirm_logout: 'Log out?',
   workspaceDoc: '',
+  room: null,
   modal_file: 'New File',
   modal_folder: 'New Folder',
   modal_create: 'Create',

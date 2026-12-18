@@ -229,15 +229,18 @@ pluginRow attrs name shown rest =
 builtinPlugins :: Html ()
 builtinPlugins =
   div_ [class_ "plugin-rows"] do
-    row "Viewer" "Opens images, videos and audio; its place follows you across tabs and devices."
+    row "Viewer" "/static/viewer.js" "Opens images, videos and audio; its place follows you across tabs and devices."
       ["Images", "Videos", "Audio"]
-    row "Text editor" "Opens text files; several people can edit the same file at once."
+    row "Text editor" "/static/hdesktop/editor.js" "Opens text files; several people can edit the same file at once."
       ["Text files"]
   where
-    row :: Text -> Text -> [Text] -> Html ()
-    row name desc opens =
+    -- `code`: where its code is, to be read (js/hdesktop/pluginScripts.ts).
+    row :: Text -> Text -> Text -> [Text] -> Html ()
+    row name code desc opens =
       pluginRow [] name
         do span_ [class_ "plugin-item-summary"] (toHtml desc)
+           button_ [ class_ "btn btn-icon btn-xs", title_ "Read its code", term "aria-label" "Read its code"
+                   , data_ "view-url" code, data_ "name" name ] (i_ [class_ "bx bx-code-alt"] mempty)
            syncBadge Live
         do p_ [class_ "plugin-desc"] (toHtml desc)
            div_ [class_ "plugin-chips"] do

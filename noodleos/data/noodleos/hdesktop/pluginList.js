@@ -97,15 +97,39 @@ function row(name, summary, shown, body, broken = false) {
       <span class="plugin-item-name">${esc(name)}</span><span class="plugin-item-summary">${esc(summary)}</span>${shown}</div>
     <div class="plugin-item-body">${body}</div></div>`;
 }
+/** Opens a file's code, to read (pluginScripts.ts), if this page has it. */
+function viewCode(file, label = '') {
+    if (window.noodleos?._sources[file] === undefined)
+        return '';
+    return `<button class="btn ${label ? 'btn-sm' : 'btn-icon btn-xs'}" title="Read its code" aria-label="Read its code" data-view-file="${esc(file)}"><i class="bx bx-code-alt"></i>${label && ' ' + label}</button>`;
+}
+const fromFile = (file) => `<p class="plugin-from">${file ? `From <code>${esc(file)}</code>` : 'Registered while the page ran, not from a file'}</p>`;
+/** Everything about one plugin: what it is, what it adds, where it's from. An opened row's body, and the Details window's. */
+export function details(d) {
+    return (d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : '')
+        + `<div class="plugin-chips">${chipsOf([d], [])}</div>` + fromFile(d._file ?? '');
+}
 /** The rows of one file: its plugins, and what of it didn't load or register. */
 function fileRows(file, defs, problems) {
-    const from = `<p class="plugin-from">${file ? `From <code>${esc(file)}</code>` : 'Registered while the page ran, not from a file'}</p>`;
     const errors = errorsOf(file, problems);
-    const rows = defs.map(d => row(d.name, summaryOf([d]), syncBadge(d.name), (d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : '') + `<div class="plugin-chips">${chipsOf([d], [])}</div>` + from));
+    const rows = defs.map(d => row(d.name, summaryOf([d]), viewCode(file) + syncBadge(d.name), details(d)));
     // What went wrong belongs to the file, not to one of its plugins.
     if (errors.length > 0)
-        rows.push(row(file, errors[0], '', `<div class="plugin-chips">${chipsOf([], errors)}</div>` + from, true));
+        rows.push(row(file, errors[0], viewCode(file), `<div class="plugin-chips">${chipsOf([], errors)}</div>` + fromFile(file), true));
     return rows.join('');
+}
+/**
+ * A window saying what a plugin is: what Home's icons offer as "Details".
+ * `open` makes the window (a plugin window like any other: pluginUI.ts).
+ */
+export function showDetails(pluginName, open) {
+    const def = (window.noodleos?._jsPlugins ?? []).find(p => p.name === pluginName);
+    if (!def)
+        return;
+    const win = open(`About ${def.name}`);
+    win.body.classList.add('plugin-details');
+    win.body.innerHTML = `<h3>${esc(def.name)} ${syncBadge(def.name)}</h3>${details(def)}${viewCode(def._file ?? '', 'Read its code')}`;
+    win.show();
 }
 /** Draw the list into the Settings window, if it's open. */
 export function render() {

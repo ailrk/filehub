@@ -18,6 +18,8 @@ import { makeMenu, makeClickItem, showMenu } from './contextmenu.js';
 import { showShareModal } from '../hshared-modal.js';
 import { showFileDetailModal } from './modal.js';
 import * as Plugins from './pluginLaunch.js';
+import * as PluginList from './pluginList.js';
+import { createPluginUI } from './pluginUI.js';
 import * as Thumbnails from './thumbnails.js';
 
 type Box = Extract<Item, { kind: 'box' }>;
@@ -404,20 +406,26 @@ function showIconMenu(item: Item, clientX: number, clientY: number): void {
       render();
     }));
   } else {
-    return;   // a tool on its own has nothing to offer
+    addToolItems(menu, item.tool);
   }
   document.body.appendChild(menu);
   showMenu(menu, clientX, clientY);
+}
+
+/** What a tool's icon offers: opening it, and what the plugin behind it is. */
+function addToolItems(menu: HTMLElement, tool: Plugins.DesktopTool): void {
+  menu.appendChild(makeClickItem('Open', 'bx-window-open', () => Plugins.launchTool(tool)));
+  menu.appendChild(makeClickItem('Details', 'bx-info-circle', () =>
+    PluginList.showDetails(tool.pluginName, title => createPluginUI('Plugin details').window({ title, width: 420, height: 280 }))));
 }
 
 function showMemberMenu(box: Box, member: Leaf, clientX: number, clientY: number): void {
   document.getElementById('contextmenu')?.remove();
   const menu = makeMenu();
   menu.appendChild(makeClickItem('Take out of the box', 'bx-export', () => takeOut(box, member)));
-  if (member.kind === 'link') {
-    menu.appendChild(document.createElement('hr'));
-    addLinkItems(menu, member.link);
-  }
+  menu.appendChild(document.createElement('hr'));
+  if (member.kind === 'link') addLinkItems(menu, member.link);
+  else addToolItems(menu, member.tool);
   document.body.appendChild(menu);
   showMenu(menu, clientX, clientY);
 }
