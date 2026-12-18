@@ -92,6 +92,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
         tab "plugins"    "bx-plug"    "Plugins"    False
         tab "targets"    "bx-data"    "Targets"    False
       tab "appearance" "bx-palette" "Appearance" False
+      tab "history"    "bx-history" "History"    False
       tab "debug"      "bx-bug-alt" "Debug"      False
     div_ [class_ "settings-body"] do
       panel "profile" do
@@ -170,6 +171,13 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
                , term "download" "settings.toml"
                ] do
               i_ [class_ "bx bx-download"] mempty; " settings.toml"
+
+      -- What was done to files (NoodleOS.Server.History): asked for each time the tab is chosen.
+      panel "history" do
+        div_ [ class_ "settings-history"
+             , term "hx-get" "/settings/history"
+             , term "hx-trigger" "change from:#settings-tab-history"
+             , term "hx-swap" "innerHTML" ] mempty
 
       -- Drawn by the page (js/hdesktop/debugPanel.ts): most of it is the browser's own.
       panel "debug" (div_ [id_ "settings-debug"] mempty)

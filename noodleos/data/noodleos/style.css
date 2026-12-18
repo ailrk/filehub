@@ -395,9 +395,9 @@ hr {
 .tooltip:hover::after { opacity: 1; }
 
 .btn-control {
-  height: 30px;
+  height: 32px;
   padding: 0 9px;
-  min-width: 30px;
+  min-width: 32px;
   font-size: 0.9rem;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1431,7 +1431,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 80px 0;
+  padding: 112px 0;
   color: var(--muted);
   user-select: none;
   pointer-events: none;
@@ -1774,6 +1774,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .settings-tabs:has(#settings-tab-plugins:checked)    [data-tab="plugins"],
 .settings-tabs:has(#settings-tab-targets:checked)    [data-tab="targets"],
 .settings-tabs:has(#settings-tab-appearance:checked) [data-tab="appearance"],
+.settings-tabs:has(#settings-tab-history:checked)    [data-tab="history"],
 .settings-tabs:has(#settings-tab-debug:checked)      [data-tab="debug"] { display: block; }
 
 /* ---------- Profile (Settings) ---------- */

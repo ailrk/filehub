@@ -94,6 +94,7 @@ data Phrase = Phrase
   , control_panel_grid       :: Text
   , control_panel_light      :: Text
   , control_panel_dark       :: Text
+  , control_panel_new        :: Text
   , control_panel_new_folder :: Text
   , control_panel_new_file   :: Text
   , control_panel_upload     :: Text
@@ -213,6 +214,7 @@ phraseFromTable tbl = Phrase
   <*> get "CONTROL_PANEL_GIRD"
   <*> get "CONTROL_PANEL_LIGHT"
   <*> get "CONTROL_PANEL_DARK"
+  <*> get "CONTROL_PANEL_NEW"
   <*> get "CONTROL_PANEL_NEW_FOLDER"
   <*> get "CONTROL_PANEL_NEW_FILE"
   <*> get "CONTROL_PANEL_UPLOAD"

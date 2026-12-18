@@ -335,6 +335,20 @@ function pluginItems(file: Plugins.FileParams | null): HTMLElement[] {
 }
 
 
+/** The toolbar's "New": what an empty spot's menu offers, under the button. */
+export function showNewMenu(anchor: HTMLElement): void {
+  // After this click is over: a click anywhere closes the menu that's open.
+  setTimeout(() => {
+    document.getElementById('contextmenu')?.remove();
+    const menu = makeMenu();
+    appendFileActions(menu);
+    htmx.process(menu);
+    const at = anchor.getBoundingClientRect();
+    showMenu(menu, at.left, at.bottom + 4);
+  });
+}
+
+
 export function makeMenu(): HTMLElement {
   const el = document.createElement('div');
   el.className = 'dropdown-content';

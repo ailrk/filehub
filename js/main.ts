@@ -215,6 +215,7 @@ function onActionClick(e: MouseEvent): void {
     case 'toggle-sidebar': handleToggleSidebar();  break;
     case 'settings-window': openSettingsWindow();     break;
     case 'people-window':   openPeopleWindow();       break;
+    case 'new-menu':        DesktopContextmenu.showNewMenu(btn); break;
   }
 }
 

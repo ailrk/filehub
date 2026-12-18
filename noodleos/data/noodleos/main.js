@@ -206,6 +206,9 @@ function onActionClick(e) {
         case 'people-window':
             openPeopleWindow();
             break;
+        case 'new-menu':
+            DesktopContextmenu.showNewMenu(btn);
+            break;
     }
 }
 /** The Users tool (built in where there are logins: noodleos/data/users.js). */

@@ -1,5 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
-module NoodleOS.Template.History (historyModal) where
+module NoodleOS.Template.History (historyModal, historyList) where
 
 import NoodleOS.Prelude
 import NoodleOS.History (HistoryEntry(..), Operation(..), clientName, clientFullPath)
@@ -9,8 +9,7 @@ import System.FilePath (takeExtension)
 import NoodleOS.Target.Types (TargetId)
 
 
--- | The operations, newest first. With `whoOf` (for admins), a column says
--- whose each was.
+-- | The history as a modal: where there's no Settings window (phones).
 historyModal :: Phrase -> (TargetId -> Text) -> Maybe (HistoryEntry -> Text) -> [HistoryEntry] -> Html ()
 historyModal p labelOf whoOf entries =
   div_ [ id_ "history-modal", class_ "modal" ] do
@@ -23,20 +22,25 @@ historyModal p labelOf whoOf entries =
         div_ [ class_ "modal-title-bar-control" ] do
           span_ [ class_ "btn-modal-close", onclick_ "this.closest('.modal').remove()" ] do
             i_ [ class_ "bx bx-x" ] mempty
-      div_ [ class_ "history-modal-body" ] do
-        if null entries
-          then div_ [ class_ "history-empty" ] (toHtml p.history_empty)
-          else table_ [ class_ "history-table" ] do
-            thead_ do
-              tr_ do
-                th_ [ class_ "col-time"   ] (toHtml p.history_col_time)
-                when (isJust whoOf) (th_ [ class_ "col-who" ] (i_ [ class_ "bx bx-user" ] mempty))
-                th_ [ class_ "col-op"     ] (toHtml p.history_col_op)
-                th_ [ class_ "col-target" ] (toHtml p.history_col_target)
-                th_ [ class_ "col-desc"   ] (toHtml p.history_col_details)
-                th_ [ class_ "col-status" ] (toHtml p.history_col_status)
-            tbody_ do
-              mapM_ (entryRow p labelOf whoOf) entries
+      div_ [ class_ "history-modal-body" ] (historyList p labelOf whoOf entries)
+
+
+-- | The operations, newest first: Settings → History. With `whoOf` (for
+-- admins), a column says whose each was.
+historyList :: Phrase -> (TargetId -> Text) -> Maybe (HistoryEntry -> Text) -> [HistoryEntry] -> Html ()
+historyList p labelOf whoOf entries
+  | null entries = div_ [ class_ "history-empty" ] (toHtml p.history_empty)
+  | otherwise = table_ [ class_ "history-table" ] do
+      thead_ do
+        tr_ do
+          th_ [ class_ "col-time"   ] (toHtml p.history_col_time)
+          when (isJust whoOf) (th_ [ class_ "col-who" ] (i_ [ class_ "bx bx-user" ] mempty))
+          th_ [ class_ "col-op"     ] (toHtml p.history_col_op)
+          th_ [ class_ "col-target" ] (toHtml p.history_col_target)
+          th_ [ class_ "col-desc"   ] (toHtml p.history_col_details)
+          th_ [ class_ "col-status" ] (toHtml p.history_col_status)
+      tbody_ do
+        mapM_ (entryRow p labelOf whoOf) entries
 
 
 entryRow :: Phrase -> (TargetId -> Text) -> Maybe (HistoryEntry -> Text) -> HistoryEntry -> Html ()

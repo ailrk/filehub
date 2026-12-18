@@ -61,10 +61,20 @@ textarea:focus {
   background-color: var(--background1);
   display: flex;
   align-items: center;
-  padding: 0 12px 0 4px;
-  gap: 2px;
+  padding: 0 16px 0 4px;
+  gap: 4px;
   border-bottom: 1px solid var(--border);
 }
+
+/* "New": the one control with its name on it */
+#control-panel .btn-new {
+  padding: 0 12px 0 8px;
+  margin-right: 4px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+#control-panel .btn-new:hover { background: color-mix(in srgb, var(--primary) 17%, transparent); }
+#control-panel .btn-new i { font-size: 1.1rem; }
 
 /* Groups of actions, set apart by a hairline */
 #control-panel .control-panel-sep {
@@ -91,9 +101,9 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
+  min-height: 56px;
   overflow: hidden;
-  padding: 0 4px 0 12px;
+  padding: 0 4px 0 16px;
   border-bottom: 1px solid var(--border);
   transition: box-shadow 0.5s var(--ease);
 }
@@ -168,7 +178,7 @@ textarea:focus {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 10px 8px 8px;
+  padding: 14px 8px 10px;
   transition: background var(--fast) var(--ease),
               border-color var(--fast) var(--ease),
               box-shadow var(--fast) var(--ease);
@@ -177,8 +187,8 @@ textarea:focus {
 .thumbnail:hover { background: var(--hover); }
 
 .thumbnail-preview {
-  width: 108px;
-  height: 108px;
+  width: 96px;
+  height: 96px;
   margin: auto;
   display: flex;
   position: relative;
@@ -190,7 +200,7 @@ textarea:focus {
    picture sits just above its name, not floating mid-square */
 .thumbnail-preview { align-items: flex-end; }
 .thumbnail-preview .file-art[data-art="photo"] :is(img, video) { margin-bottom: 0; }
-.thumbnail-preview .file-art { --art: 108px; }   /* the preview's full size */
+.thumbnail-preview .file-art { --art: 96px; }   /* the preview's full size */
 .thumbnail:hover .file-art-play { opacity: 0; }   /* the video plays on hover */
 
 /* Two lines at most (the full name is the tile's title), centred */
@@ -235,9 +245,9 @@ textarea:focus {
 .breadcrumb li:hover { background: var(--background3); }
 
 .breadcrumb li:not(:last-child)::after {
-  margin: 0 0.1rem 0 0.35rem;
-  color: var(--muted);
-  content: "/";
+  margin: 0 0 0 0.6rem;
+  color: color-mix(in srgb, var(--muted) 60%, transparent);
+  content: "›";
 }
 
 .breadcrumb li.active {
@@ -382,10 +392,10 @@ textarea:focus {
 
 #table.thumbnail-view {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
   align-content: start;
-  gap: 6px;
-  padding: 16px 20px;
+  gap: 10px 8px;
+  padding: 24px 28px;
   box-sizing: border-box;
 }
 

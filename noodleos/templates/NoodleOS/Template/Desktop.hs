@@ -118,7 +118,7 @@ fileControlPanel :: Template (Html ())
 fileControlPanel = join do
   Template.controlPanel
     <$> pure mempty
-    <*> pure mempty
+    <*> newBtn
     <*> uploadBtn
     <*> copyBtn
     <*> cutBtn
@@ -132,9 +132,21 @@ fileControlPanel = join do
     <*> (Just <$> layoutBtn)
     <*> pure Nothing
     <*> (Just <$> shareLinksBtn)
-    <*> (Just <$> historyBtn)
+    <*> pure Nothing  -- history: a tab of Settings
     <*> pure Nothing
     <*> pure Nothing
+
+
+-- | "New": a folder, a file, or files from this computer (the menu is
+-- showNewMenu in js/hdesktop/contextmenu.ts; an empty spot's menu has the same).
+-- The one control with its name on it: it's where making things starts.
+newBtn :: Template (Html ())
+newBtn = do
+  Phrase { control_panel_new } <- phrase <$> asks (.locale)
+  pure do
+    button_ [ class_ "btn btn-control btn-new", type_ "button", data_ "action" "new-menu" ] do
+      i_ [ class_ "bx bx-plus" ] mempty
+      span_ (toHtml control_panel_new)
 
 
 uploadBtn :: Template (Html ())
@@ -276,18 +288,6 @@ shareLinksBtn = do
             , term "data-tooltip" control_panel_share_links
             ] do
       i_ [ class_ "bx bxs-share-alt" ] mempty
-
-
-historyBtn :: Template (Html ())
-historyBtn = pure do
-  button_ [ class_ "btn btn-control tooltip"
-          , type_ "button"
-          , term "hx-get" "/history"
-          , term "hx-target" "#index"
-          , term "hx-swap" "beforeend"
-          , term "data-tooltip" "History"
-          ] do
-    i_ [ class_ "bx bx-history" ] mempty
 
 
 

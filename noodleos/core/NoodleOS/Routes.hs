@@ -776,6 +776,13 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())
 
+  -- What was done to files: Settings → History.
+  , settingsHistory       :: mode
+                          :- "settings" :> "history"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[HTML] (Html ())
+
   -- The plugins pages run, as they are now: asked for when told they changed
   -- (the PluginsChanged notification), and swapped in out of band.
   , pluginScripts         :: mode
