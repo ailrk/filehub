@@ -518,7 +518,7 @@ body.has-taskbar #index {
   background: var(--background2);
   border-top: 1px solid var(--border);
   z-index: var(--z-taskbar);
-  overflow: hidden;
+  /* Not clipped: tooltips open above it (the window chips clip themselves) */
 }
 
 .noodleos-workspace-btn {
@@ -699,6 +699,7 @@ body.has-taskbar #index {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
+.noodleos-taskbar-room.tooltip::after,
 .noodleos-taskbar-panel-btn.tooltip::after {
   translate: -5px -38px;
 }
