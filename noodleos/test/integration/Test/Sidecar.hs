@@ -23,7 +23,7 @@ import System.Timeout (timeout)
 import Text.Toml (TomlValue(..))
 import NoodleOS.Target.Types (AnyTarget, getTargetId, toText)
 import Data.Aeson qualified as Aeson
-import NoodleOS.Handler (ConfirmLogin(..), RequestScheme(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..), RequestScheme(..))
 import NoodleOS.Server.TargetSignIn qualified as TargetSignIn
 import NoodleOS.Session qualified as Session
 import NoodleOS.Session.Types (Session(..))

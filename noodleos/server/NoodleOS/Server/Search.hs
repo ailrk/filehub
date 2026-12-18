@@ -1,7 +1,7 @@
 module NoodleOS.Server.Search where
 
 import NoodleOS.Prelude
-import NoodleOS.Handler (ConfirmLogin, ConfirmRateLimitSearch(..))
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitSearch(..))
 import NoodleOS.Monad
 import NoodleOS.Session (SessionId(..), getDisplay, withSession, lsCurrentDir)
 import NoodleOS.Server.Util (withQueryParam)

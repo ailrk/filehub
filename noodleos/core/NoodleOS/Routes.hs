@@ -94,11 +94,7 @@ import NoodleOS.Types
     , AddTargetForm
     , LanguageForm
     )
-import NoodleOS.Handler ( ConfirmReadOnly, ConfirmMobilOnly, ConfirmDesktopOnly, ConfirmLogin
-                       , ConfirmRateLimitLogin, ConfirmRateLimitUpload, ConfirmRateLimitDownload
-                       , ConfirmRateLimitSearch, ConfirmRateLimitSharedLink
-                       , RequestScheme
-                       )
+import NoodleOS.Routes.Guard
 import Conduit (ConduitT, ResourceT)
 import Amazonka.Data (Value)
 import Data.Aeson qualified as Aeson

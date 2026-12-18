@@ -7,7 +7,7 @@ import NoodleOS.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Lazy qualified as LB
 import Data.ClientPath (AbsPath(..), ClientPath(..), Root(..))
-import NoodleOS.Handler (ConfirmLogin(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..))
 import NoodleOS.History (Operation(..), recordHistory)
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap

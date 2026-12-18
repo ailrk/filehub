@@ -29,7 +29,7 @@ import Data.File (File(..), FileType(..))
 import System.FilePath (takeFileName)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitSharedLink(..))
 import NoodleOS.History (Operation(..), recordHistory)
 import NoodleOS.Monad
 import NoodleOS.Session (SessionId(..), Session(..), TargetView(..), TargetSessionData(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot, getTarget)

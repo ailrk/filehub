@@ -7,7 +7,7 @@ import Control.Monad.Reader (ask)
 import NoodleOS.Access (User(..))
 import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Env (Env(..), hasNoLogin)
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.History (HistoryEntry(..), getHistory)
 import NoodleOS.Monad
 import NoodleOS.Locale (phrase)

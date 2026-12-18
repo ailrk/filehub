@@ -15,7 +15,7 @@ import NoodleOS.Access (User(..), isAdmin)
 import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room

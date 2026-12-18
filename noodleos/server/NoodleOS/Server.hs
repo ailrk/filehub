@@ -30,8 +30,8 @@ import Data.UUID qualified as UUID
 import NoodleOS.Cookie qualified as Cookies
 import NoodleOS.Env (Env (..))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..) )
-import NoodleOS.Handler (ConfirmLogin, RequestScheme(..), clientIP, requestScheme)
-import NoodleOS.Handler qualified
+import NoodleOS.Server.Handler (ConfirmLogin, RequestScheme(..), clientIP, requestScheme)
+import NoodleOS.Server.Handler qualified
 import NoodleOS.Monad
 import NoodleOS.QQ qualified
 import NoodleOS.Routes (Api (..))
@@ -427,19 +427,19 @@ application env
   . sessionMiddleware env
   . Wai.Middleware.dedupHeadersKeepLast
   . displayMiddleware env
-  . serveWithContextT Routes.api ctx (NoodleOS.Handler.toServantHandler env)
+  . serveWithContextT Routes.api ctx (NoodleOS.Server.Handler.toServantHandler env)
   $ server env
   where
-    ctx = NoodleOS.Handler.sessionHandler env
-        :. NoodleOS.Handler.readOnlyHandler env
-        :. NoodleOS.Handler.desktopOnlyHandler env
-        :. NoodleOS.Handler.mobileOnlyHandler env
-        :. NoodleOS.Handler.loginHandler env
-        :. NoodleOS.Handler.sharedLinkPermitHandler env
-        :. NoodleOS.Handler.rateLimitLoginHandler env
-        :. NoodleOS.Handler.rateLimitUploadHandler env
-        :. NoodleOS.Handler.rateLimitDownloadHandler env
-        :. NoodleOS.Handler.rateLimitSearchHandler env
-        :. NoodleOS.Handler.rateLimitSharedLinkHandler env
-        :. NoodleOS.Handler.schemeHandler env
+    ctx = NoodleOS.Server.Handler.sessionHandler env
+        :. NoodleOS.Server.Handler.readOnlyHandler env
+        :. NoodleOS.Server.Handler.desktopOnlyHandler env
+        :. NoodleOS.Server.Handler.mobileOnlyHandler env
+        :. NoodleOS.Server.Handler.loginHandler env
+        :. NoodleOS.Server.Handler.sharedLinkPermitHandler env
+        :. NoodleOS.Server.Handler.rateLimitLoginHandler env
+        :. NoodleOS.Server.Handler.rateLimitUploadHandler env
+        :. NoodleOS.Server.Handler.rateLimitDownloadHandler env
+        :. NoodleOS.Server.Handler.rateLimitSearchHandler env
+        :. NoodleOS.Server.Handler.rateLimitSharedLinkHandler env
+        :. NoodleOS.Server.Handler.schemeHandler env
         :. EmptyContext

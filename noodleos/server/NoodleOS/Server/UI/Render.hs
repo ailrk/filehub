@@ -23,7 +23,7 @@ module NoodleOS.Server.UI.Render
 import NoodleOS.Session qualified as Session
 import NoodleOS.Prelude
 import Data.File (FileInfo)
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad
 import NoodleOS.Server.UI.Platform.Common qualified as Server.Common
 import NoodleOS.Server.UI.Platform.Desktop qualified as Server.Desktop

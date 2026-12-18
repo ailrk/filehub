@@ -12,7 +12,7 @@ import NoodleOS.Auth.Simple qualified as Auth.Simple
 import NoodleOS.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
 import NoodleOS.Cookie qualified as Cookies
 import NoodleOS.Error ( NoodleOSError(..) )
-import NoodleOS.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
 import NoodleOS.Monad
 import NoodleOS.Session (SessionId(..), Session(..), withSession, modifySession, firstTargetId, getSession)
 import NoodleOS.Template (runTemplate, TemplateContext(..), makeTemplateContext)

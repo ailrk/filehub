@@ -32,7 +32,7 @@ import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Backend (TargetDisplay(..), targetDisplay)
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Server.Profile (sessionsOf)
 import NoodleOS.Session (endSessionsOf, isHome, requireAdmin, requireUser, sessionIsAdmin)

@@ -9,7 +9,7 @@ import Control.Monad.Reader (MonadReader(..))
 import Data.ClientPath (ClientPath (..), AbsPath)
 import Data.ClientPath (ClientPathView(..), asClientPathView)
 import Data.Ratio ((%))
-import NoodleOS.Handler (ConfirmLogin, ConfirmReadOnly)
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
 import NoodleOS.History (Operation(..), recordHistory)
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)

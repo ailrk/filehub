@@ -17,7 +17,7 @@ module NoodleOS.Server.UI.Action
 
 import NoodleOS.Prelude hiding (cancel)
 import Control.Monad.Reader (MonadReader(ask))
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad
 import NoodleOS.Server.UI.Render (index, UIPartialUpdate (..), runUIPartialUpdate)
 import NoodleOS.Server.Util (withQueryParam)

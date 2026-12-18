@@ -17,7 +17,7 @@ import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))

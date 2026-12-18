@@ -3,7 +3,7 @@ module NoodleOS.Server.Notification (listen) where
 
 import NoodleOS.Prelude
 import Conduit (ConduitT, yield)
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session (SessionId(..), Session(..), Pool(..), withSession)

@@ -1,5 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
-module NoodleOS.Handler
+module NoodleOS.Server.Handler
   ( toServantHandler
   , readOnlyHandler
   , sessionHandler
@@ -30,6 +30,7 @@ module NoodleOS.Handler
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Routes.Guard
 import Data.Bifunctor (Bifunctor(..))
 import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding qualified as TL
@@ -66,10 +67,6 @@ toServantHandler env eff
   $ eff
 
 
--- | Withness
-data ConfirmReadOnly = ConfirmReadOnly
-
-
 readOnlyHandler :: Env -> AuthHandler Request ConfirmReadOnly
 readOnlyHandler env =
   mkAuthHandler \_ ->
@@ -94,11 +91,6 @@ sessionHandler env = mkAuthHandler handler
         toEither "can't get sessionId" (Cookie.fromCookies cookie)
       _ <- toServantHandler env (getSession sessionId)
       pure sessionId
-
-
--- | Withness
-data ConfirmDesktopOnly = ConfirmDesktopOnly
-data ConfirmMobilOnly   = ConfirmMobilOnly
 
 
 desktopOnlyHandler :: Env -> AuthHandler Request ConfirmDesktopOnly
@@ -132,9 +124,6 @@ displayOnlyHandler witness predicate msg env =
     case display of
       Right d | predicate d -> pure witness
       _                     -> throwError err400 { errBody = msg }
-
-
-data ConfirmLogin = ConfirmLogin
 
 
 -- | If we noLogin is True we simply by pass this auth check
@@ -175,13 +164,6 @@ sharedLinkPermitHandler _env = mkAuthHandler \req ->
   pure $ lookup "Cookie" (requestHeaders req) >>= parseHeader' >>= fromCookies @SharedLinkPermit
 
 
--- | Whether the client reached us over HTTPS. Decides if cookies can carry
--- `Secure`: browsers drop a Secure cookie set over plain http (localhost is the
--- one exception), which made login loop forever on http://<lan-ip>.
-data RequestScheme = Http | Https
-  deriving (Show, Eq)
-
-
 -- | HTTPS if Warp terminated TLS itself, or a reverse proxy in front of us
 -- (Cloudflare, nginx, ...) says the original request was https.
 requestScheme :: Request -> RequestScheme
@@ -204,12 +186,6 @@ schemeHandler _ = mkAuthHandler (pure . requestScheme)
 -- Each corresponds to one AuthProtect tag in Routes.hs.
 -- Distinct types are required so Servant's Context lookup stays unambiguous.
 -- ---------------------------------------------------------------------------
-
-data ConfirmRateLimitLogin      = ConfirmRateLimitLogin
-data ConfirmRateLimitUpload     = ConfirmRateLimitUpload
-data ConfirmRateLimitDownload   = ConfirmRateLimitDownload
-data ConfirmRateLimitSearch     = ConfirmRateLimitSearch
-data ConfirmRateLimitSharedLink = ConfirmRateLimitSharedLink
 
 
 -- | Extract client IP, honouring X-Forwarded-For for reverse-proxy

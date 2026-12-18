@@ -28,7 +28,7 @@ import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Display (DeviceType(..))
 import NoodleOS.Env qualified as Env
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Session (SessionId(..), Session(..), requireUser, withSession)
 import NoodleOS.Session.Types qualified as Session

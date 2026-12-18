@@ -10,7 +10,7 @@ import NoodleOS.Auth.Method (passwordLogin)
 import NoodleOS.Auth.Plugin (AuthPlugin, authManifest)
 import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..))
 import NoodleOS.Monad (NoodleOS, runNoodleOS)
 import NoodleOS.Server.Admin qualified as Admin
 import NoodleOS.Session qualified as Session

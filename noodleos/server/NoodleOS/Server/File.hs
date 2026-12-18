@@ -32,7 +32,7 @@ import Data.File (FileType(..), File(..), FileContent (..), defaultFileWithConte
 import Data.File qualified as File
 import Data.Ratio ((%))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..), toServerError )
-import NoodleOS.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)
 import NoodleOS.Server.File.Paste (paste)

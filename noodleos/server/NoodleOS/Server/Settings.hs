@@ -22,7 +22,7 @@ import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Sidecar.Client (Plugin(..))
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
 import UnliftIO (tryAny, fromException, displayException)
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Locale (Locale)
 import NoodleOS.Locale qualified as Locale
 import NoodleOS.Monad (NoodleOS)

@@ -9,7 +9,7 @@ import Data.Hashable (hash)
 import Data.File (FileType(..), File(..), FileContent (..), withContent, FileInfo, IsLink (..))
 import Data.Ratio ((%))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..) )
-import NoodleOS.Handler (ConfirmLogin, ConfirmReadOnly)
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
 import NoodleOS.History (Operation(..), recordHistory)
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)

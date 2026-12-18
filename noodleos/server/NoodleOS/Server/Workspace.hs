@@ -8,7 +8,7 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson ((.=))
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session (SessionId, Session(..), withSession)
