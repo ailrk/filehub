@@ -1,6 +1,7 @@
 /*
- * Settings → Plugins: install plugins by dropping their files anywhere on the
- * tab (or choosing them, in the add form). A file is tried first: it must be JavaScript that runs and
+ * Settings → Plugins: install plugins by dropping their files on the tab (the
+ * dashed box says so, and lights up; anywhere on the tab will do), or by
+ * clicking the box to choose them. A file is tried first: it must be JavaScript that runs and
  * registers at least one usable plugin, or it's refused with the reason. One
  * that passes is added like code typed into "Add plugin", under the file's
  * name (the server's form: NoodleOS.Server.Settings).
@@ -29,7 +30,7 @@ export function register(): void {
   }, true);
   document.addEventListener('change', e => {
     const input = e.target as HTMLInputElement;
-    if (!input.matches?.('.plugin-choose input[type=file]')) return;
+    if (!input.matches?.('.plugin-drop input[type=file]')) return;
     void install([...(input.files ?? [])]);
     input.value = '';
   });

@@ -108,9 +108,14 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
             input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
                    , placeholder_ "Search plugins", term "aria-label" "Search plugins", autocomplete_ "off" ]
             label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button"
-                   , title_ "Type one in, or drop .js files anywhere on this tab" ] do
+                   , title_ "Type one in" ] do
               i_ [class_ "bx bx-plus"] mempty; " Add plugin"
           addPluginForm Nothing "" Plugin.jsPluginHint
+          -- Where to drop them, to be seen; clicked, it asks for files.
+          label_ [class_ "plugin-drop"] do
+            i_ [class_ "bx bx-upload"] mempty
+            span_ "Drop plugin files (.js) here to install them, or click to choose."
+            input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
           div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
           -- A plugin is a row that opens. Those from files only exist once the
           -- browser has run them: js/hdesktop/pluginList.ts draws them.
@@ -257,7 +262,7 @@ addedJsList :: [JsPluginSource] -> Html ()
 addedJsList added =
   div_ [id_ addedJsListId, class_ "plugin-rows"] do
     when (null added) do
-      p_ [class_ "settings-hint"] "None yet. Add one above, or drop .js files anywhere on this tab."
+      p_ [class_ "settings-hint"] "None yet. Add one above, or drop its file."
     forM_ added \p -> do
       let hash = Versions.hashOf p.source
       pluginRow [data_ "js-file" (Plugin.addedJsKey p.name)] p.name
@@ -328,12 +333,7 @@ addPluginForm mErr name source =
       input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
              , required_ "", autocomplete_ "off" ]
       textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
-      p_ [class_ "settings-hint"] do
-        "Runs in the browser of everyone who opens noodleOS, like a plugin_js file. Have it in a file? "
-        label_ [class_ "plugin-choose"] do
-          "Choose files"
-          input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
-        ", or drop them anywhere on this tab."
+      p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens noodleOS, like a plugin_js file."
       div_ [class_ "plugin-editor-footer"] do
         forM_ mErr \err -> div_ [class_ "plugin-editor-error"] do
           i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err

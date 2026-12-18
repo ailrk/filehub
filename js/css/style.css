@@ -1882,9 +1882,23 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
    A list of rows, one a plugin, in groups by where they come from. A row says
    what the plugin is in one line and opens for the rest (what it adds, where
    it's from, its versions). */
-.plugin-tab { border-radius: var(--radius-sm); }
-/* Files dragged over it: dropped anywhere, they're installed (js/hdesktop/pluginInstall.ts) */
-.plugin-tab.is-over { outline: 2px dashed var(--primary); outline-offset: 6px; }
+/* Where plugin files are dropped, or clicked to choose them (js/hdesktop/pluginInstall.ts).
+   Dropped anywhere on the tab they're taken too: the box lights up to say so. */
+.plugin-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed color-mix(in srgb, var(--frontground) 30%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.plugin-drop:hover,
+.plugin-tab.is-over .plugin-drop { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
 
 /* The top of the tab: a search, and the button that opens the add form. The
    button is the label of a checkbox; checked, the form shows. */
@@ -1895,7 +1909,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-add-toggle:checked ~ .plugin-add-form { display: block; }
 .plugin-add-toggle:checked ~ .plugin-bar label .bx-plus { rotate: 45deg; }
 .plugin-add-toggle:focus-visible ~ .plugin-bar label { outline: 2px solid var(--secondary); outline-offset: 2px; }
-.plugin-choose { color: var(--primary); cursor: pointer; text-decoration: underline; }
 .plugin-drop-result:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; font-size: 0.85rem; }
 .plugin-drop-line { display: flex; align-items: center; gap: 6px; }
 .plugin-drop-line.is-refused { color: var(--danger); }
