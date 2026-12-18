@@ -558,7 +558,10 @@ text.subscribe((value, moveIndex) => {
 });
 ```
 
-If a plugin fails to load or throws, noodleOS shows the error instead of failing silently.
+If a plugin fails to load or throws, noodleOS shows the error instead of failing silently. Settings → Debug lists the
+problems, and for an admin also the programs the server runs (backend and auth plugins):
+whether each is running, and what it last printed. An error from one of those names the
+plugin.
 
 ## Nix
 

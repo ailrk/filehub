@@ -3,7 +3,7 @@
  *
  * Workspace sync log: records every PUT send, GET receive, and
  * WorkspaceStateChanged SSE event so you can replay the sync history
- * in the debug modal.
+ * in Settings → Debug.
  */
 const MAX_ENTRIES = 1000;
 const _log = [];

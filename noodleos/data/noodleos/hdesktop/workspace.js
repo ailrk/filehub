@@ -888,12 +888,6 @@ function makeTaskbarPanel() {
     settingsBtn.setAttribute('data-action', 'settings-window');
     settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
     panel.appendChild(settingsBtn);
-    const debugBtn = document.createElement('button');
-    debugBtn.className = 'noodleos-taskbar-panel-btn tooltip';
-    debugBtn.setAttribute('data-tooltip', 'Debug window');
-    debugBtn.setAttribute('data-action', 'debug-window');
-    debugBtn.innerHTML = '<i class="bx bx-bug-alt"></i>';
-    panel.appendChild(debugBtn);
     // Last, and red only on hover: the one way out, from any target (Home too).
     if (!i18n().noLogin) {
         const logoutBtn = document.createElement('button');

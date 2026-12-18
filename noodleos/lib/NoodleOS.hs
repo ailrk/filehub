@@ -50,6 +50,7 @@ import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny,
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import NoodleOS.Auth.Plugin (AuthManifest(..), authManifest)
 import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), backendManifest, startPlugin, stopPlugin)
+import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import Control.Handle.Cache qualified as Cache
 import Control.Handle.LockManager qualified as LockManager
 
@@ -114,15 +115,18 @@ main = Log.withColoredStdoutLogger \logger -> do
 
   -- Backend plugins first: their targets are opened below. A plugin that won't
   -- start, or claims a type that's taken, is logged and left out.
+  pluginLog <- Sidecar.Log.new
+  -- What a plugin says, and why one didn't start: logged, and kept for Settings → Debug.
+  let logLine t = Sidecar.Log.record pluginLog t >> runLogT "plugins" logger verbosity (logInfo_ t)
+      notStarted e = liftIO (Sidecar.Log.record pluginLog e) >> logAttention_ e
   backendPluginsList <- runLogT "plugins" logger verbosity do
-    let logLine t = runLogT "plugins" logger verbosity (logInfo_ t)
     foldM (\started cfg -> do
       let typ = cfg.typeName
       if | isJust (Backend.lookupBackend started typ) -> do
              logAttention_ [i|backend_plugin "#{typ}": that target type is already taken; not starting it|]
              pure started
          | otherwise -> liftIO (startPlugin backendManifest logLine cfg) >>= \case
-             Left e  -> logAttention_ e >> pure started
+             Left e  -> notStarted e >> pure started
              Right p -> do
                let label = p.manifest.label
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
@@ -132,14 +136,13 @@ main = Log.withColoredStdoutLogger \logger -> do
   -- Auth plugins: programs that check passwords (NoodleOS.Auth.Method). One
   -- that won't start is logged and left out: its users can't log in until it does.
   authPluginsList <- runLogT "plugins" logger verbosity do
-    let logLine t = runLogT "plugins" logger verbosity (logInfo_ t)
     foldM (\started cfg -> do
       let name = cfg.typeName
       if | any (\p -> p.config.typeName == name) started -> do
              logAttention_ [i|auth_plugin "#{name}": there are two by that name; not starting the second|]
              pure started
          | otherwise -> liftIO (startPlugin authManifest logLine cfg) >>= \case
-             Left e  -> logAttention_ e >> pure started
+             Left e  -> notStarted e >> pure started
              Right p -> do
                let label = p.manifest.label
                logInfo_ [i|auth_plugin "#{name}": started (#{label})|]
@@ -261,6 +264,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , history           = history
         , addedJsPlugins    = addedJsVar
         , backendPlugins    = backendPluginsList
+        , pluginLog         = pluginLog
         , authPlugins       = authPluginsList
         , addedTargets    = addedTargetsVar
         , staticTargetIds   = staticTids

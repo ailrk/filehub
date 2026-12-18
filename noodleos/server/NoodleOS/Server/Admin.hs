@@ -11,6 +11,7 @@ module NoodleOS.Server.Admin
   , adminDeleteRoom
   , adminSetRoom
   , adminDeclineRoomRequest
+  , adminPlugins
   ) where
 
 import NoodleOS.Prelude
@@ -23,7 +24,8 @@ import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
 import NoodleOS.Auth.Plugin (AuthManifest(..))
 import NoodleOS.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), authIdFromKey, authIdKey)
-import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
+import NoodleOS.Sidecar.Client (Manifest(..), Plugin(..), PluginConfig(..))
+import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Backend (TargetDisplay(..), targetDisplay)
 import NoodleOS.Error (NoodleOSError(..))
@@ -195,6 +197,25 @@ adminDeclineRoomRequest key sessionId login = do
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   forgetRequest aid
   adminState sessionId login
+
+
+-- | The programs noodleOS runs (backend and auth plugins): whether each is
+-- running now, and what they last said (Settings → Debug).
+adminPlugins :: SessionId -> ConfirmLogin -> NoodleOS Value
+adminPlugins sessionId _ = do
+  requireAdmin sessionId
+  env <- ask
+  let shown :: Text -> Text -> Plugin m -> NoodleOS Value
+      shown kind label p = do
+        running <- isJust <$> readTVarIO p.conn
+        pure (object [ "name" .= p.config.typeName, "kind" .= kind, "label" .= label, "running" .= running ])
+  backends <- for env.backendPlugins \p -> shown "backend" p.manifest.label p
+  auths    <- for env.authPlugins \p -> shown "auth" p.manifest.label p
+  said     <- liftIO (Sidecar.Log.recent env.pluginLog)
+  pure $ object
+    [ "plugins" .= (backends <> auths)
+    , "log"     .= [ object [ "at" .= at, "line" .= line ] | (at, line) <- said ]
+    ]
 
 
 -- | Log a user out everywhere, without removing them or their grants.

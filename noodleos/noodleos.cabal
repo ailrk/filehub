@@ -237,6 +237,7 @@ library noodleos-core
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
                           NoodleOS.Sidecar.Client
+                          NoodleOS.Sidecar.Log
                           NoodleOS.Backend.Sidecar
                           NoodleOS.Cookie
                           NoodleOS.Display

@@ -149,6 +149,7 @@ server env = Api
   , adminSetRoom              = NoodleOS.Server.Admin.adminSetRoom
   , peopleState               = NoodleOS.Server.People.peopleState
   , putRoom                   = NoodleOS.Server.People.putRoom
+  , adminPlugins              = NoodleOS.Server.Admin.adminPlugins
   , adminPutRoom              = NoodleOS.Server.Admin.adminPutRoom
   , adminDeleteRoom           = NoodleOS.Server.Admin.adminDeleteRoom
   , adminDeclineRoomRequest   = NoodleOS.Server.Admin.adminDeclineRoomRequest

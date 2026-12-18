@@ -33,6 +33,7 @@ import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import NoodleOS.History (History, HasHistory(..))
 import NoodleOS.Plugin (PluginJsFile, JsPluginSource, addedJsFile)
+import NoodleOS.Sidecar.Log (PluginLog)
 import NoodleOS.RateLimit (RateLimiters)
 
 
@@ -91,6 +92,8 @@ data Env = Env
   , history           :: History
     -- JavaScript plugins added in Settings (kept in the state file).
   , addedJsPlugins    :: TVar [JsPluginSource]
+    -- What the backend and auth plugins said, and what became of them (Settings → Debug).
+  , pluginLog         :: PluginLog
     -- Backend plugins noodleOS started ([[backend_plugin]]): more target types.
   , backendPlugins    :: [BackendPlugin]
     -- Programs that check passwords for the users made through them (NoodleOS.Auth.Method).

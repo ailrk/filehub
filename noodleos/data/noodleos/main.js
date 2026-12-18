@@ -10,7 +10,7 @@ import * as Thumbnails from './hdesktop/thumbnails.js';
 import * as MobileCloseSidebar from './hmobile/closeSidebar.js';
 import * as MobilePanel from './hmobile/panel.js';
 import * as MobileSelected from './hmobile/selected.js';
-import { registerModal, esc, makeTabs } from './widget.js';
+import { registerModal } from './widget.js';
 import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
 import * as Home from './hdesktop/home.js';
 import * as Editor from './hdesktop/editor.js';
@@ -23,13 +23,13 @@ import Viewer, { setWindowProvider } from './viewer.js';
 import { createPluginUI } from './hdesktop/pluginUI.js';
 import { i18n } from './i18n.js';
 import * as Client from './client.js';
-import * as Debug from './debug.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
 import * as Presence from './hdesktop/presence.js';
 import './theme.js'; // the light/dark toggle
 import * as Sidebar from './sidebar.js';
 import * as PluginList from './hdesktop/pluginList.js';
+import * as DebugPanel from './hdesktop/debugPanel.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
@@ -192,9 +192,6 @@ function onActionClick(e) {
             break;
         case 'toggle-sidebar':
             handleToggleSidebar();
-            break;
-        case 'debug-window':
-            openDebugWindow();
             break;
         case 'settings-window':
             openSettingsWindow();
@@ -540,11 +537,16 @@ function startListenSSE() {
     });
 }
 let settingsWindowId = null;
+/** Forget the workspace this browser keeps; nothing may write it back meanwhile. */
+async function clearWorkspace() {
+    workspaceStore?.suspend();
+    await workspaceStore?.clearStorage();
+}
 /**
- * Settings, in a window of its own (local to this tab, like the debug window).
- * Opening it again brings the open one to the front. The panel comes from the
- * server; htmx.ajax swaps it in, so the usual after-swap setup (plugin editors,
- * toggles) runs.
+ * Settings, in a window of its own (local to this tab). Opening it again brings
+ * the open one to the front. The panel comes from the server; htmx.ajax swaps
+ * it in, so the usual after-swap setup (plugin editors, toggles) runs. Its
+ * Debug tab is drawn here (hdesktop/debugPanel.ts).
  */
 function openSettingsWindow() {
     if (settingsWindowId) {
@@ -554,184 +556,14 @@ function openSettingsWindow() {
     const handle = Workspace.openWindow('__settings__', { title: 'Settings', width: 720, height: 640, transient: true });
     handle.body.classList.add('settings-window-body');
     settingsWindowId = handle.id;
+    let stopDebug = () => { };
     const prevOnClose = handle.onClose;
-    handle.onClose = () => { settingsWindowId = null; prevOnClose?.(); };
+    handle.onClose = () => { settingsWindowId = null; stopDebug(); prevOnClose?.(); };
     handle.show();
-    htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => PluginList.render());
-}
-function openDebugWindow() {
-    const handle = Workspace.openWindow('__debug__', { title: 'Debug', width: 820, height: 560, transient: true });
-    handle.body.classList.add('debug-window-body');
-    const content = handle.body;
-    // ---- tab: state ----
-    const stateEl = document.createElement('div');
-    stateEl.className = 'debug-tab-panel';
-    function stateRow(k, v) {
-        return `<div class="debug-state-row"><span class="debug-state-key">${esc(k)}</span><span class="debug-state-val">${esc(v)}</span></div>`;
-    }
-    function stateBlock(label, rows) {
-        const body = rows.length ? rows.join('') : '<div class="debug-state-empty">(empty)</div>';
-        return `<div class="debug-state-block"><div class="debug-window-section-label">${label}</div>${body}</div>`;
-    }
-    function renderStateBlocks() {
-        const cookieRows = document.cookie.split(';')
-            .map(c => c.trim()).filter(Boolean)
-            .map(c => { const eq = c.indexOf('='); return stateRow(eq >= 0 ? c.slice(0, eq) : c, eq >= 0 ? c.slice(eq + 1) : ''); });
-        const ssRows = Object.entries(sessionStorage)
-            .map(([k, v]) => stateRow(k, v.length > 80 ? v.slice(0, 80) + '…' : v));
-        const lsRows = Object.keys(localStorage)
-            .map(k => { const v = localStorage.getItem(k) ?? ''; return stateRow(k, v.length > 60 ? `${v.length} chars` : v); });
-        return stateBlock('cookies', cookieRows)
-            + stateBlock('sessionStorage', ssRows)
-            + stateBlock('localStorage', lsRows);
-    }
-    // What's stored first; the buttons that clear it below, in red.
-    stateEl.innerHTML = `
-    <div id="debug-state-display">${renderStateBlocks()}</div>
-    <div class="debug-window-sep"></div>
-    <div class="debug-window-section">
-      <div class="debug-window-section-label">Clear individual stores</div>
-      <div class="debug-window-actions">
-        <button class="btn btn-danger debug-btn" id="debug-clear-ls">localStorage</button>
-        <button class="btn btn-danger debug-btn" id="debug-clear-ss">sessionStorage</button>
-        <button class="btn btn-danger debug-btn" id="debug-clear-cookies">cookies</button>
-        <button class="btn btn-danger debug-btn" id="debug-logout">logout</button>
-      </div>
-    </div>
-    <div class="debug-window-sep"></div>
-    <div class="debug-window-section">
-      <div class="debug-window-section-label">Tabula rasa — clears everything and reloads</div>
-      <button class="btn btn-danger debug-btn" id="debug-tabula-rasa">Tabula rasa</button>
-    </div>`;
-    // ---- tab: workspace sync log ----
-    const logEl = document.createElement('div');
-    logEl.className = 'debug-tab-panel';
-    const logContainer = document.createElement('div');
-    logContainer.className = 'debug-sync-log';
-    const dirLabel = { send: '→', recv: '←', event: '⚡' };
-    const entries = Debug.getSyncLog();
-    if (entries.length === 0) {
-        logContainer.innerHTML = '<div class="debug-sync-log-empty">No sync events recorded yet.</div>';
-    }
-    else {
-        logContainer.innerHTML = entries.map(e => {
-            const time = new Date(e.ts).toISOString().slice(11, 23);
-            return `<div class="debug-sync-row debug-sync-${e.dir}">` +
-                `<span class="debug-sync-time">${esc(time)}</span>` +
-                `<span class="debug-sync-dir">${dirLabel[e.dir]}</span>` +
-                `<span class="debug-sync-label">${esc(e.label)}</span>` +
-                `<span class="debug-sync-detail">${esc(e.detail)}</span>` +
-                `</div>`;
-        }).join('');
-    }
-    logEl.appendChild(logContainer);
-    // ---- tab: plugins ----
-    const pluginsEl = document.createElement('div');
-    pluginsEl.className = 'debug-tab-panel';
-    const loadedEl = document.createElement('div');
-    loadedEl.className = 'debug-window-section debug-plugins-loaded';
-    const problemsEl = document.createElement('div');
-    problemsEl.className = 'debug-sync-log debug-plugin-problems';
-    function renderLoaded() {
-        const js = window.noodleos?._jsPlugins ?? [];
-        const rows = js.map(p => {
-            const kinds = [p.node && 'node', p.desktop && 'desktop', p.contextMenu?.length && 'menu', p.toolbar?.length && 'toolbar'].filter(Boolean).join(', ');
-            return stateRow(p.name, `${p._file ?? ''}${kinds ? ' · ' + kinds : ''}`);
-        });
-        loadedEl.innerHTML = stateBlock(`loaded JS plugins (${js.length})`, rows);
-    }
-    function problemRow(p) {
-        const row = document.createElement('details');
-        row.className = 'debug-sync-row debug-plugin-problem';
-        const who = [p.plugin, p.file].filter(Boolean).join(' · ') || '?';
-        row.innerHTML =
-            `<summary><span class="debug-sync-time">${esc(new Date(p.at).toISOString().slice(11, 23))}</span>` +
-                `<span class="debug-sync-dir">${esc(p.phase)}</span>` +
-                `<span class="debug-sync-label">${esc(who)}</span>` +
-                `<span class="debug-sync-detail">${esc(p.message)}</span></summary>` +
-                (p.stack ? `<pre class="debug-plugin-stack">${esc(p.stack)}</pre>` : '');
-        return row;
-    }
-    function renderProblems() {
-        const all = PluginLog.getProblems();
-        problemsEl.replaceChildren(...(all.length ? all.map(problemRow) : []));
-        if (!all.length)
-            problemsEl.innerHTML = '<div class="debug-sync-log-empty">No plugin problems.</div>';
-    }
-    renderLoaded();
-    renderProblems();
-    const problemsLabel = document.createElement('div');
-    problemsLabel.className = 'debug-window-section-label';
-    problemsLabel.textContent = 'problems (newest last; click one for the stack)';
-    pluginsEl.append(loadedEl, problemsLabel, problemsEl);
-    const unsubscribePlugins = PluginLog.onProblem(p => {
-        problemsEl.querySelector('.debug-sync-log-empty')?.remove();
-        problemsEl.appendChild(problemRow(p));
-        renderLoaded();
-    });
-    const tabs = makeTabs([
-        { label: 'State', content: stateEl },
-        { label: 'Workspace Sync Log', content: logEl },
-        { label: `Plugins${PluginLog.getProblems().length ? ` (${PluginLog.getProblems().length} ⚠)` : ''}`, content: pluginsEl },
-    ]);
-    content.appendChild(tabs);
-    const unsubscribe = Debug.onSyncLog(e => {
-        const atBottom = logContainer.scrollHeight - logContainer.scrollTop <= logContainer.clientHeight + 4;
-        logContainer.querySelector('.debug-sync-log-empty')?.remove();
-        const time = new Date(e.ts).toISOString().slice(11, 23);
-        const row = document.createElement('div');
-        row.className = `debug-sync-row debug-sync-${e.dir}`;
-        row.innerHTML =
-            `<span class="debug-sync-time">${esc(time)}</span>` +
-                `<span class="debug-sync-dir">${dirLabel[e.dir]}</span>` +
-                `<span class="debug-sync-label">${esc(e.label)}</span>` +
-                `<span class="debug-sync-detail">${esc(e.detail)}</span>`;
-        logContainer.appendChild(row);
-        if (atBottom)
-            logContainer.scrollTop = logContainer.scrollHeight;
-    });
-    handle.show();
-    logContainer.scrollTop = logContainer.scrollHeight;
-    const prevOnClose = handle.onClose;
-    handle.onClose = () => { unsubscribe(); unsubscribePlugins(); prevOnClose?.(); };
-    async function serverLogout() {
-        try {
-            await fetch('/logout', { method: 'POST' });
-        }
-        catch { }
-    }
-    function refreshStateDisplay() {
-        stateEl.querySelector('#debug-state-display').innerHTML = renderStateBlocks();
-    }
-    stateEl.querySelector('#debug-clear-ls').addEventListener('click', () => {
-        localStorage.clear();
-        stateEl.querySelector('#debug-clear-ls').textContent = 'cleared ✓';
-        refreshStateDisplay();
-    });
-    stateEl.querySelector('#debug-clear-ss').addEventListener('click', () => {
-        sessionStorage.clear();
-        stateEl.querySelector('#debug-clear-ss').textContent = 'cleared ✓';
-        refreshStateDisplay();
-    });
-    stateEl.querySelector('#debug-clear-cookies').addEventListener('click', () => {
-        document.cookie.split(';').forEach(c => {
-            const name = c.split('=')[0].trim();
-            document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
-        });
-        stateEl.querySelector('#debug-clear-cookies').textContent = 'cleared ✓';
-        refreshStateDisplay();
-    });
-    stateEl.querySelector('#debug-logout').addEventListener('click', async () => {
-        await serverLogout();
-        stateEl.querySelector('#debug-logout').textContent = 'done ✓';
-        Client.markSessionExpired();
-    });
-    stateEl.querySelector('#debug-tabula-rasa').addEventListener('click', async () => {
-        workspaceStore?.suspend(); // nothing may write the doc back while it's being deleted
-        await workspaceStore?.clearStorage();
-        localStorage.clear();
-        sessionStorage.clear();
-        await serverLogout();
-        window.location.href = '/';
+    htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => {
+        PluginList.render();
+        const debug = handle.body.querySelector('#settings-debug');
+        if (debug)
+            stopDebug = DebugPanel.mount(debug, { clearWorkspace });
     });
 }

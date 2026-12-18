@@ -441,10 +441,17 @@ rememberTarget :: Plugin m -> Text -> Value -> IO ()
 rememberTarget plugin tid cfg = atomically (modifyTVar' plugin.opened (Map.insert tid cfg))
 
 
--- | A plugin's error, in noodleOS's terms; the message is the plugin's, shown to the user.
+-- | A plugin's error, in noodleOS's terms. What a file operation ran into
+-- (no such file, a name that's taken) is shown as the plugin says it. Anything
+-- else names the plugin, so it's plain where the trouble is.
 toNoodleOSError :: Plugin m -> RpcError -> NoodleOSError
-toNoodleOSError _ e = NoodleOSError kind' (txt_unpack (txt_take 500 e.message))
+toNoodleOSError plugin e = NoodleOSError kind' (txt_unpack message)
   where
+    said = txt_take 500 e.message
+    message = case e.kind of
+      Just "unavailable"                                   -> [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) isn't running: it stopped, or is starting again. Its log is in Settings, under Debug.|]
+      Just k | k `elem` ["not_found", "exists", "invalid_path"] -> said
+      _                                                    -> [i|The plugin "#{nameOf plugin}" says: #{said}|]
     kind' = case e.kind of
       Just "not_found"    -> InvalidPath
       Just "exists"       -> FileExists

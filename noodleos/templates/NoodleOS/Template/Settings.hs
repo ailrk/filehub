@@ -85,6 +85,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
         tab "plugins"    "bx-plug"    "Plugins"    False
         tab "targets"    "bx-data"    "Targets"    False
       tab "appearance" "bx-palette" "Appearance" False
+      tab "debug"      "bx-bug-alt" "Debug"      False
     div_ [class_ "settings-body"] do
       panel "profile" do
         profileTab profile
@@ -139,18 +140,23 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
             i_ [class_ "bx bx-image"] mempty; " Wallpaper"
           wallpaperSection
 
-        hr_ [class_ "settings-divider"]
+        -- The export is an admin's (the server refuses it to anyone else).
+        when admin do
+          hr_ [class_ "settings-divider"]
 
-        section_ [class_ "settings-section"] do
-          h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-export"] mempty; " Export"
-          p_ [class_ "settings-hint"]
-            "Download what was changed here as a TOML config file."
-          a_ [ href_ settingsExportUrl
-             , class_ "btn btn-secondary"
-             , term "download" "settings.toml"
-             ] do
-            i_ [class_ "bx bx-download"] mempty; " settings.toml"
+          section_ [class_ "settings-section"] do
+            h3_ [class_ "settings-section-title"] do
+              i_ [class_ "bx bx-export"] mempty; " Export"
+            p_ [class_ "settings-hint"]
+              "Download what was changed here as a TOML config file."
+            a_ [ href_ settingsExportUrl
+               , class_ "btn btn-secondary"
+               , term "download" "settings.toml"
+               ] do
+              i_ [class_ "bx bx-download"] mempty; " settings.toml"
+
+      -- Drawn by the page (js/hdesktop/debugPanel.ts): most of it is the browser's own.
+      panel "debug" (div_ [id_ "settings-debug"] mempty)
   where
     tab :: Text -> Text -> Text -> Bool -> Html ()
     tab name icon label checked = do

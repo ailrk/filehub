@@ -118,6 +118,5 @@ function notify(p) {
     if (key === lastBalloon.key && p.at - lastBalloon.at < 10_000)
         return;
     lastBalloon = { key, at: p.at };
-    const more = document.querySelector('[data-action="debug-window"]') ? ' (details in the Debug window)' : '';
-    pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[p.phase]}: ${p.message}${more}`, duration: 8000 });
+    pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[p.phase]}: ${p.message} (details in Settings → Debug)`, duration: 8000 });
 }

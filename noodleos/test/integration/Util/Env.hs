@@ -16,6 +16,7 @@ import NoodleOS.Env (Env(..))
 import NoodleOS.History qualified as History
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.RateLimit qualified as RateLimit
+import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import NoodleOS.Session qualified as Session
 import NoodleOS.SharedLink qualified as SharedLink
 import NoodleOS.Theme (Theme(..))
@@ -55,6 +56,7 @@ defaultEnv = do
   presenceVar    <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
+  pluginLog      <- Sidecar.Log.new
   roomMembersVar <- newTVarIO mempty
   roomRequestsVar <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
@@ -86,6 +88,7 @@ defaultEnv = do
           , history           = history
           , addedJsPlugins    = addedJsVar
           , backendPlugins    = []
+          , pluginLog         = pluginLog
           , authPlugins       = []
           , addedTargets    = addedTargetsVar
           , staticTargetIds   = set_singleton tid

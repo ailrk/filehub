@@ -650,6 +650,13 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
 
+  -- The backend and auth plugins: running or not, and what they last said.
+  , adminPlugins          :: mode
+                          :- "admin" :> "plugins"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
   -- Make a room, or change what it grants.
   , adminPutRoom          :: mode
                           :- "admin" :> "rooms"

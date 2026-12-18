@@ -212,7 +212,7 @@ spec = describe "Backend plugins" do
       Right t <- open env p dir
       Just st <- pure (targetStorage t)
       runNoodleOS env (st.ls (AbsPath "/")) >>= \case
-        Left (NoodleOSError TargetError m) -> m `shouldContain` "unavailable"
+        Left (NoodleOSError TargetError m) -> m `shouldContain` "The plugin \"folder\" (a program noodleOS runs) isn't running"
         other -> expectationFailure (show other)
       threadDelay 2500000   -- restarted after 1 s
       r <- runNoodleOS env (st.ls (AbsPath "/"))
