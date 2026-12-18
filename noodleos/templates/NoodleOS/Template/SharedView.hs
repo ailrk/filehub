@@ -21,7 +21,7 @@ import NoodleOS.Types (Display(..))
 import Lucid
 import Network.Mime.Extended (isMime)
 import System.FilePath (takeFileName)
-import Target.Types (AnyTarget)
+import NoodleOS.Target.Types (AnyTarget)
 
 
 -- | Full-page shared link viewer.

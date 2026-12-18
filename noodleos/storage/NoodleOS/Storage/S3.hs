@@ -50,9 +50,9 @@ import Log (logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
 import System.FilePath (takeDirectory, (</>))
-import Target.S3 (Target(..), S3)
-import Target.Types (TargetId)
-import Target.Types qualified as Target
+import NoodleOS.Target.S3 (Target(..), S3)
+import NoodleOS.Target.Types (TargetId)
+import NoodleOS.Target.Types qualified as Target
 
 
 -- Inline lens primitives so we can access amazonka fields without the lens package.

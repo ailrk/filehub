@@ -77,7 +77,7 @@ import Prelude hiding (init, readFile)
 import Prelude hiding (readFile)
 import Servant (Context (..), Header, Headers, addHeader, err400, err403, err500, serveWithContextT, errBody, errHeaders)
 import Servant.Server.Generic (AsServerT)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteLax)
 import Network.HTTP.Headers.Extended (parseHeader')
 

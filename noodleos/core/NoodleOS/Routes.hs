@@ -103,7 +103,7 @@ import Conduit (ConduitT, ResourceT)
 import Amazonka.Data (Value)
 import Data.Aeson qualified as Aeson
 import Web.Cookie (SetCookie)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Notification.Types (Notification)
 import NoodleOS.SharedLink (SharedLinkHash, SharedLinkPermit)
 import NoodleOS.Types (SharedLinkAuth, ShareRequest, SharedLinkUpdate)

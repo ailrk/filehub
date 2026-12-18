@@ -39,9 +39,9 @@ import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..))
 import NoodleOS.Backend.Types
 import NoodleOS.Storage (MonadStorage, Storage)
 import Log (MonadLog)
-import Target.Types (AnyTarget(..), Target, TargetHandler(..), handleTarget)
-import Target.Sidecar (Sidecar, Target(..), Config(..))
-import Target.Sidecar qualified as Target
+import NoodleOS.Target.Types (AnyTarget(..), Target, TargetHandler(..), handleTarget)
+import NoodleOS.Target.Sidecar (Sidecar, Target(..), Config(..))
+import NoodleOS.Target.Sidecar qualified as Target
 import Text.Toml (TomlTable, TomlError(..))
 
 
@@ -108,7 +108,7 @@ checkTarget typ tbl = case lookupBackend [] typ of
 -- | Make a target from its backend's name and its table.
 -- | `openTarget`, for the targets in the config when noodleOS starts: a backend
 -- plugin's target that won't open yet is kept, not connected, and tried again
--- when it's used (Target.Sidecar), so a network or a token can't stop noodleOS.
+-- when it's used (NoodleOS.Target.Sidecar), so a network or a token can't stop noodleOS.
 openTargetAtStartup :: (MonadLog m, MonadIO m) => [BackendPlugin] -> Text -> TomlTable -> m (Either Text AnyTarget)
 openTargetAtStartup plugins typ tbl = case filter (\p -> p.config.typeName == typ) plugins of
   (p : _) | isNothing (lookupBuiltin typ) -> Right . AnyTarget <$> Target.initializeOrPending SidecarConfig { plugin = p, settings = tbl }

@@ -38,7 +38,7 @@ import NoodleOS.Access (Access(..), Right(..), allows, denied, guardStorage)
 import NoodleOS.Room qualified as Room
 import Control.Monad (filterM)
 import NoodleOS.Server.Util (withQueryParam, contentDisposition)
-import Target.Types (AnyTarget, TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId)
 import NoodleOS.SharedLink
 import NoodleOS.Sort (sortFiles, SortFileBy(..))
 import NoodleOS.Storage (Storage(..), readAll)

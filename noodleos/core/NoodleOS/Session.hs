@@ -117,7 +117,7 @@ import NoodleOS.Storage (Storage(..))
 import NoodleOS.Storage.File qualified as File   -- parentWithinRoot: see fromClientPathChecked
 import NoodleOS.Types (Display(..), Env(..), SortFileBy(..))
 import Prelude hiding (read, readFile, writeFile)
-import Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
+import NoodleOS.Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
 import NoodleOS.Notification.Notifier (newNotifier)
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Access (Access(..), denied, guardStorage, isAdmin)

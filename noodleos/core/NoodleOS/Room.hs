@@ -42,7 +42,7 @@ import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Session.Types (Pool(..), Session(..))
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(Rooms, RoomOccupants, Workspaces))
 import NoodleOS.Types (Env(..))
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 -- | The rooms there are to share.

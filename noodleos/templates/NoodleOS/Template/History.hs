@@ -6,7 +6,7 @@ import NoodleOS.History (HistoryEntry(..), Operation(..), clientName, clientFull
 import NoodleOS.Locale (Phrase(..))
 import Lucid
 import System.FilePath (takeExtension)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 -- | The operations, newest first. With `whoOf` (for admins), a column says

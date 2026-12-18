@@ -9,7 +9,7 @@
 -- A target from the config that won't open when noodleOS starts (the network
 -- is down, a token expired) is kept, not connected: using it tries again, and
 -- shows the plugin's error until it works. noodleOS starts either way.
-module Target.Sidecar where
+module NoodleOS.Target.Sidecar where
 
 import NoodleOS.Prelude
 import Data.Aeson ((.:), (.=), object)
@@ -21,7 +21,7 @@ import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Man
 import NoodleOS.Sidecar.Shapes (tomlToJSON)
 import Log (logInfo_, logAttention_, MonadLog)
 import Data.Time.Clock (diffUTCTime, getCurrentTime)
-import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..), toText)
+import NoodleOS.Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..), toText)
 import Text.Debug (Debug(..))
 import Text.Toml (TomlTable)
 

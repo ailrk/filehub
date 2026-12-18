@@ -13,7 +13,7 @@ import Data.ClientPath (ClientPath(..))
 import Data.UUID qualified as UUID
 import NoodleOS.History qualified as History
 import NoodleOS.Session.Types (SessionId(..), sessionKey)
-import Target.Types (TargetId(..))
+import NoodleOS.Target.Types (TargetId(..))
 
 
 tid :: TargetId

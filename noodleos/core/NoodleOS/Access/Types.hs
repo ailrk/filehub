@@ -26,7 +26,7 @@ import Data.ClientPath (AbsPath(..))
 import Data.Set qualified as Set
 import NoodleOS.Auth.Types (AuthId, PasswordHash(..))
 import Servant (parseUrlPiece)
-import Target.Types (TargetId, toText)
+import NoodleOS.Target.Types (TargetId, toText)
 
 
 data Right

@@ -21,7 +21,7 @@ import System.FilePath ((</>))
 import Control.Concurrent (threadDelay)
 import System.Timeout (timeout)
 import Text.Toml (TomlValue(..))
-import Target.Types (AnyTarget, getTargetId, toText)
+import NoodleOS.Target.Types (AnyTarget, getTargetId, toText)
 import Data.Aeson qualified as Aeson
 import NoodleOS.Handler (ConfirmLogin(..), RequestScheme(..))
 import NoodleOS.Server.TargetSignIn qualified as TargetSignIn

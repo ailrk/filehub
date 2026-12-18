@@ -4,10 +4,10 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TypeFamilies #-}
-module Target.S3 where
+module NoodleOS.Target.S3 where
 
 import NoodleOS.Prelude
-import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
+import NoodleOS.Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
 import Amazonka.Env qualified as Amazonka
 import Amazonka.Types qualified as Amazonka
 import Data.UUID.V5 qualified as UUID

@@ -12,7 +12,7 @@ import NoodleOS.Template.Common qualified as Template
 import NoodleOS.Types (Display (..), SearchWord)
 import Lucid hiding (for_)
 import Prelude hiding (init, readFile)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 search :: SessionId -> ConfirmLogin -> ConfirmRateLimitSearch -> Maybe TargetId -> SearchWord -> NoodleOS (Html ())

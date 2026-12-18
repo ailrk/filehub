@@ -211,11 +211,11 @@ library noodleos-storage
                           NoodleOS.Storage.File
                           NoodleOS.Storage.S3
                           NoodleOS.Storage.WebDAV
-                          Target.File
-                          Target.S3
-                          Target.Sidecar
-                          Target.Types
-                          Target.WebDAV
+                          NoodleOS.Target.File
+                          NoodleOS.Target.S3
+                          NoodleOS.Target.Sidecar
+                          NoodleOS.Target.Types
+                          NoodleOS.Target.WebDAV
 
 library noodleos-core
   import:                 shared

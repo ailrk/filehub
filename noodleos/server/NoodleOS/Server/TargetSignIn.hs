@@ -8,7 +8,7 @@
 -- is told where the service should send it back: here); `auth/finish` is
 -- given what came back, and answers with a credential. noodleOS keeps that
 -- in the state file and hands it to the plugin whenever the target is opened
--- (Target.Sidecar): plugins keep nothing themselves.
+-- (NoodleOS.Target.Sidecar): plugins keep nothing themselves.
 --
 -- One sign-in serves everyone the target is shared with, so it's an admin's
 -- to do.
@@ -31,9 +31,9 @@ import NoodleOS.Sidecar.Shapes (tomlToJSON)
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
 import NoodleOS.Types (Env(..), SessionId)
 import Servant (NoContent, err303, err404, errBody, errHeaders)
-import Target.Sidecar (Sidecar, Target(..), Config(..))
-import Target.Sidecar qualified as Target
-import Target.Types (AnyTarget(..), TargetId, handleTarget, targetHandler, toText)
+import NoodleOS.Target.Sidecar (Sidecar, Target(..), Config(..))
+import NoodleOS.Target.Sidecar qualified as Target
+import NoodleOS.Target.Types (AnyTarget(..), TargetId, handleTarget, targetHandler, toText)
 
 
 -- | Where signing in to a target starts.

@@ -25,8 +25,8 @@ import NoodleOS.Store (Store(..), CollectionName(..))
 import LockManager.Local qualified
 import Log (mkLogger, LogMessage(..), Logger, LogLevel (..))
 import Network.HTTP.Client.TLS (newTlsManager)
-import Target.File (Target(..))
-import Target.Types (TargetId(..), AnyTarget(..))
+import NoodleOS.Target.File (Target(..))
+import NoodleOS.Target.Types (TargetId(..), AnyTarget(..))
 
 
 defaultEnv :: IO Env

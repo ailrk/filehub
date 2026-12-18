@@ -46,7 +46,7 @@ import System.Environment (withArgs, lookupEnv)
 import Control.Monad (mfilter)
 import NoodleOS.Access.Types (User(..))
 import NoodleOS.Backend qualified as Backend
-import Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
+import NoodleOS.Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import NoodleOS.Auth.Plugin (AuthManifest(..), authManifest)
@@ -132,7 +132,7 @@ main = Log.withColoredStdoutLogger \logger -> do
              Right p -> do
                let label = p.manifest.label
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
-               -- What signing in to its targets made, to open them with (Target.Sidecar).
+               -- What signing in to its targets made, to open them with (NoodleOS.Target.Sidecar).
                atomically (writeTVar p.credentials signedIn)
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: Settings can't add one

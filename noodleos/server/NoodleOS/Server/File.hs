@@ -44,7 +44,7 @@ import Network.URI.Encode qualified as URI.Encode
 import NoodleOS.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
 import NoodleOS.Storage qualified as Storage
 import NoodleOS.Access (Right(Write), allows, denied)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Sort qualified as Sort
 import NoodleOS.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , NoodleOSEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)

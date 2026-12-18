@@ -9,7 +9,7 @@ import Data.File (File(..), FileInfo, defaultFileInfo)
 import Data.Map.Strict qualified as Map
 import Data.UUID qualified as UUID
 import NoodleOS.SharedLink
-import Target.Types (TargetId(..))
+import NoodleOS.Target.Types (TargetId(..))
 import Test.Hspec
 
 

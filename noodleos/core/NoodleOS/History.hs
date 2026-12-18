@@ -35,7 +35,7 @@ import Data.Aeson.Types qualified as Aeson.Types
 import NoodleOS.SharedLink (SharedLinkHash(..))
 import Network.URI.Encode qualified as URI.Encode
 import System.FilePath (takeFileName)
-import Target.Types (TargetId, toText)
+import NoodleOS.Target.Types (TargetId, toText)
 import Servant (parseUrlPiece)
 
 

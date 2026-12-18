@@ -5,7 +5,7 @@
 -- environment variable that holds it (NOODLEOS_WEBDAV_PASSWORD if not named).
 -- The username can also be in the URL (`https://alice@host/dav`), which is
 -- how the --webdav flag takes one.
-module Target.WebDAV where
+module NoodleOS.Target.WebDAV where
 
 import NoodleOS.Prelude
 import Data.UUID (UUID)
@@ -14,7 +14,7 @@ import Log (logInfo_, MonadLog)
 import Network.HTTP.Client (Manager)
 import Network.HTTP.Client.TLS (newTlsManager)
 import System.Environment (lookupEnv)
-import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
+import NoodleOS.Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
 import Text.Debug (Debug(..))
 
 

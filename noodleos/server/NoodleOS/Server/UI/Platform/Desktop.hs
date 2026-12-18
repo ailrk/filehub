@@ -25,7 +25,7 @@ import NoodleOS.Template.Desktop qualified as Template.Desktop
 import NoodleOS.Types (Env(..), SessionId(..))
 import Control.Monad.Reader (ask)
 import Lucid
-import Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..), Home)
+import NoodleOS.Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..), Home)
 
 
 index :: SessionId -> TargetId -> NoodleOS (Html ())

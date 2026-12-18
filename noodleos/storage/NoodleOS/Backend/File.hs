@@ -12,8 +12,8 @@ import NoodleOS.Error (Error'(..), NoodleOSError(..))
 import NoodleOS.Storage (MonadStorage, Storage(..))
 import NoodleOS.Storage.File qualified as File
 import System.FilePath (takeFileName, dropTrailingPathSeparator)
-import Target.File (FileSys, Target(..), Config(..))
-import Target.File qualified as Target
+import NoodleOS.Target.File (FileSys, Target(..), Config(..))
+import NoodleOS.Target.File qualified as Target
 import Text.Toml (TomlValue(..))
 import Text.Toml qualified as Toml
 

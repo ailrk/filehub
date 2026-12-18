@@ -30,7 +30,7 @@ import Log (Logger, LogLevel)
 import NoodleOS.Auth.Plugin (AuthPlugin)
 import NoodleOS.Sidecar.Client (BackendPlugin)
 import Network.HTTP.Client qualified as HTTP
-import Target.Types (AnyTarget, TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId)
 import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import NoodleOS.History (History, HasHistory(..))

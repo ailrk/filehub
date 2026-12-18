@@ -33,7 +33,7 @@ import NoodleOS.Display (DeviceType(..), Resolution(..))
 import NoodleOS.Session.Types (Session(..), TargetSessionData(..), Layout(..))
 import NoodleOS.Sort (SortFileBy)
 import Servant (FromHttpApiData(..), ToHttpApiData(..))
-import Target.Types (TargetId, toText)
+import NoodleOS.Target.Types (TargetId, toText)
 import Web.JWT qualified as JWT
 
 

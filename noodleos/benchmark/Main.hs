@@ -17,7 +17,7 @@ import NoodleOS.Sort (sortFiles, SortFileBy(..))
 import NoodleOS.Template (runTemplate)
 import NoodleOS.Template.Desktop (table)
 import Lucid (renderBS)
-import Target.Types (TargetId(..))
+import NoodleOS.Target.Types (TargetId(..))
 import Data.UUID.V4 qualified as UUID
 import UnliftIO.Async (mapConcurrently)
 

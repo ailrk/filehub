@@ -15,7 +15,7 @@ import NoodleOS.Server.Util (withQueryParam)
 import NoodleOS.Template (makeTemplateContext, runTemplate, TemplateContext(..))
 import NoodleOS.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
 import NoodleOS.Storage (readAll)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Sort (sortFiles)
 import NoodleOS.Template.Mobile qualified as Template.Mobile
 import NoodleOS.Types (ClientPath, Env(..))

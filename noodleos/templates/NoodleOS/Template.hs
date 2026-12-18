@@ -18,7 +18,7 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile)
 import NoodleOS.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
 import NoodleOS.Session qualified as Session
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Sort (SortFileBy)
 import NoodleOS.Types (Display(..), Env)
 

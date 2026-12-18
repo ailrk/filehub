@@ -31,7 +31,7 @@ import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import Crypto.Hash.SHA256 qualified as SHA256
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import Data.UUID (UUID)
 import Data.UUID.V4 qualified as UUID
 import Data.Vector (Vector)
@@ -41,7 +41,7 @@ import Crypto.BCrypt qualified as BCrypt
 import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.:?), (.=))
 import NoodleOS.Sidecar.Shapes (fileInfoFromJSON, fileInfoToJSON)
 import NoodleOS.Store (Collection(..), allDocs, putDoc)
-import Target.Types (toText)
+import NoodleOS.Target.Types (toText)
 
 
 data SharedLinkType

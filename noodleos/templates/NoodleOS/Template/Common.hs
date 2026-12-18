@@ -56,8 +56,8 @@ import Network.Mime.Extended (isMime)
 import System.FilePath (splitPath, takeFileName, dropTrailingPathSeparator)
 import Data.DiskUsage (DiskUsage(..))
 import NoodleOS.Backend (Capabilities(..), TargetDisplay(..), targetCapabilities, targetConfig, targetDisplay)
-import Target.Types (AnyTarget)
-import Target.Types qualified as Target
+import NoodleOS.Target.Types (AnyTarget)
+import NoodleOS.Target.Types qualified as Target
 import Data.Ord (comparing, Down (..))
 import Text.Fuzzy qualified as Fuzzy
 import NoodleOS.Template.Htmx (asHtmx)

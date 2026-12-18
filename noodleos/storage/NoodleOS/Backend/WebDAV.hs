@@ -16,8 +16,8 @@ import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..),
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
 import NoodleOS.Storage (MonadStorage, Storage(..), zipFolder)
 import NoodleOS.Storage.WebDAV qualified as DAV
-import Target.WebDAV (WebDAV, Target(..), Config(..))
-import Target.WebDAV qualified as Target
+import NoodleOS.Target.WebDAV (WebDAV, Target(..), Config(..))
+import NoodleOS.Target.WebDAV qualified as Target
 import Text.Toml (TomlValue(..))
 import Text.Toml qualified as Toml
 

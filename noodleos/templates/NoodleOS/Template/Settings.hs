@@ -19,7 +19,7 @@ import NoodleOS.UsersPlugin qualified as UsersPlugin
 import NoodleOS.Template.Profile (ProfileView, profileTab)
 import Lucid
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
-import Target.Types (AnyTarget, TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId)
 import Web.HttpApiData (toUrlPiece)
 import NoodleOS.Routes (Api(..), apiLinks)
 import Servant.Extended (linkToText)

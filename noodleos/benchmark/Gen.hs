@@ -22,7 +22,7 @@ import NoodleOS.Session (TargetSessionData(..), TargetView(..), Selected(..), La
 import NoodleOS.Sort (SortFileBy(..))
 import NoodleOS.Template (TemplateContext(..))
 import NoodleOS.Types (Display(..))
-import Target.Types (AnyTarget(..), newDummyTarget)
+import NoodleOS.Target.Types (AnyTarget(..), newDummyTarget)
 import System.IO.Unsafe (unsafePerformIO)
 
 

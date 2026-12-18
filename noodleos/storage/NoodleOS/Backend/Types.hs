@@ -18,7 +18,7 @@ import Data.DiskUsage (DiskUsage)
 import Data.Typeable (Typeable)
 import NoodleOS.Storage (MonadStorage, Storage)
 import Log (MonadLog)
-import Target.Types (IsTarget(..))
+import NoodleOS.Target.Types (IsTarget(..))
 import Text.Debug (Debug)
 import Text.Toml (TomlTable, TomlError)
 

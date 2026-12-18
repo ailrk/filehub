@@ -40,7 +40,7 @@ import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, openTargetAtStartup, targetRoot)
-import Target.Types (AnyTarget(..), TargetId, getTargetId, toText)
+import NoodleOS.Target.Types (AnyTarget(..), TargetId, getTargetId, toText)
 import Text.Toml (TomlValue(..))
 import NoodleOS.Template.Settings qualified as Template
 import NoodleOS.Server.Profile qualified as Profile

@@ -1,9 +1,9 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TypeFamilies #-}
-module Target.File where
+module NoodleOS.Target.File where
 
 import NoodleOS.Prelude
-import Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
+import NoodleOS.Target.Types (TargetId(..), Target, IsTarget(..), HasTargetId(..))
 import Data.UUID.V5 qualified as UUID
 import Data.UUID (UUID)
 import Text.Debug (Debug(..))

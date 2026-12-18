@@ -15,7 +15,7 @@ import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)
 import NoodleOS.Server.UI qualified as UI
 import NoodleOS.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
-import Target.Types (getTargetId)
+import NoodleOS.Target.Types (getTargetId)
 import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
 import Prelude hiding (init, readFile)
@@ -25,7 +25,7 @@ import Control.Concurrent.STM (flushTQueue)
 import UnliftIO (newEmptyMVar, takeMVar, putMVar)
 import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate (..))
 import NoodleOS.Server.Util (throttle, withQueryParam)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 -- | Delete files.

@@ -36,8 +36,8 @@ import Lucid
 import Lucid.Htmx (hxGet, hxEncoding, hxPost, hxTrigger, Trigger (..), hxDelete, hxConfirm)
 import Network.Mime.Extended (isMime)
 import System.FilePath (takeFileName)
-import Target.Types (TargetId, Home, handleTarget, targetHandler)
-import Target.Types qualified as Target
+import NoodleOS.Target.Types (TargetId, Home, handleTarget, targetHandler)
+import NoodleOS.Target.Types qualified as Target
 
 
 ------------------------------------

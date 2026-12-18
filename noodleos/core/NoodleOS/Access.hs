@@ -22,7 +22,7 @@ import NoodleOS.Error (Error'(..), NoodleOSError(..))
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Storage (Storage(..))
 import System.FilePath (takeDirectory, takeFileName, (</>))
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 -- | Is this who's logged in an admin? `open` is noodleOS without logins:

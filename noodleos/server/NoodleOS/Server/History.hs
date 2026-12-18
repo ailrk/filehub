@@ -15,7 +15,7 @@ import NoodleOS.Session (SessionId, Session(..), sessionIsAdmin, withSession)
 import NoodleOS.Template.History (historyModal)
 import Lucid (Html)
 import NoodleOS.Backend (TargetDisplay(..), targetDisplay)
-import Target.Types (AnyTarget)
+import NoodleOS.Target.Types (AnyTarget)
 
 
 targetLabel :: AnyTarget -> Text

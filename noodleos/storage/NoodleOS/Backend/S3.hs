@@ -1,7 +1,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE LambdaCase #-}
 -- | S3 buckets (and S3-compatible stores) as targets: `type = "s3"`, `bucket = "name"`.
--- Credentials and endpoint come from the environment (see Target.S3).
+-- Credentials and endpoint come from the environment (see NoodleOS.Target.S3).
 module NoodleOS.Backend.S3 (backend) where
 
 import NoodleOS.Prelude
@@ -12,8 +12,8 @@ import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..),
 import NoodleOS.Error (Error'(..), NoodleOSError(..))
 import NoodleOS.Storage (MonadStorage, Storage(..), zipFolder)
 import NoodleOS.Storage.S3 qualified as S3
-import Target.S3 (S3, Target(..), Config(..))
-import Target.S3 qualified as Target
+import NoodleOS.Target.S3 (S3, Target(..), Config(..))
+import NoodleOS.Target.S3 qualified as Target
 import Text.Toml (TomlValue(..))
 import Text.Toml qualified as Toml
 import UnliftIO (tryAny)

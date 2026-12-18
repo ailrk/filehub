@@ -29,7 +29,7 @@ import NoodleOS.Server.UI.Platform.Common qualified as Server.Common
 import NoodleOS.Server.UI.Platform.Desktop qualified as Server.Desktop
 import NoodleOS.Server.UI.Platform.Mobile qualified as Server.Mobile
 import NoodleOS.Session (getDisplay, withSession, Layout(..))
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Template (runTemplate, makeTemplateContext)
 import NoodleOS.Template.Desktop qualified as Template.Desktop
 import NoodleOS.Template.Mobile qualified as Template.Mobile

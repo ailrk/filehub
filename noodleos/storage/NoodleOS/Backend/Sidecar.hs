@@ -22,9 +22,9 @@ import NoodleOS.Sidecar.Protocol (RpcError(..))
 import NoodleOS.Sidecar.Shapes (fileInfoFromJSON)
 import NoodleOS.Storage (MonadStorage, Storage(..), invalidFileName, zipFolder)
 import System.FilePath (takeDirectory, takeFileName, normalise)
-import Target.Sidecar (Sidecar, Target(..), Config(..))
-import Target.Sidecar qualified as Target
-import Target.Types (toText)
+import NoodleOS.Target.Sidecar (Sidecar, Target(..), Config(..))
+import NoodleOS.Target.Sidecar qualified as Target
+import NoodleOS.Target.Types (toText)
 
 
 backendFor :: BackendPlugin -> Backend Sidecar
@@ -103,7 +103,7 @@ storage t = Storage
     supports = plugin.manifest.supports
     tid      = toText t.targetId
     at path  = object [ "target" .= tid, "path" .= path.unAbsPath ]
-    -- Every request opens the target first, if it isn't (Target.Sidecar.ensureOpen).
+    -- Every request opens the target first, if it isn't (NoodleOS.Target.Sidecar.ensureOpen).
     open = liftIO (Target.ensureOpen t)
     call method params = open >> liftIO (request plugin method params)
 

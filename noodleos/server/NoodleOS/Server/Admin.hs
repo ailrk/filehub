@@ -41,7 +41,7 @@ import NoodleOS.Template.Profile (SessionView(..))
 import NoodleOS.Types (Env(..), SessionId)
 import NoodleOS.Users qualified as Users
 import Servant (err404, errBody)
-import Target.Types (toText)
+import NoodleOS.Target.Types (toText)
 
 
 -- | Everything the plugin shows: the users, the targets a grant can name,

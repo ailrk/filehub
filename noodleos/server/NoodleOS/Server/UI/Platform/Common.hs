@@ -13,7 +13,7 @@ import NoodleOS.Template (runTemplate, makeTemplateContext)
 import NoodleOS.Template.Common qualified as Template
 import Lucid
 import Control.Monad.Reader (ask)
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 sideBar :: SessionId -> TargetId -> NoodleOS (Html ())

@@ -27,7 +27,7 @@ import Lucid hiding ()
 import Prelude hiding (elem, readFile, init)
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader, NoContent (..))
-import Target.Types (TargetId)
+import NoodleOS.Target.Types (TargetId)
 
 
 -- | Reset navigation-sensitive state: selections and UI.

@@ -41,8 +41,8 @@ import NoodleOS.Users qualified as Users
 import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
-import Target.File (Target(..))
-import Target.Types (AnyTarget(..), TargetId(..))
+import NoodleOS.Target.File (Target(..))
+import NoodleOS.Target.Types (AnyTarget(..), TargetId(..))
 import Test.Hspec
 import Util.Env (defaultEnv, root, tid)
 
