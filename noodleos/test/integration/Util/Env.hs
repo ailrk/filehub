@@ -48,7 +48,6 @@ defaultEnv = do
   sharedLinkPool <- SharedLink.newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
   rateLimiters   <- RateLimit.newRateLimiters
   history        <- History.newHistory store.history
-  themeVar       <- newTVarIO Dark
   localeVar      <- newTVarIO EN
   addedJsVar     <- newTVarIO []
   addedTargetsVar  <- newTVarIO []
@@ -62,7 +61,7 @@ defaultEnv = do
   let env =
         Env
           { port              = 0
-          , theme             = themeVar
+          , theme             = Dark
           , sessionPool       = sessionPool
           , sessionDuration   = secondsToNominalDiffTime (60 * 60)
           , sharedLinkPool    = sharedLinkPool

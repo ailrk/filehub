@@ -3,15 +3,15 @@ module NoodleOS.Template.Settings
   , addPluginForm
   , addPluginClosed
   , addedJsList
-  , settingsAppearanceSection
+  , defaultLanguageSection
   , settingsTargetsSection
   ) where
 
 import NoodleOS.Prelude
-import NoodleOS.Locale (Locale(..))
+import NoodleOS.Locale (Locale)
+import NoodleOS.Locale qualified as Locale
 import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin qualified as Plugin
-import NoodleOS.Theme (Theme(..))
 import NoodleOS.Template.Profile (ProfileView, profileTab)
 import Lucid
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
@@ -45,8 +45,6 @@ settingsAddTargetUrl = "/settings/targets"
 settingsDeleteTargetUrl :: TargetId -> Text
 settingsDeleteTargetUrl tid = "/settings/targets/" <> toUrlPiece tid
 
-settingsUpdateAppearanceUrl :: Text
-settingsUpdateAppearanceUrl = "/settings/appearance"
 
 
 ------------------------------------
@@ -57,8 +55,8 @@ settingsUpdateAppearanceUrl = "/settings/appearance"
 targetsListId :: Text
 targetsListId = "settings-targets"
 
-appearanceSectionId :: Text
-appearanceSectionId = "settings-appearance"
+defaultLanguageId :: Text
+defaultLanguageId = "settings-default-language"
 
 
 ------------------------------------
@@ -74,10 +72,10 @@ settingsPanel
   -> [SomeBackend]    -- ^ every backend, the plugins' too: Add Target offers them
   -> [(TargetId, AnyTarget)]
   -> Set TargetId
-  -> Theme
-  -> Locale
+  -> Locale           -- ^ one's own language
+  -> Locale           -- ^ that of those who haven't picked one
   -> Html ()
-settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids theme locale =
+settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids ownLocale defaultLocale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -121,13 +119,20 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids t
         addTargetForm allBackends'
 
       panel "appearance" do
-        when admin do
-          section_ [class_ "settings-section"] do
-            h3_ [class_ "settings-section-title"] do
-              i_ [class_ "bx bx-server"] mempty; " Defaults for everyone"
-            settingsAppearanceSection theme locale
+        section_ [class_ "settings-section"] do
+          h3_ [class_ "settings-section-title"] do
+            i_ [class_ "bx bx-palette"] mempty; " Theme"
+          themeSection
 
-          hr_ [class_ "settings-divider"]
+        hr_ [class_ "settings-divider"]
+
+        section_ [class_ "settings-section"] do
+          h3_ [class_ "settings-section-title"] do
+            i_ [class_ "bx bx-globe"] mempty; " Language"
+          languageSection ownLocale
+          when admin (defaultLanguageSection defaultLocale)
+
+        hr_ [class_ "settings-divider"]
 
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
@@ -381,52 +386,40 @@ wallpaperSection = do
         " Remove"
 
 
-settingsAppearanceSection :: Theme -> Locale -> Html ()
-settingsAppearanceSection theme locale =
-  div_ [id_ appearanceSectionId, class_ "settings-appearance", term "data-default-theme" (txt_pack (show theme))] do
-    form_ [ term "hx-post" settingsUpdateAppearanceUrl
-          , term "hx-target" ("#" <> appearanceSectionId)
-          , term "hx-swap" "outerHTML"
-          ] do
-      div_ [class_ "appearance-row"] do
-        label_ [class_ "appearance-label"] "Default Theme"
-        div_ [class_ "appearance-options"] do
-          label_ [class_ "radio-label"] do
-            input_ $ [type_ "radio", name_ "theme", value_ "dark"]
-                  <> [checked_ | theme == Dark]
-            " Dark"
-          label_ [class_ "radio-label"] do
-            input_ $ [type_ "radio", name_ "theme", value_ "light"]
-                  <> [checked_ | theme == Light]
-            " Light"
-      div_ [class_ "appearance-row"] do
-        label_ [class_ "appearance-label"] "Default Language"
-        select_ [name_ "locale", class_ "form-control form-select"] do
-          opt EN    "English"
-          opt ZH_CN "简体中文"
-          opt ZH_TW "繁體中文 (TW)"
-          opt ZH_HK "繁體中文 (HK)"
-          opt JA    "日本語"
-          opt ES    "Español"
-          opt FR    "Français"
-          opt DE    "Deutsch"
-          opt KO    "한국어"
-          opt RU    "Русский"
-          opt PT    "Português"
-          opt IT    "Italiano"
-      button_ [type_ "submit", class_ "btn btn-accent"] "Apply"
+-- | Light or dark, for this browser. The buttons are js/theme.ts's: nothing
+-- is sent, and the one in use is marked by CSS from the page's data-theme.
+themeSection :: Html ()
+themeSection =
+  div_ [class_ "appearance-options"] do
+    themeChoice "light" "bxs-sun"  "Light"
+    themeChoice "dark"  "bxs-moon" "Dark"
   where
-    opt l lbl =
-      option_ ([value_ (localeVal l)] <> [selected_ "selected" | l == locale]) lbl
-    localeVal EN    = "en"
-    localeVal ZH_CN = "zh_cn"
-    localeVal ZH_TW = "zh_tw"
-    localeVal ZH_HK = "zh_hk"
-    localeVal JA    = "ja"
-    localeVal ES    = "es"
-    localeVal FR    = "fr"
-    localeVal DE    = "de"
-    localeVal KO    = "ko"
-    localeVal RU    = "ru"
-    localeVal PT    = "pt"
-    localeVal IT    = "it"
+    themeChoice :: Text -> Text -> Text -> Html ()
+    themeChoice theme icon label =
+      button_ [ type_ "button", class_ "btn btn-secondary theme-choice", data_ "set-theme" theme ] do
+        i_ [class_ ("bx " <> icon)] mempty; " " <> toHtml label
+
+
+-- | One's own language: picked, and the page comes back in it (#index), without a reload.
+languageSection :: Locale -> Html ()
+languageSection own =
+  languageSelect own
+    [ term "hx-post" "/settings/language", term "hx-trigger" "change"
+    , term "hx-target" "#index", term "hx-swap" "outerHTML", term "aria-label" "Language" ]
+
+
+-- | The language of those who haven't picked one. An admin's.
+defaultLanguageSection :: Locale -> Html ()
+defaultLanguageSection locale =
+  div_ [id_ defaultLanguageId, class_ "appearance-row"] do
+    label_ [class_ "appearance-label"] "Language for new sign-ins"
+    languageSelect locale
+      [ term "hx-post" "/settings/default-language", term "hx-trigger" "change"
+      , term "hx-target" ("#" <> defaultLanguageId), term "hx-swap" "outerHTML" ]
+
+
+languageSelect :: Locale -> [Attribute] -> Html ()
+languageSelect chosen attrs =
+  select_ ([name_ "locale", class_ "form-control form-select"] <> attrs) do
+    forM_ [minBound .. maxBound] \l ->
+      option_ ([value_ (Locale.code l)] <> [selected_ "selected" | l == chosen]) (toHtml (Locale.name l))

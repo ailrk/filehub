@@ -91,7 +91,7 @@ import NoodleOS.Types
     , RenameFile
     , JsPluginForm
     , AddTargetForm
-    , AppearanceForm
+    , LanguageForm
     )
 import NoodleOS.Handler ( ConfirmReadOnly, ConfirmMobilOnly, ConfirmDesktopOnly, ConfirmLogin
                        , ConfirmRateLimitLogin, ConfirmRateLimitUpload, ConfirmRateLimitDownload
@@ -743,12 +743,22 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())
 
-  , settingsUpdateAppearance :: mode
-                             :- "settings" :> "appearance"
-                             :> AuthProtect "session"
-                             :> AuthProtect "login"
-                             :> ReqBody '[FormUrlEncoded] AppearanceForm
-                             :> Post '[HTML] (Headers '[Header "HX-Refresh" Text] (Html ()))
+  -- One's own language: the page comes back in it, without a reload.
+  , settingsSetLanguage   :: mode
+                          :- "settings" :> "language"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Header "X-NoodleOS-TargetId" TargetId
+                          :> ReqBody '[FormUrlEncoded] LanguageForm
+                          :> Post '[HTML] (Html ())
+
+  -- The language of those who haven't picked one (an admin's to set).
+  , settingsSetDefaultLanguage :: mode
+                          :- "settings" :> "default-language"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[FormUrlEncoded] LanguageForm
+                          :> Post '[HTML] (Html ())
   }
   deriving Generic
 

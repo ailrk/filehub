@@ -2065,20 +2065,14 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 /* Appearance */
 
-.settings-appearance form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .appearance-row {
   display: flex;
   align-items: center;
   gap: 14px;
+  margin-top: 10px;
 }
 
 .appearance-label {
-  width: 130px;
   font-size: 0.85rem;
   color: var(--muted);
   flex-shrink: 0;
@@ -2086,19 +2080,20 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 .appearance-options {
   display: flex;
-  gap: 14px;
+  gap: 8px;
 }
 
-.radio-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
+.settings-section > select,
+.appearance-row select { flex: 0 1 260px; max-width: 260px; }
 
-.appearance-row select { flex: 0 1 260px; }
-.settings-appearance form > .btn { align-self: flex-start; min-width: 96px; }
+/* Light or dark: the one this browser shows is marked (js/theme.ts sets data-theme) */
+.theme-choice { gap: 6px; }
+:root[data-theme="light"] .theme-choice[data-set-theme="light"],
+:root[data-theme="dark"] .theme-choice[data-set-theme="dark"] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+}
 
 
 /* ---------- View loading ---------- */

@@ -8,7 +8,8 @@ module NoodleOS.Server.Settings
   , settingsDeleteJsPlugin
   , settingsAddTarget
   , settingsDeleteTarget
-  , settingsUpdateAppearance
+  , settingsSetLanguage
+  , settingsSetDefaultLanguage
   ) where
 
 import NoodleOS.Prelude
@@ -17,16 +18,17 @@ import Data.ClientPath (Root(..))
 import NoodleOS.Error (NoodleOSError(..))
 import UnliftIO (tryAny, fromException, displayException)
 import NoodleOS.Handler (ConfirmLogin)
-import NoodleOS.Locale (Locale(..))
+import NoodleOS.Locale (Locale)
+import NoodleOS.Locale qualified as Locale
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin (JsPluginSource(..))
-import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
-import NoodleOS.Session (withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
+import NoodleOS.Server.UI.Render (index, runUIPartialUpdate, UIPartialUpdate(..))
+import NoodleOS.Session (withSession, withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Access (Access(..))
 import NoodleOS.Types
 import Lucid (Html, with, term)
-import Servant (Headers, Header, addHeader, err400, errBody)
+import Servant (err400, errBody)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
@@ -44,12 +46,12 @@ settingsPanel sessionId _ = do
   env        <- ask
   profile    <- Profile.profileView sessionId
   allTargets <- readTVarIO env.targets
-  themeVal   <- readTVarIO env.theme
-  localeVal  <- readTVarIO env.locale
+  defaultLocale <- readTVarIO env.locale
+  ownLocale     <- withSession sessionId (pure . (.locale))
   addedJs    <- readTVarIO env.addedJsPlugins
   admin      <- sessionIsAdmin sessionId
   pure $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
-    allTargets env.staticTargetIds themeVal localeVal
+    allTargets env.staticTargetIds ownLocale defaultLocale
 
 
 ------------------------------------
@@ -195,39 +197,29 @@ settingsDeleteTarget tid sessionId _ = do
 ------------------------------------
 
 
-type Refresh = Headers '[Header "HX-Refresh" Text] (Html ())
+-- | One's own language, for this session. Answers with the page in it (#index),
+-- so nothing reloads.
+settingsSetLanguage :: SessionId -> ConfirmLogin -> Maybe TargetId -> LanguageForm -> NoodleOS (Html ())
+settingsSetLanguage sessionId _ mTargetId form = do
+  locale   <- chosenLocale form
+  withSession_ sessionId \s -> pure (s { locale }, ())
+  targetId <- maybe (firstTargetId sessionId) pure mTargetId
+  index sessionId targetId
 
-settingsUpdateAppearance
-  :: SessionId -> ConfirmLogin -> AppearanceForm -> NoodleOS Refresh
-settingsUpdateAppearance sessionId _ form = do
+
+-- | The language of sessions that begin from now on.
+settingsSetDefaultLanguage :: SessionId -> ConfirmLogin -> LanguageForm -> NoodleOS (Html ())
+settingsSetDefaultLanguage sessionId _ form = do
   requireAdmin sessionId
-  env <- ask
-
-  newTheme <- case form.appTheme of
-    Just "dark"  -> pure Dark
-    Just "light" -> pure Light
-    Just other   ->
-      throwIO (HTTPError (err400 { errBody = [i|Unknown theme: #{other}|] }))
-    Nothing      -> readTVarIO env.theme
-
-  newLocale <- case form.appLocale >>= parseLocale of
-    Just l  -> pure l
-    Nothing ->
-      case form.appLocale of
-        Nothing -> readTVarIO env.locale
-        Just t  -> throwIO (HTTPError (err400 { errBody = [i|Unknown locale: #{t}|] }))
-
-  atomically do
-    writeTVar env.theme  newTheme
-    writeTVar env.locale newLocale
-
-  -- Also update current session so the user sees the change immediately
-  -- (the theme is the browser's: js/theme.ts follows the new default).
-  withSession_ sessionId \s ->
-    pure (s { locale = newLocale }, ())
-
+  env    <- ask
+  locale <- chosenLocale form
+  atomically (writeTVar env.locale locale)
   liftIO env.saveSettings
-  pure $ addHeader "true" (Template.settingsAppearanceSection newTheme newLocale)
+  pure (Template.defaultLanguageSection locale)
+
+
+chosenLocale :: LanguageForm -> NoodleOS Locale
+chosenLocale form = maybe (throwIO (HTTPError err400 { errBody = "Unknown language" })) pure (Locale.fromCode form.locale)
 
 
 ------------------------------------
@@ -275,13 +267,3 @@ deleteSessionTarget tid s = s { targets = map_delete tid s.targets }
 ------------------------------------
 -- Helpers
 ------------------------------------
-
-
-
-parseLocale :: Text -> Maybe Locale
-parseLocale = \case
-  "en"    -> Just EN;   "zh_cn" -> Just ZH_CN; "zh_tw" -> Just ZH_TW
-  "zh_hk" -> Just ZH_HK; "ja"  -> Just JA;    "es"    -> Just ES
-  "fr"    -> Just FR;   "de"    -> Just DE;    "ko"    -> Just KO
-  "ru"    -> Just RU;   "pt"    -> Just PT;    "it"    -> Just IT
-  _       -> Nothing

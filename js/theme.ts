@@ -1,11 +1,12 @@
 /*
  * Light or dark. It's this browser's choice: kept in localStorage, and put
  * on the page's root as data-theme, which picks the colours in /theme.css.
- * The server is never asked. A browser that hasn't chosen follows the
- * server's default (Settings), which the page sets before it first paints
- * (themeBoot in Template/Common.hs).
+ * The server is never asked. A browser that hasn't chosen has the config's
+ * theme, which the page sets before it first paints (themeBoot in
+ * Server/Static.hs).
  *
- * Any element with data-action="toggle-theme" switches it.
+ * An element with data-action="toggle-theme" switches it; one with
+ * data-set-theme="light" (or "dark") picks that one.
  */
 
 export type Theme = 'light' | 'dark';
@@ -18,9 +19,12 @@ export function current(): Theme {
 }
 
 export function toggle(): void {
-  const next: Theme = current() === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem(KEY, next); } catch { /* private mode: until the page is left */ }
-  show(next);
+  choose(current() === 'light' ? 'dark' : 'light');
+}
+
+function choose(theme: Theme): void {
+  try { localStorage.setItem(KEY, theme); } catch { /* private mode: until the page is left */ }
+  show(theme);
 }
 
 function chosen(): Theme | null {
@@ -37,16 +41,13 @@ function show(theme: Theme): void {
 }
 
 document.addEventListener('click', e => {
-  if ((e.target as Element).closest('[data-action="toggle-theme"]')) toggle();
+  const el = e.target as Element;
+  const picked = el.closest<HTMLElement>('[data-set-theme]')?.dataset.setTheme;
+  if (picked === 'light' || picked === 'dark') choose(picked);
+  else if (el.closest('[data-action="toggle-theme"]')) toggle();
 });
 
 // Another tab of this browser switched.
 window.addEventListener('storage', e => {
   if (e.key === KEY) show(chosen() ?? current());
-});
-
-// Settings changed the default (its section says the new one): follow it, unless this browser chose.
-document.addEventListener('htmx:afterSwap', () => {
-  const fallback = document.querySelector<HTMLElement>('[data-default-theme]')?.dataset.defaultTheme;
-  if (!chosen() && (fallback === 'light' || fallback === 'dark')) show(fallback);
 });

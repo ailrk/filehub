@@ -72,7 +72,7 @@ main = Log.withColoredStdoutLogger \logger -> do
   -- Where: --state, else the config file's `state`, else ~/.local/state/noodleos/noodleos.db.
   store <- maybe State.defaultStatePath pure (statePath <|> fileConfig.stateFile) >>= Store.SQLite.open
   stored <- State.loadSettings (\t -> runLogT "state" logger LogInfo (logAttention_ t)) store
-  let storedConfig = (mempty :: Config Maybe) { Config.theme = stored.theme, Config.locale = stored.locale }
+  let storedConfig = (mempty :: Config Maybe) { Config.locale = stored.locale }
 
   Config
     { port                  = Identity port
@@ -205,7 +205,6 @@ main = Log.withColoredStdoutLogger \logger -> do
         when (loginRequired && not hasAdmin) (logInfo_ "No admin yet: open noodleOS and enter the setup secret to make the first one")
         when recover (logInfo_ "Recovering: open noodleOS and enter the setup secret to make a new admin")
 
-      themeVar   <- newTVarIO theme
       localeVar  <- newTVarIO locale
 
       liftIO $ State.forgetOidcLogins store (not (null providers))
@@ -227,18 +226,17 @@ main = Log.withColoredStdoutLogger \logger -> do
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
-            t   <- readTVarIO themeVar
             l   <- readTVarIO localeVar
             js  <- readTVarIO addedJsVar
             dts <- readTVarIO addedTargetsVar
             pure State.Stored
-              { theme = Just t, locale = Just l
+              { locale = Just l
               , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ] <> unopenedTargets
               , jsPlugins = js }
 
       pure Env
         { port              = port
-        , theme             = themeVar
+        , theme             = theme
         , sessionPool       = sessionPool
         , sessionDuration   = time_fromSeconds (60 * 60)
         , targets           = targetsVar

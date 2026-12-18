@@ -21,7 +21,8 @@ module NoodleOS.Config.Toml
 import NoodleOS.Prelude
 import NoodleOS.Auth.Types qualified as Auth.OIDC
 import NoodleOS.Config
-import NoodleOS.Locale (Locale(..))
+import NoodleOS.Locale (Locale)
+import NoodleOS.Locale qualified as Locale
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Sidecar.Client (PluginConfig(..))
 import NoodleOS.Theme (Theme (..), CustomTheme(..))
@@ -286,30 +287,7 @@ encodeVerbosity LogTrace     = "trace"
 
 
 parseLocale :: Text -> Either TomlError Locale
-parseLocale "en"    = Right EN
-parseLocale "zh_cn" = Right ZH_CN
-parseLocale "zh_tw" = Right ZH_TW
-parseLocale "zh_hk" = Right ZH_HK
-parseLocale "ja"    = Right JA
-parseLocale "es"    = Right ES
-parseLocale "fr"    = Right FR
-parseLocale "de"    = Right DE
-parseLocale "ko"    = Right KO
-parseLocale "ru"    = Right RU
-parseLocale "pt"    = Right PT
-parseLocale "it"    = Right IT
-parseLocale t       = Left (TomlError ("unknown locale: " <> t))
+parseLocale t = maybe (Left (TomlError ("unknown locale: " <> t))) Right (Locale.fromCode t)
 
 encodeLocale :: Locale -> Text
-encodeLocale EN    = "en"
-encodeLocale ZH_CN = "zh_cn"
-encodeLocale ZH_TW = "zh_tw"
-encodeLocale ZH_HK = "zh_hk"
-encodeLocale JA    = "ja"
-encodeLocale ES    = "es"
-encodeLocale FR    = "fr"
-encodeLocale DE    = "de"
-encodeLocale KO    = "ko"
-encodeLocale RU    = "ru"
-encodeLocale PT    = "pt"
-encodeLocale IT    = "it"
+encodeLocale = Locale.code

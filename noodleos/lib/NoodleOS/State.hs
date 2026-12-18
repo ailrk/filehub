@@ -21,7 +21,6 @@ import NoodleOS.Locale (Locale)
 import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Store (Store(..), CollectionName(Settings, JsPlugins), allDocs, getDoc)
 import NoodleOS.Store qualified as Store
-import NoodleOS.Theme (Theme)
 import Data.Aeson (Value(..))
 import Data.Aeson.KeyMap qualified as KeyMap
 import NoodleOS.Store (Collection(..))
@@ -31,8 +30,7 @@ import Text.Toml qualified as TomlText
 
 -- | What Settings changed, as noodleOS keeps it.
 data Stored = Stored
-  { theme     :: Maybe Theme
-  , locale    :: Maybe Locale
+  { locale    :: Maybe Locale
   , targets   :: [(Text, TargetConfig)]   -- ^ by target id
   , jsPlugins :: [JsPluginSource]
   }
@@ -46,18 +44,16 @@ defaultStatePath = (<> "/noodleos.db") <$> getXdgDirectory XdgState "noodleos"
 loadSettings :: (Text -> IO ()) -> Store -> IO Stored
 loadSettings warn store = do
   let settings = store.collection Settings
-  theme  <- getDoc warn settings "theme"  <&> (>>= either (const Nothing) Just . Toml.parseTheme)
   locale <- getDoc warn settings "locale" <&> (>>= either (const Nothing) Just . Toml.parseLocale)
   targets   <- map (\(k, StoredTarget t) -> (k, t)) <$> allDocs warn (store.collection Store.Targets)
   jsPlugins <- map (\(name, StoredJs source) -> JsPluginSource { name, source }) <$> allDocs warn (store.collection JsPlugins)
-  pure Stored { theme, locale, targets, jsPlugins }
+  pure Stored { locale, targets, jsPlugins }
 
 
 -- | Replace what's stored with this, all at once.
 saveSettings :: Store -> Stored -> IO ()
 saveSettings store s = store.replace
-  [ (Settings, [ ("theme", toJSON (Toml.encodeTheme t)) | Just t <- [s.theme] ]
-            <> [ ("locale", toJSON (Toml.encodeLocale l)) | Just l <- [s.locale] ])
+  [ (Settings, [ ("locale", toJSON (Toml.encodeLocale l)) | Just l <- [s.locale] ])
   , (Store.Targets, [ (tid, toJSON (StoredTarget t)) | (tid, t) <- s.targets ])
   , (JsPlugins, [ (p.name, toJSON (StoredJs p.source)) | p <- s.jsPlugins ])
   ]
@@ -66,8 +62,7 @@ saveSettings store s = store.replace
 -- | The settings made in the UI as a config file, to download.
 exportSettings :: Stored -> Text
 exportSettings s = Toml.serializeConfig (mempty :: Config Maybe)
-  { theme     = s.theme
-  , locale    = s.locale
+  { locale    = s.locale
   , targets   = Targets (map snd s.targets)
   , jsPlugins = s.jsPlugins
   }

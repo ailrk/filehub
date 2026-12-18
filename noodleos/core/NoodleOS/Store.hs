@@ -27,7 +27,7 @@ import Data.Aeson.Types (parseEither)
 
 
 data CollectionName
-  = Settings       -- ^ theme, locale: key → value
+  = Settings       -- ^ the default language: key → value
   | Targets        -- ^ targets added in Settings: id → { type, toml }
   | JsPlugins      -- ^ JS plugins added in Settings: name → { position, source }
   | Sessions       -- ^ a hash of the session id → the session's lasting state

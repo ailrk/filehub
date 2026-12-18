@@ -398,13 +398,17 @@ may do everything.
 
 ### Changing settings from the UI
 
-The gear icon in the bottom right opens the Settings window. There you can add and remove
-targets and plugins, and change the default theme and language, without restarting. The
+The gear icon in the bottom right opens the Settings window. There an admin can add and
+remove targets and plugins, and set the language of new sign-ins, without restarting. The
 changes are kept in the state file (`--state`), with sessions, share links and history, so
 they're there after a restart. Your config files are never edited, and what they declare
-wins: a theme set in the config file is the theme after a restart, whatever Settings chose,
-and their targets show up in Settings locked. Settings → Export gives the changes as a
-config file.
+wins: a language set in the config file is the default after a restart, whatever Settings
+chose, and their targets show up in Settings locked. Settings → Export gives the changes as
+a config file.
+
+Everyone has two choices of their own there: light or dark, which is kept in the browser
+(the config's `theme` is only what a browser shows before it has chosen), and their
+language, which changes the page in place.
 
 ### Themes
 

@@ -38,7 +38,7 @@ module NoodleOS.Types
   -- Settings forms
   , JsPluginForm(..)
   , AddTargetForm(..)
-  , AppearanceForm(..)
+  , LanguageForm(..)
   )
   where
 
@@ -324,17 +324,11 @@ instance FromForm AddTargetForm where
     <*> pure [ (k, v) | (k, v) <- toListStable f, k /= "type", not (txt_null (txt_strip v)) ]
 
 
-data AppearanceForm = AppearanceForm
-  { appTheme  :: Maybe Text
-  , appLocale :: Maybe Text
-  }
+-- | A language picked in Settings: one's own, or the default for everyone.
+newtype LanguageForm = LanguageForm { locale :: Text }
 
-instance FromForm AppearanceForm where
-  fromForm f = AppearanceForm
-    <$> (listToMaybe <$> parseAll @Text "theme"  f)
-    <*> (listToMaybe <$> parseAll @Text "locale" f)
-    where listToMaybe []    = Nothing
-          listToMaybe (x:_) = if txt_null x then Nothing else Just x
+instance FromForm LanguageForm where
+  fromForm f = LanguageForm <$> parseUnique "locale" f
 
 
 instance ToHttpApiData URI where

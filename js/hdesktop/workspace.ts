@@ -185,7 +185,7 @@ export function init(theStore: WorkspaceStore, theKinds: WindowKinds): void {
   const sidebarBtn = document.createElement('button');
   sidebarBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   sidebarBtn.setAttribute('data-action', 'toggle-sidebar');
-  sidebarBtn.setAttribute('data-tooltip', i18n().toggle_sidebar);
+  inLanguage(() => sidebarBtn.setAttribute('data-tooltip', i18n().toggle_sidebar));
   sidebarBtn.innerHTML = '<i class="bx bx-sidebar"></i>';
 
   taskbar.appendChild(sidebarBtn);
@@ -970,6 +970,15 @@ function makeWorkspaceLockOverlay(): HTMLElement {
   return el;
 }
 
+/**
+ * Set a label now, and again each time the page settles: the server sends the
+ * strings with #index, in another language once the user picks one.
+ */
+function inLanguage(label: () => void): void {
+  label();
+  document.body.addEventListener('htmx:afterSettle', label);
+}
+
 function makeTaskbarPanel(): HTMLElement {
   const panel = document.createElement('div');
   panel.id = 'noodleos-taskbar-panel';
@@ -1004,7 +1013,7 @@ function makeTaskbarPanel(): HTMLElement {
   themeBtn.setAttribute('data-action', 'toggle-theme');
   themeBtn.innerHTML = '<i class="bx bxs-moon theme-light-only"></i><i class="bx bxs-sun theme-dark-only"></i>';
   const labelTheme = () => themeBtn.setAttribute('data-tooltip', Theme.current() === 'dark' ? i18n().control_panel_light : i18n().control_panel_dark);
-  labelTheme();
+  inLanguage(labelTheme);
   document.addEventListener('noodleos:themeChanged', labelTheme);
   panel.appendChild(themeBtn);
 
@@ -1028,7 +1037,7 @@ function makeTaskbarPanel(): HTMLElement {
     logoutBtn.className = 'noodleos-taskbar-panel-btn noodleos-taskbar-logout tooltip';
     logoutBtn.setAttribute('data-tooltip', 'Log out');
     logoutBtn.setAttribute('hx-post', '/logout');
-    logoutBtn.setAttribute('hx-confirm', i18n().confirm_logout);
+    inLanguage(() => logoutBtn.setAttribute('hx-confirm', i18n().confirm_logout));
     logoutBtn.innerHTML = '<i class="bx bx-log-out"></i>';
     panel.appendChild(logoutBtn);
   }

@@ -35,10 +35,10 @@ themeCss = do
 
 
 -- | Run in the page's head, before anything is painted: show the theme this
--- browser chose (js/theme.ts keeps it), or else the default of Settings.
+-- browser chose (js/theme.ts keeps it), or else the config's.
 themeBoot :: NoodleOS Text
 themeBoot = do
-  fallback <- liftIO . readTVarIO =<< asks (.theme)
+  fallback <- asks (.theme)
   pure [i|{
   let theme = null;
   try { theme = localStorage.getItem('noodleos-theme'); } catch { /* storage is off */ }

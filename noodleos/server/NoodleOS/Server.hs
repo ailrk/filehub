@@ -162,7 +162,8 @@ server env = Api
   , settingsDeleteJsPlugin    = NoodleOS.Server.Settings.settingsDeleteJsPlugin
   , settingsAddTarget         = NoodleOS.Server.Settings.settingsAddTarget
   , settingsDeleteTarget      = NoodleOS.Server.Settings.settingsDeleteTarget
-  , settingsUpdateAppearance  = NoodleOS.Server.Settings.settingsUpdateAppearance
+  , settingsSetLanguage       = NoodleOS.Server.Settings.settingsSetLanguage
+  , settingsSetDefaultLanguage = NoodleOS.Server.Settings.settingsSetDefaultLanguage
   }
 
 

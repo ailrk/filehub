@@ -39,8 +39,8 @@ import NoodleOS.RateLimit (RateLimiters)
 data Env = Env
   { -- The port number the noodleos listens on.
     port              :: !Int
-    -- Default theme for new sessions (mutable so settings UI can change it live).
-  , theme             :: TVar Theme
+    -- Light or dark, for a browser that hasn't chosen (js/theme.ts keeps its choice).
+  , theme             :: Theme
     -- The session pool that maps from `SessionId` to `session`
   , sessionPool       :: Session.Pool
     -- Session duration setting. An idle session will expire after the duration.
@@ -101,7 +101,7 @@ data Env = Env
   , staticTargetIds   :: Set TargetId
     -- The state file (NoodleOS.Store): sessions, share links, history, settings.
   , store             :: Store
-    -- Save what Settings changed (theme, locale, added targets and plugins) to the store.
+    -- Save what Settings changed (the default language, added targets and plugins) to the store.
   , saveSettings      :: IO ()
     -- What Settings changed, as a config file to download.
   , exportSettings    :: IO Text

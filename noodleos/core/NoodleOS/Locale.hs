@@ -12,7 +12,7 @@
 -- The `Phrase` type is the main interface for working with translated text.
 -- Each UI string has a corresponding field in `Phrase`. Use `phrase` to
 -- construct the appropriate `Phrase` value for a given language.
-module NoodleOS.Locale (Locale(..), Phrase(..), phrase) where
+module NoodleOS.Locale (Locale(..), code, fromCode, name, Phrase(..), phrase) where
 
 import NoodleOS.Prelude
 import Data.Either (fromRight)
@@ -22,43 +22,54 @@ import Web.HttpApiData (ToHttpApiData(..), FromHttpApiData(..))
 
 
 data Locale = EN | ZH_CN | ZH_TW | ZH_HK | JA | ES | FR | DE | KO | RU | PT | IT
-  deriving Eq
+  deriving (Eq, Enum, Bounded)
+
+
+-- | How a language is written down: in the config, in URLs, in data/locale.toml.
+code :: Locale -> Text
+code = \case
+  EN    -> "en"
+  ZH_CN -> "zh_cn"
+  ZH_TW -> "zh_tw"
+  ZH_HK -> "zh_hk"
+  JA    -> "ja"
+  ES    -> "es"
+  FR    -> "fr"
+  DE    -> "de"
+  KO    -> "ko"
+  RU    -> "ru"
+  PT    -> "pt"
+  IT    -> "it"
+
+
+fromCode :: Text -> Maybe Locale
+fromCode t = find ((== t) . code) [minBound .. maxBound]
+
+
+-- | The language's name, in the language itself.
+name :: Locale -> Text
+name = \case
+  EN    -> "English"
+  ZH_CN -> "简体中文"
+  ZH_TW -> "繁體中文 (TW)"
+  ZH_HK -> "繁體中文 (HK)"
+  JA    -> "日本語"
+  ES    -> "Español"
+  FR    -> "Français"
+  DE    -> "Deutsch"
+  KO    -> "한국어"
+  RU    -> "Русский"
+  PT    -> "Português"
+  IT    -> "Italiano"
 
 
 instance Show Locale where
-  show = \case
-    EN    -> "en"
-    ZH_CN -> "zh_cn"
-    ZH_TW -> "zh_tw"
-    ZH_HK -> "zh_hk"
-    JA    -> "ja"
-    ES    -> "es"
-    FR    -> "fr"
-    DE    -> "de"
-    KO    -> "ko"
-    RU    -> "ru"
-    PT    -> "pt"
-    IT    -> "it"
+  show = txt_unpack . code
 
 
+-- | Anything unknown reads as English.
 instance Read Locale where
-  readsPrec _ s = do
-    let locale =
-          case s of
-          "en"    -> EN
-          "zh_cn" -> ZH_CN
-          "zh_tw" -> ZH_TW
-          "zh_hk" -> ZH_HK
-          "ja"    -> JA
-          "es"    -> ES
-          "fr"    -> FR
-          "de"    -> DE
-          "ko"    -> KO
-          "ru"    -> RU
-          "pt"    -> PT
-          "it"    -> IT
-          _       -> EN
-    pure (locale, "")
+  readsPrec _ s = [(fromMaybe EN (fromCode (txt_pack s)), "")]
 
 
 data Phrase = Phrase
@@ -161,49 +172,11 @@ data Phrase = Phrase
 
 
 instance ToHttpApiData Locale where
-  toUrlPiece EN    = "en"
-  toUrlPiece ZH_CN = "zh_cn"
-  toUrlPiece ZH_TW = "zh_tw"
-  toUrlPiece ZH_HK = "zh_hk"
-  toUrlPiece JA    = "ja"
-  toUrlPiece ES    = "es"
-  toUrlPiece FR    = "fr"
-  toUrlPiece DE    = "de"
-  toUrlPiece KO    = "ko"
-  toUrlPiece RU    = "ru"
-  toUrlPiece PT    = "pt"
-  toUrlPiece IT    = "it"
+  toUrlPiece = code
 
 
 instance FromHttpApiData Locale where
-  parseUrlPiece "en"     = pure EN
-  parseUrlPiece "zh_cn"  = pure ZH_CN
-  parseUrlPiece "zh_tw"  = pure ZH_TW
-  parseUrlPiece "zh_hk"  = pure ZH_HK
-  parseUrlPiece "ja"     = pure JA
-  parseUrlPiece "es"     = pure ES
-  parseUrlPiece "fr"     = pure FR
-  parseUrlPiece "de"     = pure DE
-  parseUrlPiece "ko"     = pure KO
-  parseUrlPiece "ru"     = pure RU
-  parseUrlPiece "pt"     = pure PT
-  parseUrlPiece "it"     = pure IT
-  parseUrlPiece _        = Left "unknown locale"
-
-
-localeKey :: Locale -> Text
-localeKey EN    = "en"
-localeKey ZH_CN = "zh_cn"
-localeKey ZH_TW = "zh_tw"
-localeKey ZH_HK = "zh_hk"
-localeKey JA    = "ja"
-localeKey ES    = "es"
-localeKey FR    = "fr"
-localeKey DE    = "de"
-localeKey KO    = "ko"
-localeKey RU    = "ru"
-localeKey PT    = "pt"
-localeKey IT    = "it"
+  parseUrlPiece = maybe (Left "unknown locale") pure . fromCode
 
 
 phraseEN :: Phrase
@@ -213,7 +186,7 @@ phraseEN = fromRight (error "error in en locale") $
 
 phrase :: Locale -> Phrase
 phrase locale = fromRight phraseEN $
-  Toml.parse localeToml >>= Toml.getTable (localeKey locale) >>= phraseFromTable
+  Toml.parse localeToml >>= Toml.getTable (code locale) >>= phraseFromTable
 
 
 phraseFromTable :: Toml.TomlTable -> Either Toml.TomlError Phrase
