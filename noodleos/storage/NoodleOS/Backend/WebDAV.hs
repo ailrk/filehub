@@ -10,6 +10,7 @@
 module NoodleOS.Backend.WebDAV (backend) where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (ChangeSource(..))
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.Map.Strict qualified as Map
 import NoodleOS.Backend.Types (Backend(..), TargetDisplay(..), Capabilities(..), Field(..))
@@ -51,6 +52,7 @@ backend = Backend
   , storage      = storage
   , usage        = DAV.usage
   , reachable    = fmap Just . DAV.reachable
+  , changes      = \_ -> NoSignal
   -- Real folders; no symlinks.
   , capabilities = Capabilities { symlinks = False, folders = True }
   }

@@ -90,7 +90,8 @@ module NoodleOS.Session
   where
 
 import NoodleOS.Prelude
-import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Freshness qualified as Freshness
+import UnliftIO.Exception (tryAny)
 import Control.Concurrent.STM (throwSTM)
 import Control.Monad ((>=>))
 import Control.Monad.Reader (MonadReader(..), asks)
@@ -568,9 +569,16 @@ targetStorageOf target =
 makeStorage :: TargetView -> NoodleOS (Storage NoodleOS)
 makeStorage (TargetView target td) = do
   env <- ask
-  -- What's listed is noted in the index of names, before any of it is held back from this session.
-  let noted = if isHome target then id else FileIndex.watching env.fileIndex (getTargetId target)
-  guardStorage td.access . noted <$> targetStorageOf target
+  -- Every folder listed is noted (NoodleOS.Freshness), whole: before any of
+  -- it is held back from this session. (Not being able to note it isn't a
+  -- reason to fail the listing.)
+  let noting storage
+        | isHome target = storage
+        | otherwise     = storage { ls = \dir -> do
+            files <- storage.ls dir
+            void (liftIO (tryAny (Freshness.noted env (getTargetId target) dir files)))
+            pure files }
+  guardStorage td.access . noting <$> targetStorageOf target
 
 
 makeStorageForTarget :: SessionId -> AnyTarget -> NoodleOS (Storage NoodleOS)

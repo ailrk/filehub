@@ -6,6 +6,7 @@ import * as DesktopDrag from './hdesktop/drag.js';
 import * as PluginInstall from './hdesktop/pluginInstall.js';
 import * as TargetHealth from './hdesktop/targetHealth.js';
 import * as Palette from './hdesktop/palette.js';
+import * as LiveFolder from './liveFolder.js';
 import * as PluginScripts from './hdesktop/pluginScripts.js';
 import * as ScriptEditor from './hdesktop/scriptEditor.js';
 import * as CodeEditor from './codeEditor.js';
@@ -55,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Client.init();
     document.body.addEventListener('noodleos:sessionExpired', onSessionExpired);
     document.addEventListener('click', onActionClick);
+    LiveFolder.init();
     Sidebar.init();
     if (display === 'Desktop') {
         Wallpaper.init();
@@ -541,6 +543,10 @@ function startListenSSE() {
     // The plugins added in Settings changed, here or from another page: run them as they are now.
     evtSource.addEventListener('PluginsChanged', () => {
         void htmx.ajax('GET', '/plugins', { target: '#index', swap: 'none' });
+    });
+    // The folder on screen isn't what it was (see liveFolder.ts).
+    evtSource.addEventListener('FolderChanged', e => {
+        LiveFolder.changed(JSON.parse(e.data).target);
     });
     // Someone else in the workspace moved (see hdesktop/presence.ts).
     evtSource.addEventListener('PresenceChanged', e => {

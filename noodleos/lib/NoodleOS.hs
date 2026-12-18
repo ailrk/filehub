@@ -25,7 +25,7 @@ import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Targets qualified as Targets
 import NoodleOS.FileIndex qualified as FileIndex
-import NoodleOS.FileIndex.Crawl qualified as Crawl
+import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Room qualified as Room
 import NoodleOS.Workspace qualified as Workspace
@@ -232,6 +232,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
       presenceVar      <- newTVarIO map_empty
       targetHealthVar  <- newTVarIO map_empty
+      followersVar     <- newTVarIO map_empty
       fileIndex        <- FileIndex.open (if stateFile == ":memory:" then stateFile else stateFile <> "-index")
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
       roomOccupantsVar <- liftIO (Room.loadOccupants (store.collection Store.RoomOccupants)) >>= newTVarIO
@@ -289,6 +290,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , presence          = presenceVar
         , targetHealth      = targetHealthVar
         , fileIndex         = fileIndex
+        , followers         = followersVar
         , rooms             = roomsVar
         , roomOccupants     = roomOccupantsVar
         , avatars           = avatarsVar
@@ -302,9 +304,9 @@ main = Log.withColoredStdoutLogger \logger -> do
     -- Remote targets are asked, every so often, whether they still answer.
     _health <- GC.start 15 [ void (runNoodleOS env Targets.checkHealth) ]
 
-    -- The index of file names: walks of the targets are started as they come due.
-    _index <- GC.start 60 [ void (runNoodleOS env Crawl.walkDue) ]
-    _ <- runNoodleOS env Crawl.walkDue
+    -- Every target is followed for what changes in it; one added later, from the next look on.
+    _ <- runNoodleOS env Freshness.followTargets
+    _fresh <- GC.start 15 [ void (runNoodleOS env Freshness.followTargets) ]
 
     _gc <- GC.start 60
       [ Session.sweepPool env.sessionPool env.activeUsers

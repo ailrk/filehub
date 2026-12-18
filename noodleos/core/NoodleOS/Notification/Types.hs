@@ -8,6 +8,7 @@ import Data.Unique (Unique, hashUnique, newUnique)
 import Data.Hashable (Hashable)
 import Lucid (Html, renderText)
 import Text.Debug (Debug(..))
+import NoodleOS.Target.Types (TargetId, toText)
 
 
 newtype TaskId = TaskId Unique
@@ -67,6 +68,11 @@ data Notification
   | WorkspaceMoved
   -- | The plugins added in Settings changed (NoodleOS.Plugin.Added): load them again.
   | PluginsChanged
+  -- | The folder the session is in, on this target, isn't what it was
+  -- (NoodleOS.Freshness): show it again.
+  | FolderChanged
+      { target :: TargetId
+      }
   -- | Who's in the workspace document now, and where (NoodleOS.Server.Presence).
   | PresenceChanged
       { peers :: [Aeson.Value]
@@ -142,6 +148,11 @@ instance ToServerEvent Notification where
     { eventType = Just "WorkspaceMoved"
     , eventId   = Nothing
     , eventData = "{}"
+    }
+  toServerEvent (FolderChanged target) = ServerEvent
+    { eventType = Just "FolderChanged"
+    , eventId   = Nothing
+    , eventData = Aeson.encode $ Aeson.object [ "target" .= toText target ]
     }
   toServerEvent PluginsChanged = ServerEvent
     { eventType = Just "PluginsChanged"

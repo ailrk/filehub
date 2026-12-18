@@ -7,8 +7,14 @@ import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo, FileType(..), defaultFileInfo)
 import NoodleOS.FileIndex (Entry(..))
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Env (Env(..))
+import NoodleOS.Freshness qualified as Freshness
+import NoodleOS.Monad (runNoodleOS)
+import System.Directory (createDirectoryIfMissing, removePathForcibly)
 import Test.Hspec
-import Util.Env (tid)
+import UnliftIO.Async (cancel)
+import UnliftIO.Concurrent (threadDelay)
+import Util.Env (defaultEnv, root, tid)
 
 
 file, folder :: FilePath -> FileInfo
@@ -52,3 +58,22 @@ spec = describe "the index of file names" do
     idx <- filled
     FileIndex.keepOnly idx []
     names idx ["report"] `shouldReturn` []
+
+  -- The target is followed (NoodleOS.Freshness): the folder is watched, so
+  -- what's made in it from outside is known with nobody listing anything.
+  it "learns of a file made behind noodleOS's back, and of its going" do
+    let dir = root <> "followed/"
+    removePathForcibly dir
+    createDirectoryIfMissing True dir
+    env <- defaultEnv
+    _   <- runNoodleOS env Freshness.followTargets
+    let found = map (.name) <$> FileIndex.search env.fileIndex [tid] ["made-outside"] 10
+        -- Asked until it's so, for a few seconds: the watch hands on what it saw once a second.
+        eventually want = go (40 :: Int) where
+          go n = found >>= \got -> if got == want || n == 0 then got `shouldBe` want else threadDelay 250000 >> go (n - 1)
+    threadDelay 1500000   -- the first walk, and the watch in place
+    writeFile (dir <> "made-outside.txt") "x"
+    eventually ["made-outside.txt"]
+    removePathForcibly (dir <> "made-outside.txt")
+    eventually []
+    readTVarIO env.followers >>= traverse_ cancel

@@ -2,7 +2,7 @@
 , base64-bytestring, bcrypt, binary, breakpoint, bytestring
 , case-insensitive, conduit, conduit-extra, containers, cookie
 , criterion, cryptohash-sha256, cryptonite, deepseq, directory
-, file-embed, filepath, hashable, hspec, hspec-wai, http-api-data
+, file-embed, filepath, fsnotify, hashable, hspec, hspec-wai, http-api-data
 , http-client, http-client-tls, http-conduit, http-types, jwt, lib
 , log-base, lucid, mime-types, mtl, network-uri, noodleos-sidecar
 , optparse-applicative, process, psqueues, QuickCheck, random
@@ -24,7 +24,7 @@ mkDerivation {
     aeson amazonka amazonka-core amazonka-s3 base base64-bytestring
     bcrypt binary breakpoint bytestring case-insensitive conduit
     conduit-extra containers cookie cryptohash-sha256 cryptonite
-    directory file-embed filepath hashable http-api-data http-client
+    directory file-embed filepath fsnotify hashable http-api-data http-client
     http-client-tls http-conduit http-types jwt log-base lucid
     mime-types mtl network-uri noodleos-sidecar optparse-applicative
     psqueues random resourcet scientific servant servant-client

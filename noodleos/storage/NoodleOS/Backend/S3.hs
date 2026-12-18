@@ -5,6 +5,7 @@
 module NoodleOS.Backend.S3 (backend) where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (ChangeSource(..))
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage(..))
 import Data.Map.Strict qualified as Map
@@ -35,6 +36,8 @@ backend = Backend
   , usage        = \s3 -> either (const Nothing) (\used -> Just DiskUsage { total = 0, used })
                             <$> tryAny (S3.getBucketSize s3)
   , reachable    = fmap Just . S3.reachable
+  -- (A bucket can tell of its events, but only to a queue its owner sets up: not asked for yet.)
+  , changes      = \_ -> NoSignal
   -- Listings are flat with folders implied by keys: no empty folders, no links.
   , capabilities = Capabilities { symlinks = False, folders = False }
   }

@@ -107,6 +107,7 @@ server env = Api
   , editorModal           = NoodleOS.Server.UI.editorModal
   , search                = NoodleOS.Server.Search.search
   , sortTable             = NoodleOS.Server.UI.sortTable
+  , refreshView           = NoodleOS.Server.UI.refreshView
   , selectLayout          = NoodleOS.Server.UI.selectLayout
   , selectRows            = NoodleOS.Server.UI.selectRows
   , upload                = NoodleOS.Server.File.upload

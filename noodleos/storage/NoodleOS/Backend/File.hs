@@ -3,6 +3,7 @@
 module NoodleOS.Backend.File (backend) where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (ChangeSource(..))
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.File (File(..))
 import Data.DiskUsage (getDiskUsage)
@@ -35,6 +36,8 @@ backend = Backend
   , storage      = storage
   , usage        = \FileBackend { root = Root (AbsPath p) } -> getDiskUsage p
   , reachable    = \_ -> pure Nothing
+  -- The folder is watched: told of each change as it happens.
+  , changes      = \FileBackend { root = Root (AbsPath p) } -> Pushed (File.watch p)
   , capabilities = Capabilities { symlinks = True, folders = True }
   }
 

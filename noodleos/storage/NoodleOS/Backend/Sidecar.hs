@@ -7,6 +7,7 @@
 module NoodleOS.Backend.Sidecar (backendFor) where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (ChangeSource(..))
 import Conduit (yield)
 import Control.Monad ((>=>))
 import Data.Aeson ((.:), (.:?), (.=), Value(..), object)
@@ -41,6 +42,8 @@ backendFor plugin = Backend
   , usage        = usage
   -- The plugin's heartbeat tells (NoodleOS.Sidecar.Client), and whether it has the target open.
   , reachable    = \t -> liftIO (Just <$> ((&&) <$> answering plugin <*> Target.isConnected t))
+  -- (The plugin protocol has no way to ask a plugin what changed, yet.)
+  , changes      = \_ -> NoSignal
   , capabilities = Capabilities { symlinks = plugin.manifest.supports.symlinks, folders = plugin.manifest.supports.folders }
   }
   where

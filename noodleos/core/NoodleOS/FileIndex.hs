@@ -3,10 +3,8 @@
 -- (NoodleOS.Server.Search), so a search asks no storage anything.
 --
 -- It's a copy, kept beside the state file in a SQLite file of its own, and
--- can be thrown away: NoodleOS.FileIndex.Crawl walks every target to fill
--- it, and every folder anyone lists is brought up to date as they do
--- (`watching`). What changed in a target behind noodleOS's back is found on
--- the next walk.
+-- can be thrown away: every target is followed (NoodleOS.Freshness), and
+-- whatever is learnt of a folder is put here.
 --
 -- A search reads the names in order (an index on them alone): tens of
 -- milliseconds for a million files.
@@ -18,7 +16,6 @@ module NoodleOS.FileIndex
   , replaceFolder
   , keepOnly
   , search
-  , watching
   ) where
 
 import NoodleOS.Prelude
@@ -28,19 +25,17 @@ import Data.File (File(..), FileInfo, FileType(..))
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import Database.SQLite.Simple (Connection, Only(..), Query(..), SQLData(..))
 import Database.SQLite.Simple qualified as Sqlite
-import NoodleOS.Storage (Storage(..))
 import NoodleOS.Target.Types (TargetId, toText)
 import System.FilePath (takeFileName)
 import System.Posix.Files (ownerReadMode, ownerWriteMode, setFileMode, unionFileModes)
 import UnliftIO.Directory (createDirectoryIfMissing)
-import UnliftIO.Exception (tryAny)
 import System.FilePath (takeDirectory)
 import Web.HttpApiData (parseUrlPiece)
 
 
 data FileIndex = FileIndex
   { conn   :: MVar Connection   -- ^ one connection, used one call at a time
-    -- | How far the walk of each target is (NoodleOS.FileIndex.Crawl). In memory only.
+    -- | How far the walk of each target is (NoodleOS.Freshness). In memory only.
   , status :: TVar (Map TargetId Status)
   }
 
@@ -95,7 +90,8 @@ open file = do
 
 -- | What a folder holds now. What it held and no longer does goes, with
 -- everything that was under it; what's the same isn't written again.
-replaceFolder :: FileIndex -> TargetId -> AbsPath -> [FileInfo] -> IO ()
+-- True: it wasn't what the index had.
+replaceFolder :: FileIndex -> TargetId -> AbsPath -> [FileInfo] -> IO Bool
 replaceFolder idx tid dir files = withMVar idx.conn \c -> Sqlite.withTransaction c do
   held <- Sqlite.query c "SELECT path, dir, size, modified FROM files WHERE target = ? AND parent = ?" (t, parent)
   let was = map_fromList [ (p, (d, s, m)) | (p, d, s, m) <- held ] :: Map Text (Bool, Maybe Int, Maybe Int)
@@ -107,14 +103,14 @@ replaceFolder idx tid dir files = withMVar idx.conn \c -> Sqlite.withTransaction
     -- Everything under a folder that's gone: the paths from "p/" up to "p0" ('0' follows '/').
     when (wasDir && not stillDir) $
       Sqlite.execute c "DELETE FROM files WHERE target = ? AND path >= ? AND path < ?" (t, p <> "/", p <> "0")
-  for_ (map_toList now) \(p, f) -> do
-    let isDir = f.content == Dir
-        size  = fromIntegral <$> f.size :: Maybe Int
-        mtime = posix <$> f.mtime
-        name  = txt_pack (takeFileName (txt_unpack p))
-    unless (map_lookup p was == Just (isDir, size, mtime)) $
-      Sqlite.execute c "INSERT OR REPLACE INTO files (target, path, parent, name, folded, dir, mime, size, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        (t, p, parent, name, txt_toLower name, isDir, txt_decode f.mimetype, size, mtime)
+  let fresh = [ (p, f, entry) | (p, f) <- map_toList now
+              , let entry = (f.content == Dir, fromIntegral <$> f.size, posix <$> f.mtime)
+              , map_lookup p was /= Just entry ]
+  for_ fresh \(p, f, (isDir, size, mtime)) -> do
+    let name = txt_pack (takeFileName (txt_unpack p))
+    Sqlite.execute c "INSERT OR REPLACE INTO files (target, path, parent, name, folded, dir, mime, size, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      (t, p, parent, name, txt_toLower name, isDir, txt_decode f.mimetype, size, mtime)
+  pure (not (null fresh) || any (`map_notMember` now) (map_keys was))
   where
     t      = toText tid
     parent = plain dir
@@ -153,14 +149,3 @@ search idx tids ws@(first : _) limit = withMVar idx.conn \c -> do
           <> [ SQLText (literal first <> "%"), SQLInteger (fromIntegral limit) ]
     -- The word itself: LIKE's own characters stand for themselves.
     literal = txt_toLower . txt_replace "%" "\\%" . txt_replace "_" "\\_" . txt_replace "\\" "\\\\"
-
-
--- | The storage, with every folder it lists brought up to date in the index.
--- (Not being able to isn't a reason to fail the listing.)
-watching :: MonadUnliftIO m => FileIndex -> TargetId -> Storage m -> Storage m
-watching idx tid storage = storage
-  { ls = \dir -> do
-      files <- storage.ls dir
-      void (liftIO (tryAny (replaceFolder idx tid dir files)))
-      pure files
-  }

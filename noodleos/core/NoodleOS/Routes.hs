@@ -382,6 +382,15 @@ data Api mode = Api
                           :> Get '[JSON] Aeson.Value
 
 
+  -- The folder the session is in, as it is now (after a FolderChanged notice).
+  , refreshView           :: mode
+                          :- "view"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Header "X-NoodleOS-TargetId" TargetId
+                          :> Get '[HTML] (Html ())
+
+
   , sortTable             :: mode
                           :- "table" :> "sort"
                           :> AuthProtect "session"

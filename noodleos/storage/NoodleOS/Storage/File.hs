@@ -18,6 +18,8 @@
 module NoodleOS.Storage.File where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (Change(..))
+import System.FSNotify qualified as FSNotify
 import Cache.Key (CacheKey, SomeCacheKey (..))
 import Data.Zip qualified as Zip
 import Conduit (ConduitT, ResourceT, (.|), runResourceT)
@@ -45,6 +47,7 @@ import System.IO (openTempFile)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
+import Control.Monad (forever)
 
 
 -- | Whether a path, with every symlink resolved, is inside the root. This is
@@ -434,8 +437,23 @@ ls path = do
     cacheTTL = Just (time_fromSeconds 10)
 
 
-
-
+-- | Tell of every change under a folder, however it's made, for as long as
+-- this runs (the system watches the folder and all under it). What was kept
+-- of a changed path is forgotten first: the listing that follows is the
+-- folder as it is.
+watch :: MonadStorage m => FilePath -> (Change -> m ()) -> m ()
+watch root tell = withRunInIO \run -> FSNotify.withManager \manager -> do
+  _ <- FSNotify.watchTree manager root (const True) \event -> run do
+    let path = FSNotify.eventPath event
+        dir  = takeDirectory path
+    cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
+    for_ [dir, path] \p -> cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 p)))
+    tell (Dirty (AbsPath dir))
+    -- A folder that appears may come with things in it (moved in whole).
+    case event of
+      FSNotify.Added _ _ FSNotify.IsDirectory -> tell (Below (AbsPath path))
+      _                                       -> pure ()
+  forever (threadDelay maxBound)
 
 
 -- | Callers check the path against the root (see NoodleOS.Session).

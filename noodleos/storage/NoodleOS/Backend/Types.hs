@@ -17,6 +17,7 @@ import Data.ClientPath (Root)
 import Data.DiskUsage (DiskUsage)
 import Data.Typeable (Typeable)
 import NoodleOS.Storage (MonadStorage, Storage)
+import NoodleOS.Storage.Changes (ChangeSource)
 import Log (MonadLog)
 import NoodleOS.Target.Types (IsTarget(..))
 import Text.Debug (Debug)
@@ -38,6 +39,8 @@ data Backend a = Backend
   -- beside the target (NoodleOS.Targets.checkHealth). Nothing: they're on
   -- this machine, there's nothing to ask.
   , reachable    :: forall m. MonadStorage m => Target a -> m (Maybe Bool)
+  -- | How it tells what changed in it behind noodleOS's back (NoodleOS.Storage.Changes).
+  , changes      :: forall m. MonadStorage m => Target a -> ChangeSource m
   , capabilities :: Capabilities
   }
 

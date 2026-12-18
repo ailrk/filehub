@@ -58,6 +58,7 @@ defaultEnv = do
   presenceVar    <- newTVarIO mempty
   targetHealthVar <- newTVarIO mempty
   fileIndex      <- FileIndex.open ":memory:"
+  followersVar   <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
   pluginLog      <- Sidecar.Log.new
@@ -105,6 +106,7 @@ defaultEnv = do
           , presence          = presenceVar
           , targetHealth      = targetHealthVar
           , fileIndex         = fileIndex
+          , followers         = followersVar
           , rooms             = roomsVar
           , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar

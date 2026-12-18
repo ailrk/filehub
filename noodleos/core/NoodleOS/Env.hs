@@ -136,6 +136,8 @@ data Env = Env
   , targetHealth      :: TVar (Map TargetId Bool)
     -- Every file's name, for searching everywhere: a copy, filled by walking the targets.
   , fileIndex         :: FileIndex
+    -- Each target being followed for changes (NoodleOS.Freshness): cancelled when the target goes.
+  , followers         :: TVar (Map TargetId (Async ()))
   }
 
 

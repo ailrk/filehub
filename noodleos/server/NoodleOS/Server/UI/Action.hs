@@ -9,6 +9,7 @@ module NoodleOS.Server.UI.Action
   ( clear
   , selectLayout
   , sortTable
+  , refreshView
   , toggleSidebar
   , selectRows
   , cancel
@@ -55,6 +56,14 @@ sortTable sessionId _ mTargetId order = do
     TargetView _ td <- getTarget env s targetId
     writeTVar td.sortedFileBy (fromMaybe ByNameUp order)
   pure NoContent
+
+
+-- | The folder the session is in, as it is now: what a page asks for when
+-- it's told the folder changed (the FolderChanged notice).
+refreshView :: SessionId -> ConfirmLogin -> Maybe TargetId -> NoodleOS (Html ())
+refreshView sessionId _ mTargetId = do
+  targetId <- withQueryParam mTargetId
+  runUIPartialUpdate sessionId targetId [ UpdateView ]
 
 
 toggleSidebar :: SessionId -> ConfirmLogin -> NoodleOS NoContent

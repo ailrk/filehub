@@ -204,7 +204,8 @@ library noodleos-storage
                           conduit-extra,
                           http-api-data,
                           servant-multipart,
-                          http-types
+                          http-types,
+                          fsnotify
   exposed-modules:
                           NoodleOS.Backend
                           NoodleOS.Backend.File
@@ -217,6 +218,8 @@ library noodleos-storage
                           NoodleOS.Sidecar.Shapes
                           NoodleOS.Storage
                           NoodleOS.Storage.CacheKey
+                          NoodleOS.Storage.Changes
+                          NoodleOS.Storage.Follow
                           NoodleOS.Storage.File
                           NoodleOS.Storage.S3
                           NoodleOS.Storage.WebDAV
@@ -317,7 +320,7 @@ library noodleos-core
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
                           NoodleOS.FileIndex
-                          NoodleOS.FileIndex.Crawl
+                          NoodleOS.Freshness
                           NoodleOS.Display
                           NoodleOS.Env
                           NoodleOS.Routes.Guard

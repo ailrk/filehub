@@ -23,6 +23,7 @@ module NoodleOS.Backend
   , targetUsage
   , targetStorage
   , targetReachable
+  , targetChanges
   , targetConfig
   , checkTarget
   , openTarget
@@ -30,6 +31,7 @@ module NoodleOS.Backend
   ) where
 
 import NoodleOS.Prelude
+import NoodleOS.Storage.Changes (ChangeSource(..))
 import UnliftIO.Exception (tryAny)
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage)
@@ -90,6 +92,11 @@ targetCapabilities t = withBackend t \b _ -> b.capabilities
 -- (Matched, not b.usage and b.storage: a field polymorphic in m has no HasField.)
 targetUsage :: MonadStorage m => AnyTarget -> m (Maybe DiskUsage)
 targetUsage t = fromMaybe (pure Nothing) (withBackend t \Backend { usage } x -> either (const Nothing) id <$> tryAny (usage x))
+
+
+-- | How the target tells what changed in it (Home doesn't: nothing is kept of it).
+targetChanges :: MonadStorage m => AnyTarget -> ChangeSource m
+targetChanges t = fromMaybe NoSignal (withBackend t \Backend { changes } x -> changes x)
 
 
 -- | Can the target's files be got at right now? Nothing where there's nothing to ask.
