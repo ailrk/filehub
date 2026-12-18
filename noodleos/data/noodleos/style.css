@@ -1991,6 +1991,35 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-add-toggle:checked ~ .plugin-add-form { display: block; }
 .plugin-add-toggle:checked ~ .plugin-bar label .bx-plus { rotate: 45deg; }
 .plugin-add-toggle:focus-visible ~ .plugin-bar label { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+/* Install by dropping files (js/hdesktop/pluginInstall.ts) */
+.plugin-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.plugin-drop:hover,
+.plugin-drop.is-over { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.plugin-drop-result:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 0.85rem; }
+.plugin-drop-line { display: flex; align-items: center; gap: 6px; }
+.plugin-drop-line.is-refused { color: var(--danger); }
+
+/* A plugin's versions, each known by the hash of its code */
+.plugin-hash { color: var(--muted); font-size: 0.75rem; }
+.plugin-versions { margin-top: 10px; font-size: 0.85rem; }
+.plugin-versions summary { cursor: pointer; color: var(--muted); }
+.plugin-versions-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.plugin-version { display: flex; align-items: center; gap: 10px; }
+.plugin-version-at { flex: 1; }
+.plugin-version-size { color: var(--muted); }
 .plugin-item[hidden], .plugin-group[hidden], .plugin-file-block[hidden] { display: none; }
 .js-plugin-editor { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .js-plugin-editor .settings-hint { margin: 0; font-size: 0.78rem; }

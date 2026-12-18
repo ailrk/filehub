@@ -30,6 +30,7 @@ data CollectionName
   = Settings       -- ^ the default language: key → value
   | Targets        -- ^ targets added in Settings: id → { type, toml }
   | JsPlugins      -- ^ JS plugins added in Settings: name → { position, source }
+  | JsPluginVersions -- ^ their versions: a plugin's key → [{ hash, at, source }], newest first
   | Sessions       -- ^ a hash of the session id → the session's lasting state
   | SharedLinks    -- ^ link hash → link
   | ActiveUsers    -- ^ auth id → who, since when
@@ -46,6 +47,7 @@ collectionTable = \case
   Settings    -> "settings"
   Targets     -> "targets"
   JsPlugins   -> "js_plugins"
+  JsPluginVersions -> "js_plugin_versions"
   Sessions    -> "sessions"
   SharedLinks -> "shared_links"
   ActiveUsers -> "active_users"

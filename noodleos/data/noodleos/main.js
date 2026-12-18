@@ -3,6 +3,7 @@ import * as Balloon from './widget.js';
 import * as Cookie from './cookie.js';
 import * as DesktopContextmenu from './hdesktop/contextmenu.js';
 import * as DesktopDrag from './hdesktop/drag.js';
+import * as PluginInstall from './hdesktop/pluginInstall.js';
 import * as DesktopScroll from './hdesktop/scroll.js';
 import * as DesktopSelected from './hdesktop/selected.js';
 import * as DesktopSort from './hdesktop/sort.js';
@@ -56,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DesktopContextmenu.register();
         DesktopSelected.register();
         DesktopDrag.register();
+        PluginInstall.register();
         DesktopScroll.register();
         DesktopSort.register();
         document.addEventListener('click', closeDropdowns);

@@ -227,6 +227,7 @@ library noodleos-core
                           NoodleOS.Avatar
                           NoodleOS.Avatar.Types
                           NoodleOS.Room.Types
+                          NoodleOS.Plugin.Versions
                           NoodleOS.Backend
                           NoodleOS.Backend.Types
                           NoodleOS.Backend.File

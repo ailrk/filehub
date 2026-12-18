@@ -1,0 +1,86 @@
+/*
+ * Settings → Plugins: install plugins by dropping their files on the tab (or
+ * choosing them). A file is tried first: it must be JavaScript that runs and
+ * registers at least one usable plugin, or it's refused with the reason. One
+ * that passes is added like code typed into "Add plugin", under the file's
+ * name (the server's form: NoodleOS.Server.Settings).
+ */
+
+declare var htmx: any;
+import * as PluginLog from '../pluginLog.js';
+import { esc } from '../widget.js';
+
+const ZONE = '.plugin-drop';
+/** The server's limit for a plugin's code. */
+const MOST_BYTES = 1_000_000;
+
+/** Registered once on document: the tab is drawn again after every change. */
+export function register(): void {
+  // Before the file browser's own handlers (drag.ts), which would upload the file.
+  document.addEventListener('dragover', e => { if (zoneOf(e)) { e.preventDefault(); e.stopPropagation(); mark(e, true); } }, true);
+  document.addEventListener('dragleave', e => { if (zoneOf(e)) mark(e, false); }, true);
+  document.addEventListener('drop', e => {
+    if (!zoneOf(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mark(e, false);
+    void install([...(e.dataTransfer?.files ?? [])]);
+  }, true);
+  document.addEventListener('change', e => {
+    const input = e.target as HTMLInputElement;
+    if (!input.matches?.(`${ZONE} input[type=file]`)) return;
+    void install([...(input.files ?? [])]);
+    input.value = '';
+  });
+}
+
+const zoneOf = (e: Event) => (e.target as Element | null)?.closest?.(ZONE) ?? null;
+const mark = (e: Event, over: boolean) => zoneOf(e)?.classList.toggle('is-over', over);
+
+/** Why this code isn't a plugin, or null if it is. It's run, once, to see what it registers. */
+export function problemWith(source: string): string | null {
+  const fh = window.noodleos;
+  if (!fh) return 'Plugins are not available on this page.';
+  const registered: unknown[] = [];
+  const real = fh.registerPlugin;
+  fh.registerPlugin = def => { registered.push(def); };
+  try {
+    new Function(source)();
+  } catch (e) {
+    return `it doesn't run: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
+  } finally {
+    fh.registerPlugin = real;
+  }
+  if (registered.length === 0) return 'it registers no plugin (it never calls window.noodleos.registerPlugin)';
+  return registered.map(PluginLog.checkDef).find(Boolean) ?? null;
+}
+
+async function install(files: File[]): Promise<void> {
+  const results: { name: string; problem: string | null }[] = [];
+  for (const file of files) results.push({ name: file.name, problem: await installOne(file) });
+  const out = document.getElementById('plugin-drop-result');
+  if (out) out.innerHTML = results.map(r => r.problem
+    ? `<div class="plugin-drop-line is-refused"><i class="bx bx-error-circle"></i>${esc(r.name)}: ${esc(r.problem)}</div>`
+    : `<div class="plugin-drop-line"><i class="bx bx-check-circle"></i>${esc(r.name)} installed</div>`).join('');
+}
+
+/** Try one file and add it; the reason if it wasn't. */
+async function installOne(file: File): Promise<string | null> {
+  if (!/\.m?js$/i.test(file.name)) return 'not a JavaScript file (.js)';
+  if (file.size > MOST_BYTES) return 'too long for a plugin (1 MB at most)';
+  const source = await file.text();
+  const problem = problemWith(source);
+  if (problem) return problem;
+  // The server answers with the add form: empty when it took the plugin, or
+  // as sent with why it didn't (a name that's taken).
+  await htmx.ajax('POST', '/settings/js-plugins', {
+    target: '#plugin-add-form', swap: 'outerHTML',
+    values: { name: file.name.replace(/\.m?js$/i, ''), source },
+  });
+  const refused = document.querySelector('#plugin-add-form .plugin-editor-error')?.textContent?.trim();
+  if (!refused) return null;
+  // Shown with the form too, where the name can be changed.
+  const toggle = document.querySelector<HTMLInputElement>('#plugin-add-toggle');
+  if (toggle) toggle.checked = true;
+  return refused;
+}

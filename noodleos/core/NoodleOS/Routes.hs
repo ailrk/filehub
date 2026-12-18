@@ -758,6 +758,20 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())
 
+  -- The codes a plugin has had (NoodleOS.Plugin.Versions).
+  , settingsJsPluginVersions :: mode
+                          :- "settings" :> "js-plugins" :> Capture "name" Text :> "versions"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[HTML] (Html ())
+
+  -- Make an earlier one its code again.
+  , settingsRestoreJsPlugin :: mode
+                          :- "settings" :> "js-plugins" :> Capture "name" Text :> "versions" :> Capture "hash" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Post '[HTML] (Html ())
+
   , settingsAddTarget     :: mode
                           :- "settings" :> "targets"
                           :> AuthProtect "session"

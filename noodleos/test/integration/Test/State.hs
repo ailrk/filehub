@@ -11,6 +11,9 @@ import NoodleOS.ActiveUser (ActiveUser(..))
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Auth.Types (Auth(..), Username(..), User(..), authIdFromText)
 import NoodleOS.Monad (NoodleOS, runNoodleOS)
+import NoodleOS.Plugin (JsPluginSource(..))
+import NoodleOS.Plugin.Versions (Version(..))
+import NoodleOS.Plugin.Versions qualified as Versions
 import NoodleOS.Session qualified as Session
 import NoodleOS.Session.Persist (storedUser, userAuth)
 import NoodleOS.Session.Types (Session(..), SessionId(..), TargetSessionData(..), Layout(..), sessionKey)
@@ -109,3 +112,22 @@ spec = describe "Sessions in the state file" do
           Aeson.toJSON (storedUser now (OIDC u)) `shouldSatisfy` \v -> Aeson.toJSON v /= Aeson.Null
         _ -> expectationFailure "not an OIDC user"
       Aeson.Error e -> expectationFailure e
+
+  describe "A plugin's versions" do
+    it "every code it has had is kept, known by its hash, and one from before comes back to the front" do
+      env <- defaultEnv
+      let plugin source = JsPluginSource { name = "My Plugin", source }
+          hashes p = map (.hash) <$> run env (Versions.versionsOf p)
+          [one, two] = map Versions.hashOf ["one()", "two()"]
+      one `shouldNotBe` two
+      txt_length one `shouldBe` 64
+      hashes (plugin "one()") `shouldReturn` [one]
+      hashes (plugin "two()") `shouldReturn` [two, one]
+      -- Asked again, nothing changes; the first code again, and it's the newest.
+      hashes (plugin "two()") `shouldReturn` [two, one]
+      hashes (plugin "one()") `shouldReturn` [one, two]
+      -- They follow the plugin to another name, and go when it goes.
+      run env (Versions.rename "My Plugin" "Renamed")
+      hashes JsPluginSource { name = "Renamed", source = "one()" } `shouldReturn` [one, two]
+      run env (Versions.forget "Renamed")
+      hashes JsPluginSource { name = "Renamed", source = "three()" } `shouldReturn` [Versions.hashOf "three()"]

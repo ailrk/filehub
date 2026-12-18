@@ -6,6 +6,8 @@ module NoodleOS.Server.Settings
   , settingsAddJsPlugin
   , settingsUpdateJsPlugin
   , settingsDeleteJsPlugin
+  , settingsJsPluginVersions
+  , settingsRestoreJsPlugin
   , settingsAddTarget
   , settingsDeleteTarget
   , settingsSetLanguage
@@ -23,12 +25,14 @@ import NoodleOS.Locale qualified as Locale
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin (JsPluginSource(..))
+import NoodleOS.Plugin.Versions (Version(..))
+import NoodleOS.Plugin.Versions qualified as Versions
 import NoodleOS.Server.UI.Render (index, runUIPartialUpdate, UIPartialUpdate(..))
 import NoodleOS.Session (withSession, withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Access (Access(..))
 import NoodleOS.Types
 import Lucid (Html, with, term)
-import Servant (err400, errBody)
+import Servant (err400, err404, errBody)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, targetRoot)
 import Target.Types (AnyTarget(..), TargetId, getTargetId)
 import Text.Toml (TomlValue(..))
@@ -82,7 +86,9 @@ settingsAddJsPlugin sessionId _ form = do
   case checkJsPlugin added Nothing name form.jsSource of
     Just err -> pure $ Template.addPluginForm (Just err) name form.jsSource
     Nothing  -> do
-      atomically $ modifyTVar env.addedJsPlugins (++ [JsPluginSource { name = name, source = form.jsSource }])
+      let plugin = JsPluginSource { name = name, source = form.jsSource }
+      atomically $ modifyTVar env.addedJsPlugins (++ [plugin])
+      _ <- Versions.versionsOf plugin
       jsChanged sessionId (Just Template.addPluginClosed)
 
 
@@ -95,9 +101,47 @@ settingsUpdateJsPlugin oldName sessionId _ form = do
   case checkJsPlugin added (Just oldName) name form.jsSource of
     Just err -> pure $ Template.addedJsList added (Just (oldName, err, form.jsSource))
     Nothing  -> do
-      atomically $ modifyTVar env.addedJsPlugins $ map \p ->
-        if p.name == oldName then JsPluginSource { name = name, source = form.jsSource } else p
+      Versions.rename oldName name
+      setJsPlugin oldName JsPluginSource { name = name, source = form.jsSource }
       jsChanged sessionId Nothing
+
+
+-- | Put this in a plugin's place, and note its code among the plugin's versions.
+setJsPlugin :: Text -> JsPluginSource -> NoodleOS ()
+setJsPlugin oldName plugin = do
+  env <- ask
+  atomically $ modifyTVar env.addedJsPlugins (map \p -> if p.name == oldName then plugin else p)
+  void (Versions.versionsOf plugin)
+
+
+-- | The codes a plugin has had, newest first: drawn when its card's
+-- "Versions" is opened.
+settingsJsPluginVersions :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
+settingsJsPluginVersions name sessionId _ = do
+  requireAdmin sessionId
+  plugin <- addedJsPlugin name
+  Template.jsPluginVersions name <$> Versions.versionsOf plugin
+
+
+-- | Make an earlier version a plugin's code again. It becomes the newest;
+-- what it replaces stays among the versions.
+settingsRestoreJsPlugin :: Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
+settingsRestoreJsPlugin name hash sessionId _ = do
+  requireAdmin sessionId
+  plugin   <- addedJsPlugin name
+  versions <- Versions.versionsOf plugin
+  case find ((== hash) . (.hash)) versions of
+    Nothing -> throwIO (HTTPError err404 { errBody = "No such version" })
+    Just v  -> do
+      setJsPlugin name plugin { source = v.source }
+      jsChanged sessionId Nothing
+
+
+addedJsPlugin :: Text -> NoodleOS JsPluginSource
+addedJsPlugin name = do
+  env   <- ask
+  added <- readTVarIO env.addedJsPlugins
+  maybe (throwIO (HTTPError err404 { errBody = "No such plugin" })) pure (find ((== name) . (.name)) added)
 
 
 settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
@@ -105,6 +149,7 @@ settingsDeleteJsPlugin name sessionId _ = do
   requireAdmin sessionId
   env <- ask
   atomically $ modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
+  Versions.forget name
   jsChanged sessionId Nothing
 
 

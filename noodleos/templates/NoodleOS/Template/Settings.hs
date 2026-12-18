@@ -2,6 +2,7 @@ module NoodleOS.Template.Settings
   ( settingsPanel
   , addPluginForm
   , addPluginClosed
+  , jsPluginVersions
   , addedJsList
   , defaultLanguageSection
   , settingsTargetsSection
@@ -12,6 +13,8 @@ import NoodleOS.Locale (Locale)
 import NoodleOS.Locale qualified as Locale
 import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin qualified as Plugin
+import NoodleOS.Plugin.Versions (Version(..))
+import NoodleOS.Plugin.Versions qualified as Versions
 import NoodleOS.Template.Profile (ProfileView, profileTab)
 import Lucid
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
@@ -38,6 +41,12 @@ settingsUpdateJsPluginUrl = linkToText . apiLinks.settingsUpdateJsPlugin
 
 settingsDeleteJsPluginUrl :: Text -> Text
 settingsDeleteJsPluginUrl = linkToText . apiLinks.settingsDeleteJsPlugin
+
+settingsJsPluginVersionsUrl :: Text -> Text
+settingsJsPluginVersionsUrl = linkToText . apiLinks.settingsJsPluginVersions
+
+settingsRestoreJsPluginUrl :: Text -> Text -> Text
+settingsRestoreJsPluginUrl name = linkToText . apiLinks.settingsRestoreJsPlugin name
 
 settingsAddTargetUrl :: Text
 settingsAddTargetUrl = "/settings/targets"
@@ -101,6 +110,12 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button" ] do
             i_ [class_ "bx bx-plus"] mempty; " Add plugin"
         addPluginForm Nothing "" Plugin.jsPluginHint
+        -- Files dropped or chosen here are tried and added by js/hdesktop/pluginInstall.ts.
+        label_ [class_ "plugin-drop"] do
+          i_ [class_ "bx bx-upload"] mempty
+          span_ "Drop plugin files (.js) here to install them, or click to choose."
+          input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
+        div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
         p_ [class_ "settings-hint"] "Everything that adds to noodleOS: what each plugin adds, and where it comes from."
         div_ [class_ "plugin-legend"] do
           syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
@@ -247,6 +262,7 @@ addedJsList added failed =
           span_ [class_ "plugin-item-toggle"] $ i_ [class_ "bx bx-chevron-right"] mempty
           span_ [class_ "plugin-item-name"] (toHtml p.name)
           span_ [class_ "plugin-sync-slot"] mempty
+          code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash (Versions.hashOf p.source)))
           span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
           button_ [ class_ "btn btn-icon btn-urgent btn-xs"
                   , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
@@ -262,6 +278,35 @@ addedJsList added failed =
             , term "hx-target" ("#" <> addedJsListId)
             , term "hx-swap" "outerHTML" ]
             (fst <$> mFail) p.name (maybe p.source snd mFail) "Save"
+          -- Asked for when opened (`jsPluginVersions`): the codes can be long.
+          details_ [ class_ "plugin-versions"
+                   , term "hx-get" (settingsJsPluginVersionsUrl p.name)
+                   , term "hx-trigger" "toggle once"
+                   , term "hx-target" "find .plugin-versions-list" ] do
+            summary_ "Versions"
+            div_ [class_ "plugin-versions-list"] mempty
+
+
+-- | As much of a hash as people read.
+shortHash :: Text -> Text
+shortHash = txt_take 10
+
+
+-- | The codes a plugin has had, newest first: the first is its code now, any
+-- other can be made its code again.
+jsPluginVersions :: Text -> [Version] -> Html ()
+jsPluginVersions name versions =
+  forM_ (zip [0 :: Int ..] versions) \(n, v) ->
+    div_ [class_ "plugin-version"] do
+      code_ [class_ "plugin-hash", title_ v.hash] (toHtml (shortHash v.hash))
+      span_ [class_ "plugin-version-at"] (toHtml (time_format "%Y-%m-%d %H:%M UTC" v.at))
+      span_ [class_ "plugin-version-size"] (toHtml (show (length (txt_lines v.source)) <> " lines"))
+      if n == 0
+        then span_ [class_ "plugin-chip"] "current"
+        else button_ [ class_ "btn btn-sm"
+                     , term "hx-post" (settingsRestoreJsPluginUrl name v.hash)
+                     , term "hx-target" ("#" <> addedJsListId)
+                     , term "hx-swap" "outerHTML" ] "Restore"
 
 
 addPluginToggleId, addPluginFormId :: Text
