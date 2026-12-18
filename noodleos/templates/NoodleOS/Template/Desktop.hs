@@ -19,6 +19,7 @@ import Control.Monad.Reader (asks, MonadReader (..))
 import Data.ClientPath (ClientPath(..), AbsPath (..))
 import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
 import Data.File (File(..), FileType(..), FileInfo, IsLink (..))
+import Data.File qualified as File
 import Data.String.Interpolate (iii)
 import NoodleOS.Locale (Phrase (..), phrase)
 import NoodleOS.Routes (Api(..))
@@ -448,11 +449,12 @@ thumbnail file = do
 
 
 -- | A file's picture in the grid: its icon (Template.fileArt), with images
--- and videos shown as themselves.
+-- and videos shown as themselves. The URL names the file's version, so the
+-- browser keeps the picture until the file changes.
 previewElement :: ClientPath -> FileInfo -> TargetId -> Html ()
 previewElement (ClientPath cp) file targetId =
   div_ [ class_ "thumbnail-preview " ] do
-    Template.fileArt (Just ("/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId)) file
+    Template.fileArt (Just ("/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId <> "&v=" <> txt_pack (File.version file))) file
 
 
 sortBtn :: Template (Html ())

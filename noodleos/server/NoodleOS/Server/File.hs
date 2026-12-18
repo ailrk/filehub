@@ -29,6 +29,7 @@ import Data.Binary.Builder qualified as BB
 import Data.ClientPath (ClientPath (..), AbsPath (..), (<./>), Root (..), validateAbsPath, ClientPathView(..), asClientPathView)
 import Data.ClientPath qualified as ClientPath
 import Data.File (FileType(..), File(..), FileContent (..), defaultFileWithContent, FileInfo, IsLink (..))
+import Data.File qualified as File
 import Data.Ratio ((%))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..), toServerError )
 import NoodleOS.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
@@ -490,10 +491,7 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
     Right (Just (fileInfo, storage)) -> do
       let fileSize = fromMaybe 0 fileInfo.size
 
-          -- Weak ETag: "mtime-size", or just "size" when mtime is absent.
-          etag = bs_packChars $ "\"" <>
-            maybe "" (\t -> time_format "%s" t <> "-") fileInfo.mtime <>
-            show fileSize <> "\""
+          etag = bs_packChars ("\"" <> File.version fileInfo <> "\"")
 
           -- RFC 7232 Last-Modified header value.
           lastModified = bs_packChars . maybe "" (time_format "%a, %d %b %Y %H:%M:%S GMT") $ fileInfo.mtime
@@ -504,9 +502,16 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
               Just v  -> v == etag
               Nothing -> False
 
+          -- A URL that names the version (`v`, as thumbnails do) is a different
+          -- URL once the file changes: the browser keeps what it got, without
+          -- asking again. Any other URL is checked again after a minute.
+          cacheControl
+            | isJust (lookup "v" query) = "private, max-age=86400, immutable"
+            | otherwise                 = "private, max-age=60"
+
           cacheHeaders =
             [ ("ETag",          etag)
-            , ("Cache-Control", "private, max-age=60")
+            , ("Cache-Control", cacheControl)
             ] ++ [("Last-Modified", lastModified) | not (bs_null lastModified)]
 
       -- Short-circuit with 304 for conditional GETs (thumbnails, repeat visits).

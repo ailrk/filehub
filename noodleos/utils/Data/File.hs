@@ -11,11 +11,13 @@ module Data.File
   , defaultFileWithContent
   , withContent
   , extractFileInfo
+  , version
   )
   where
 
 import Data.ByteString (ByteString)
-import Data.Time (UTCTime)
+import Data.Maybe (fromMaybe)
+import Data.Time (UTCTime, defaultTimeLocale, formatTime)
 import GHC.Generics (Generic)
 import Network.Mime (MimeType)
 import Conduit (ConduitT, ResourceT)
@@ -66,6 +68,13 @@ data File a = File
   , content  :: a
   }
   deriving (Eq, Show, Generic, Debug)
+
+
+-- | What changes when the file's content does: "mtime-size", or just the size
+-- where the storage tells no mtime. The file's ETag, and the `v` in a URL the
+-- browser may keep (see `serve`).
+version :: File a -> String
+version file = maybe "" (\t -> formatTime defaultTimeLocale "%s" t <> "-") file.mtime <> show (fromMaybe 0 file.size)
 
 
 type FileInfo        = File FileType
