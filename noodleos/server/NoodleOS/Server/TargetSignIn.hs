@@ -8,7 +8,8 @@
 -- is told where the service should send it back: here); `auth/finish` is
 -- given what came back, and answers with a credential. noodleOS keeps that
 -- in the state file and hands it to the plugin whenever the target is opened
--- (NoodleOS.Target.Sidecar): plugins keep nothing themselves.
+-- (NoodleOS.Targets.signedIn, NoodleOS.Target.Sidecar): plugins keep nothing
+-- themselves.
 --
 -- One sign-in serves everyone the target is shared with, so it's an admin's
 -- to do.
@@ -28,12 +29,11 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Session (requireAdmin)
 import NoodleOS.Sidecar.Client (Manifest(..), Plugin(..), Supports(..), request)
 import NoodleOS.Sidecar.Shapes (tomlToJSON)
-import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
+import NoodleOS.Targets qualified as Targets
 import NoodleOS.Types (Env(..), SessionId)
 import Servant (NoContent, err303, err404, errBody, errHeaders)
-import NoodleOS.Target.Sidecar (Sidecar, Target(..), Config(..))
-import NoodleOS.Target.Sidecar qualified as Target
-import NoodleOS.Target.Types (AnyTarget(..), TargetId, handleTarget, targetHandler, toText)
+import NoodleOS.Target.Sidecar (Sidecar, Target(..))
+import NoodleOS.Target.Types (TargetId, handleTarget, targetHandler, toText)
 
 
 -- | Where signing in to a target starts.
@@ -59,15 +59,10 @@ targetSignIn tid sessionId _ scheme host = do
 targetSignedIn :: TargetId -> SessionId -> ConfirmLogin -> Maybe Text -> Maybe Text -> Maybe Text -> NoodleOS NoContent
 targetSignedIn tid sessionId _ code state problem = do
   requireAdmin sessionId
-  env <- ask
-  t   <- signInTarget tid
+  t <- signInTarget tid
   let query = object [ k .= v | (k, Just v) <- [ ("code" :: Key, code), ("state", state), ("error", problem) ] ]
   credential <- ask' t "auth/finish" [ "query" .= query ] (.: "credential") :: NoodleOS Value
-  atomically (modifyTVar' t.plugin.credentials (map_insert (toText tid) credential))
-  liftIO ((env.store.collection TargetCredentials).put (toText tid) credential)
-  -- Opened anew: it says who it is now, in the sidebar too.
-  signedIn <- Target.initialize SidecarConfig { plugin = t.plugin, settings = t.settings }
-  atomically (modifyTVar' env.targets (map \(tid', old) -> (tid', if tid' == tid then AnyTarget signedIn else old)))
+  Targets.signedIn t credential
   redirectTo ("/?target=" <> toText tid)
 
 

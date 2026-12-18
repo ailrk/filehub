@@ -328,6 +328,8 @@ library noodleos-core
                           NoodleOS.Routes
                           NoodleOS.Session
                           NoodleOS.Setup
+                          NoodleOS.Settings
+                          NoodleOS.Targets
                           NoodleOS.Session.Types
                           NoodleOS.Session.Persist
                           NoodleOS.SharedLink

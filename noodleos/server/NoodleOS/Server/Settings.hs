@@ -19,8 +19,6 @@ import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import Data.ClientPath (Root(..))
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Sidecar.Client (Plugin(..))
-import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
 import UnliftIO (tryAny, fromException, displayException)
 import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Locale (Locale)
@@ -31,16 +29,17 @@ import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin.Versions (Version(..))
 import NoodleOS.Plugin.Versions qualified as Versions
 import NoodleOS.Server.UI.Render (index, runUIPartialUpdate, UIPartialUpdate(..))
-import NoodleOS.Session (withSession, withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
-import NoodleOS.Access (Access(..))
+import NoodleOS.Session (withSession, withSession_, firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Types
+import NoodleOS.Settings (changingSettings)
+import NoodleOS.Targets qualified as Targets
 import Lucid (Html, with, term)
 import Servant (err400, err404, err409, errBody)
 import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, openTargetAtStartup, targetRoot)
-import NoodleOS.Target.Types (AnyTarget(..), TargetId, getTargetId, toText)
+import NoodleOS.Target.Types (TargetId)
 import Text.Toml (TomlValue(..))
 import NoodleOS.Template.Settings qualified as Template
 import NoodleOS.Server.Profile qualified as Profile
@@ -74,18 +73,6 @@ settingsExport sessionId _ = do
   requireAdmin sessionId
   env <- ask
   liftIO env.exportSettings
-
-
--- | Change what Settings keeps (the plugins and targets added here, the
--- language for new sign-ins), and keep it: the state file is written before
--- this returns. Every change to them is made through here, so none can be
--- made and then lost at the next start for want of a save.
-changingSettings :: (Env -> STM a) -> NoodleOS a
-changingSettings change = do
-  env <- ask
-  a   <- atomically (change env)
-  liftIO env.saveSettings
-  pure a
 
 
 ------------------------------------
@@ -245,27 +232,14 @@ settingsAddTarget sessionId _ shown form = do
   for_ (either Just (const Nothing) reachable) \e -> unless (signedOut e) do
     throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
 
-  let tid = getTargetId tgt
-  changingSettings \e -> do
-    modifyTVar e.targets      ((tid, tgt) :)
-    modifyTVar e.addedTargets (tgt :)
-  addTargetToAllSessions env tid tgt
-
+  Targets.add tgt
   targetsChanged sessionId shown
 
 
 settingsDeleteTarget :: TargetId -> SessionId -> ConfirmLogin -> Maybe TargetId -> NoodleOS (Html ())
 settingsDeleteTarget tid sessionId _ shown = do
   requireAdmin sessionId
-  env <- ask
-  changingSettings \e -> do
-    modifyTVar e.targets      (filter ((/= tid) . fst))
-    modifyTVar e.addedTargets (filter ((/= tid) . getTargetId))
-    -- What signing in to it made goes too.
-    for_ e.backendPlugins \p -> modifyTVar' p.credentials (map_delete (toText tid))
-  liftIO ((env.store.collection TargetCredentials).delete (toText tid))
-  removeTargetFromAllSessions env tid
-
+  Targets.remove tid
   targetsChanged sessionId shown
 
 
@@ -327,35 +301,6 @@ problem e = case fromException e of
   Just (NoodleOSError _ msg) -> msg
   _                         -> displayException e
 
-
-mkTargetSessionData :: AnyTarget -> IO TargetSessionData
-mkTargetSessionData tgt = do
-  currentDir   <- newTVarIO (coerce (targetRoot tgt))   -- it starts at the root
-  sortedFileBy <- newTVarIO ByModifiedDown
-  selected     <- newTVarIO NoSelection
-  pure TargetSessionData { currentDir = currentDir, sortedFileBy = sortedFileBy, selected = selected, access = Only [] }
-
-
-addTargetToAllSessions :: Env -> TargetId -> AnyTarget -> NoodleOS ()
-addTargetToAllSessions env tid tgt = do
-  let Pool { pool } = env.sessionPool
-  sessions <- readTVarIO pool
-  newTsds  <- liftIO $ traverse (\_ -> mkTargetSessionData tgt) sessions
-  atomically $ modifyTVar pool \m ->
-    map_intersectionWith (insertSessionTarget tid) m newTsds
-
-
-removeTargetFromAllSessions :: Env -> TargetId -> NoodleOS ()
-removeTargetFromAllSessions env tid = do
-  let Pool { pool } = env.sessionPool
-  atomically $ modifyTVar pool $ map_map (deleteSessionTarget tid)
-
-
-insertSessionTarget :: TargetId -> Session -> TargetSessionData -> Session
-insertSessionTarget tid s tsd = s { targets = map_insert tid tsd s.targets }
-
-deleteSessionTarget :: TargetId -> Session -> Session
-deleteSessionTarget tid s = s { targets = map_delete tid s.targets }
 
 
 ------------------------------------
