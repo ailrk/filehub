@@ -16,6 +16,7 @@ import Test.SharedLink qualified
 import Test.Sidecar qualified
 import Test.State qualified
 import Test.FileIndex qualified
+import Test.Follow qualified
 import Test.Access qualified
 
 
@@ -41,4 +42,5 @@ main = hspecWith
     Test.State.spec
     Test.FileIndex.spec
     Test.FileIndex.locations
+    Test.Follow.spec
     Test.Access.spec

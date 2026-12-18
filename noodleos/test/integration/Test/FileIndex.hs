@@ -16,7 +16,6 @@ import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Target.Types qualified as Target
 import System.Directory (createDirectoryIfMissing, removePathForcibly)
 import Test.Hspec
-import UnliftIO.Async (cancel)
 import UnliftIO.Concurrent (threadDelay)
 import Util.Env (defaultEnv, root, target, tid)
 

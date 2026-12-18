@@ -472,6 +472,7 @@ test-suite noodleos_test_integration
                           Test.Sidecar
                           Test.State
                           Test.FileIndex
+                          Test.Follow
                           Test.Access
                           Util.Env
   build-depends:          lucid

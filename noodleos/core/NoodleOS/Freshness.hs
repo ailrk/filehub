@@ -78,15 +78,19 @@ followTargets = do
 
 
 -- | What following a target does with what it finds: every folder is noted,
--- and the index says whether the target has been walked whole yet.
+-- and the index keeps how far it got (whether the target has been walked
+-- whole, where its change feed was read to).
 follower :: Env -> AnyTarget -> Follower NoodleOS
 follower env target = Follower
   { listed = \dir files -> liftIO (for_ (Location.inside target dir) \at -> noted env at files)
   , around = \walk -> do
-      status \s -> Status { walking = True, finished = s >>= (.finished) }
-      (walk >> liftIO time_now >>= \now -> status \_ -> Status { walking = False, finished = Just now })
-        `onException` status \s -> Status { walking = False, finished = s >>= (.finished) }
+      walking True
+      (walk >> liftIO (FileIndex.walked env.fileIndex tid)) `onException` walking False
+  , cursor = liftIO (FileIndex.cursorOf env.fileIndex tid)
+  , keep   = liftIO . FileIndex.keepCursor env.fileIndex tid
   }
   where
-    status :: (Maybe Status -> Status) -> NoodleOS ()
-    status f = atomically (modifyTVar' env.fileIndex.status (map_alter (Just . f) (getTargetId target)))
+    tid = getTargetId target
+    walking :: Bool -> NoodleOS ()
+    walking going = atomically $ modifyTVar' env.fileIndex.status $
+      map_alter (\s -> Just Status { walking = going, finished = s >>= (.finished) }) tid

@@ -4,7 +4,9 @@
 --
 -- It's a copy, kept beside the state file in a SQLite file of its own, and
 -- can be thrown away: every target is followed (NoodleOS.Freshness), and
--- whatever is learnt of a folder is put here.
+-- whatever is learnt of a folder is put here. What says how far following a
+-- target got (when it was last walked whole, where its change feed was read
+-- to) is kept with the names it goes with: lose the one, and the other goes.
 --
 -- A search reads the names in order (an index on them alone): tens of
 -- milliseconds for a million files.
@@ -14,6 +16,9 @@ module NoodleOS.FileIndex
   , Entry(..)
   , open
   , replaceFolder
+  , walked
+  , cursorOf
+  , keepCursor
   , keepOnly
   , search
   ) where
@@ -63,7 +68,7 @@ data Entry = Entry
 -- | The table's shape. An index file of another shape is emptied and made
 -- again: it's only a copy.
 shape :: Int
-shape = 1
+shape = 2
 
 
 -- | Open (or make) the index at a path; ":memory:" keeps it in memory.
@@ -84,9 +89,14 @@ open file = do
     Sqlite.execute_ conn "CREATE TABLE files (target TEXT NOT NULL, path TEXT NOT NULL, parent TEXT NOT NULL, name TEXT NOT NULL, folded TEXT NOT NULL, dir INTEGER NOT NULL, mime TEXT NOT NULL, size INTEGER, modified INTEGER, PRIMARY KEY (target, path))"
     Sqlite.execute_ conn "CREATE INDEX files_parent ON files (target, parent)"
     Sqlite.execute_ conn "CREATE INDEX files_folded ON files (folded)"
+    Sqlite.execute_ conn "DROP TABLE IF EXISTS targets"
+    Sqlite.execute_ conn "CREATE TABLE targets (target TEXT PRIMARY KEY, walked INTEGER, cursor TEXT)"
     Sqlite.execute_ conn (Query ("PRAGMA user_version = " <> txt_pack (show shape)))
   lock   <- newMVar conn
-  status <- newTVarIO map_empty
+  was    <- Sqlite.query_ conn "SELECT target, walked FROM targets WHERE walked IS NOT NULL"
+  status <- newTVarIO $ map_fromList
+    [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
+    | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
   pure FileIndex { conn = lock, status }
 
 
@@ -121,12 +131,37 @@ replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
     posix = truncate . utcTimeToPOSIXSeconds :: UTCTime -> Int
 
 
+-- | The target has just been walked whole: what's here is all of it (as
+-- far as a walk goes).
+walked :: FileIndex -> TargetId -> IO ()
+walked idx tid = do
+  now <- time_now
+  withMVar idx.conn \c ->
+    Sqlite.execute c "INSERT INTO targets (target, walked) VALUES (?, ?) ON CONFLICT (target) DO UPDATE SET walked = excluded.walked"
+      (toText tid, truncate (utcTimeToPOSIXSeconds now) :: Int)
+  atomically (modifyTVar' idx.status (map_insert tid Status { walking = False, finished = Just now }))
+
+
+-- | Where the target's change feed was read to: what's here has every change before it.
+cursorOf :: FileIndex -> TargetId -> IO (Maybe Text)
+cursorOf idx tid = withMVar idx.conn \c -> do
+  rows <- Sqlite.query c "SELECT cursor FROM targets WHERE target = ?" (Only (toText tid))
+  pure (listToMaybe [ cursor | Only (Just cursor) <- rows ])
+
+
+keepCursor :: FileIndex -> TargetId -> Text -> IO ()
+keepCursor idx tid cursor = withMVar idx.conn \c ->
+  Sqlite.execute c "INSERT INTO targets (target, cursor) VALUES (?, ?) ON CONFLICT (target) DO UPDATE SET cursor = excluded.cursor"
+    (toText tid, cursor)
+
+
 -- | Forget every target but these (one that was removed).
 keepOnly :: FileIndex -> [TargetId] -> IO ()
 keepOnly idx tids = withMVar idx.conn \c -> do
-  has <- Sqlite.query_ c "SELECT DISTINCT target FROM files"
-  for_ [ t | Only t <- has, t `notElem` map toText tids ] \t ->
+  has <- (<>) <$> Sqlite.query_ c "SELECT DISTINCT target FROM files" <*> Sqlite.query_ c "SELECT target FROM targets"
+  for_ [ t | Only t <- has, t `notElem` map toText tids ] \t -> do
     Sqlite.execute c "DELETE FROM files WHERE target = ?" (Only (t :: Text))
+    Sqlite.execute c "DELETE FROM targets WHERE target = ?" (Only t)
 
 
 -- | The files in these targets whose name has every one of the words in it
