@@ -32,14 +32,28 @@ import NoodleOS.Types (Env(..))
 
 
 -- | A new target: listed, kept, and there for every session that's open.
-add :: AnyTarget -> NoodleOS ()
+--
+-- There's one of each target (its id comes from where its files are): False,
+-- and nothing done, when it's already there.
+add :: AnyTarget -> NoodleOS Bool
 add target = do
   env <- ask
   let tid = getTargetId target
-  changingSettings \e -> do
-    modifyTVar' e.targets      ((tid, target) :)
-    modifyTVar' e.addedTargets (target :)
-  -- Each session's own view of it: made outside the transaction, then given to those still there.
+  new <- changingSettings \e -> do
+    new <- isNothing . lookup tid <$> readTVar e.targets
+    when new do
+      modifyTVar' e.targets      ((tid, target) :)
+      modifyTVar' e.addedTargets (target :)
+    pure new
+  when new do
+    addViews env tid target
+  pure new
+
+
+-- | Each open session gets its own view of a new target: made outside a
+-- transaction, then given to the sessions still there.
+addViews :: Env -> TargetId -> AnyTarget -> NoodleOS ()
+addViews env tid target = do
   sessions <- readTVarIO env.sessionPool.pool
   views    <- traverse (const (newView target)) sessions
   atomically $ modifyTVar' env.sessionPool.pool \pool ->

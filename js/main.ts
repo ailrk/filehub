@@ -215,17 +215,17 @@ function onActionClick(e: MouseEvent): void {
     case 'new-folder':     showNewFolderModal();    break;
     case 'new-file':       showNewFileModal();      break;
     case 'toggle-sidebar': handleToggleSidebar();  break;
-    case 'settings-window': openSettingsWindow();     break;
-    case 'people-window':   openPeopleWindow();       break;
+    case 'settings-window': openSettingsWindow(btn.dataset.at); break;
+    case 'people-window':   openPeopleWindow(btn.dataset.at);   break;
     case 'new-menu':        DesktopContextmenu.showNewMenu(btn); break;
   }
 }
 
 
-/** The Users tool (built in where there are logins: noodleos/data/users.js). */
-function openPeopleWindow(): void {
+/** The Users tool (built in where there are logins: noodleos/data/users.js), at a tab of it if said. */
+function openPeopleWindow(at?: string): void {
   const tool = Plugins.desktopTools().find(t => t.pluginName === 'Users');
-  if (tool) Plugins.launchTool(tool);
+  if (tool) Plugins.launchTool(tool, at);
 }
 
 
@@ -589,8 +589,20 @@ async function clearWorkspace(): Promise<void> {
  * it in, so the usual after-swap setup (plugin editors, toggles) runs. Its
  * Debug tab is drawn here (hdesktop/debugPanel.ts).
  */
-function openSettingsWindow(): void {
-  if (settingsWindowId) { Workspace.focusWindow(settingsWindowId); return; }
+function openSettingsWindow(tab?: string): void {
+  // The tab asked for, if there is one (an admin's tab isn't there for anyone else).
+  const choose = (body: HTMLElement) => {
+    const radio = tab ? body.querySelector<HTMLInputElement>(`#settings-tab-${CSS.escape(tab)}`) : null;
+    if (!radio || radio.checked) return;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  if (settingsWindowId) {
+    Workspace.focusWindow(settingsWindowId);
+    const open = Workspace.windowHandle(settingsWindowId);
+    if (open) choose(open.body);
+    return;
+  }
   const handle = Workspace.openWindow('__settings__', { title: 'Settings', width: 720, height: 640, transient: true });
   handle.body.classList.add('settings-window-body');
   settingsWindowId = handle.id;
@@ -600,6 +612,7 @@ function openSettingsWindow(): void {
   handle.show();
   htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => {
     PluginList.render();
+    choose(handle.body);
     const debug = handle.body.querySelector<HTMLElement>('#settings-debug');
     if (debug) stopDebug = DebugPanel.mount(debug, { clearWorkspace });
   });

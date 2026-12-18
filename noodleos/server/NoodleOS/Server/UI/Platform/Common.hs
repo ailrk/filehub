@@ -8,7 +8,7 @@ module NoodleOS.Server.UI.Platform.Common
 import NoodleOS.Prelude
 import NoodleOS.Backend (targetUsage)
 import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Session (SessionId, TargetView(..), getTargetViews, getTarget, withSession, TargetSessionData(..), Selected(..))
+import NoodleOS.Session (SessionId, sessionIsAdmin, TargetView(..), getTargetViews, getTarget, withSession, TargetSessionData(..), Selected(..))
 import NoodleOS.Template (runTemplate, makeTemplateContext)
 import NoodleOS.Template.Common qualified as Template
 import Lucid
@@ -18,7 +18,8 @@ import NoodleOS.Target.Types (TargetId)
 
 sideBar :: SessionId -> TargetId -> NoodleOS (Html ())
 sideBar sessionId targetId = do
-  env <- ask
+  env   <- ask
+  admin <- sessionIsAdmin sessionId
   join $ withSession sessionId \s -> do
     targetViews   <- getTargetViews env s
     currentTarget <- getTarget env s targetId
@@ -30,7 +31,7 @@ sideBar sessionId targetId = do
               Selected _ sels -> length sels + 1
               NoSelection     -> 0
         pure (target, selCount)
-      pure $ runTemplate ctx (Template.sideBar targets' currentTarget)
+      pure $ runTemplate ctx (Template.sideBar admin targets' currentTarget)
 
 
 sidebarUsage :: SessionId -> TargetId -> NoodleOS (Html ())

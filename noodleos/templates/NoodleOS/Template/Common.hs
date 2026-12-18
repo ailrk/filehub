@@ -502,8 +502,8 @@ emptyDir = do
       span_ (toHtml folder_empty)
 
 
-sideBar :: [(AnyTarget, Int)] -> TargetView -> Template (Html ())
-sideBar targets (TargetView currentTarget _) = do
+sideBar :: Bool -> [(AnyTarget, Int)] -> TargetView -> Template (Html ())
+sideBar admin targets (TargetView currentTarget _) = do
   pure do
     div_ [ id_ sideBarId ] do
       div_ [ class_ "sidebar-brand" ] do
@@ -511,6 +511,12 @@ sideBar targets (TargetView currentTarget _) = do
         span_ "noodleOS"
       div_ [ class_ "sidebar-tabs" ] do
         traverse_ targetTab targets
+        -- For an admin: to Settings → Targets, where one is added (main.ts: settings-window).
+        when admin do
+          button_ [ class_ "sidebar-add-target", type_ "button"
+                  , data_ "action" "settings-window", data_ "at" "targets" ] do
+            span_ [ class_ "target-tab-icon" ] (i_ [ class_ "bx bx-plus" ] mempty)
+            span_ "Add target"
   where
     targetTab :: (AnyTarget, Int) -> Html ()
     targetTab (target, selectedCount) = do

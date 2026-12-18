@@ -223,7 +223,9 @@ settingsAddTarget sessionId _ shown form = do
   for_ (either Just (const Nothing) reachable) \e -> unless (signedOut e) do
     throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
 
-  Targets.add tgt
+  added <- Targets.add tgt
+  unless added do
+    throwIO (HTTPError (err409 { errBody = "That target is already here." }))
   targetsChanged sessionId shown
 
 

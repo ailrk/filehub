@@ -38,13 +38,14 @@
     return h('label', { class: cls, title }, box, h('span', {}, label));
   };
 
-  function open(ui) {
+  // `at`: the tab to open on ('people' or 'rooms').
+  function open(ui, at) {
     const win = ui.window({ title: 'Users', width: 680, height: 560 });
     win.body.classList.add('users-tool');
     // `here`: what everyone sees. `state`: what an admin manages (empty for anyone else).
     let here = { me: '', admin: false, people: [], rooms: [] };
     let state = { users: [], providers: [], authPlugins: [], targets: [], rights: [], rooms: [] };
-    let tab = 'people';
+    let tab = at === 'rooms' ? 'rooms' : 'people';
     // Something typed here isn't saved yet: don't draw over it (see `poll`).
     let editing = false;
 
@@ -362,6 +363,7 @@
     }, 5000);
     const closed = win.onClose;
     win.onClose = () => { clearInterval(poll); closed?.(); };
+    win.onLaunch = at => { if (at === 'rooms' || at === 'people') { tab = at; render(); } };
 
     win.show();
     act(() => {});

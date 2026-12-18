@@ -107,6 +107,7 @@ function roomChip() {
     const chip = document.createElement('button');
     chip.className = 'noodleos-taskbar-room tooltip' + (room === null ? '' : ' is-shared');
     chip.setAttribute('data-action', 'people-window');
+    chip.setAttribute('data-at', 'rooms');
     chip.setAttribute('data-tooltip', room === null ? 'You are in your own room' : `You are in the room "${room}", shared with others`);
     const icon = document.createElement('i');
     icon.className = `bx ${room === null ? 'bx-home-alt' : 'bx-door-open'}`;
@@ -492,6 +493,9 @@ export function findPluginWindow(pluginName) {
             return id;
     }
     return null;
+}
+export function windowHandle(id) {
+    return windows.get(id)?.handle ?? null;
 }
 /** Close every window a plugin has open, as if the person did. True: there was one. */
 export function closePluginWindows(pluginName) {

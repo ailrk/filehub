@@ -523,3 +523,6 @@ tfoot td {
 
 /* Space between groups of control panel buttons */
 .control-panel-sep { display: inline-block; width: 20px; }
+
+/* Targets are added in Settings, which a phone doesn't have */
+.sidebar-add-target { display: none; }

@@ -281,8 +281,7 @@ hr {
   pointer-events: auto;
   max-width: 560px;
   min-width: 300px;
-  border: 1px solid var(--muted);
-  border-left: 3px solid var(--primary);
+  border: 1px solid color-mix(in srgb, var(--frontground) 14%, transparent);
 }
 
 .balloon-err-msg i,
@@ -292,11 +291,11 @@ hr {
   vertical-align: middle;
 }
 
+/* An error: tinted all over, not marked on one side */
 .balloon-err-msg {
-  background: var(--background2);
+  background: color-mix(in srgb, var(--danger) 9%, var(--background1));
   color: var(--frontground);
-  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
-  border-left-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 .balloon-err-msg i { color: var(--danger); }
 
@@ -623,6 +622,18 @@ hr {
   white-space: nowrap;
 }
 
+/* Whether a backend plugin answers its heartbeat */
+.debug-health {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #3aa655;
+}
+.debug-health[data-state="quiet"] { background: var(--secondary); }
+.debug-health[data-state="down"]  { background: var(--danger); }
+
 .debug-state-val {
   color: var(--frontground);
   overflow: hidden;
@@ -645,32 +656,36 @@ hr {
   min-height: 0;
 }
 
+/* Tabs: the chosen one is a filled pill (as in Settings and the Users tool) */
 .tab-bar {
   display: flex;
   gap: 2px;
   border-bottom: 1px solid var(--border);
-  padding: 0 4px;
+  padding: 6px 8px;
   flex-shrink: 0;
 }
 
 .tab-btn {
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
-  padding: 6px 12px;
+  border-radius: 999px;
+  padding: 4px 12px;
   font-size: 0.8rem;
-  color: var(--frontground-muted, #888);
+  color: var(--muted);
   cursor: pointer;
-  margin-bottom: -1px;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
 .tab-btn:hover {
   color: var(--frontground);
+  background: var(--hover);
 }
 
-.tab-btn--active {
-  color: var(--frontground);
-  border-bottom-color: var(--accent);
+.tab-btn--active,
+.tab-btn--active:hover {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  font-weight: 600;
 }
 
 .tab-panels {
@@ -1083,6 +1098,25 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 .target-tab:hover { background: var(--hover); }
+
+/* Under the targets, for an admin: to where one is added */
+.sidebar-add-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.sidebar-add-target:hover { background: var(--hover); color: var(--frontground); }
 .target-tab.current-target { background: color-mix(in srgb, var(--primary) 13%, transparent); }
 
 /* A quiet glyph; only the current tab's takes its colour (folders amber) on a soft tint. */
@@ -1763,7 +1797,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .settings-tab-bar {
   display: flex;
   gap: 2px;
-  padding: 8px 12px 0;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 .settings-tab-radio { position: absolute; opacity: 0; pointer-events: none; }
@@ -1771,16 +1805,15 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
+  padding: 5px 12px;
+  border-radius: 999px;
   font-size: 0.85rem;
   color: var(--muted);
   cursor: pointer;
-  transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  transition: color var(--fast) var(--ease), background var(--fast) var(--ease);
 }
-.settings-tab:hover { color: var(--frontground); }
-.settings-tab-radio:checked + .settings-tab { color: var(--frontground); border-bottom-color: var(--primary); font-weight: 600; }
+.settings-tab:hover { color: var(--frontground); background: var(--hover); }
+.settings-tab-radio:checked + .settings-tab { color: var(--primary); background: color-mix(in srgb, var(--primary) 13%, transparent); font-weight: 600; }
 .settings-tab-radio:focus-visible + .settings-tab { outline: 2px solid var(--secondary); outline-offset: -2px; }
 .settings-tab-panel { display: none; }
 .settings-tabs:has(#settings-tab-profile:checked)    [data-tab="profile"],

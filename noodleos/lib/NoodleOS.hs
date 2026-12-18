@@ -48,7 +48,7 @@ import System.Environment (withArgs, lookupEnv)
 import Control.Monad (mfilter)
 import NoodleOS.Access.Types (User(..))
 import NoodleOS.Backend qualified as Backend
-import NoodleOS.Target.Types (AnyTarget (..), getTargetId, newHomeTarget)
+import NoodleOS.Target.Types (TargetId, AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
 import NoodleOS.Auth.Plugin (AuthManifest(..), authManifest)
@@ -171,7 +171,8 @@ main = Log.withColoredStdoutLogger \logger -> do
       let homeEntry = (getTargetId (AnyTarget homeTarget), AnyTarget homeTarget)
 
       -- Static targets from CLI + file config
-      targetsList    <- runLogT "targets" logger verbosity
+      -- (One of each: a target the config has twice is one target.)
+      targetsList    <- fmap (oneOfEach set_empty) . runLogT "targets" logger verbosity
                           $ fromTargetConfig backendPluginsList targetConfigs.unTargets
       let staticTids = set_fromList (fst <$> (homeEntry : targetsList))
 
@@ -188,7 +189,7 @@ main = Log.withColoredStdoutLogger \logger -> do
               logAttention_ [i|a target added in Settings (#{typ}) can't be opened, and is left out: #{why}|]
             pure (Left (key, c))
       let unopenedTargets = [ kc | Left kc <- opened ]
-          addedTargetsList  = filter (\(t, _) -> not (set_member t staticTids)) (concat [ ts | Right ts <- opened ])
+          addedTargetsList  = oneOfEach staticTids (concat [ ts | Right ts <- opened ])
       targetsVar     <- newTVarIO (homeEntry : targetsList ++ addedTargetsList)
       addedTargetsVar  <- newTVarIO (snd <$> addedTargetsList)
 
@@ -335,3 +336,11 @@ mainDev args = do
   hSetBuffering stdout NoBuffering
   hSetBuffering stderr NoBuffering
   withArgs (words args) main
+
+
+-- | The targets without those whose id was already seen (`seen`, and earlier in the list).
+oneOfEach :: Set TargetId -> [(TargetId, a)] -> [(TargetId, a)]
+oneOfEach _ [] = []
+oneOfEach seen ((tid, t) : rest)
+  | set_member tid seen = oneOfEach seen rest
+  | otherwise           = (tid, t) : oneOfEach (set_insert tid seen) rest

@@ -27,7 +27,7 @@ const NO_FILE: FileParams = { filePath: '', fileName: '', mimeType: '' };
 export interface PluginEntry { label: string; icon: string; isNode: boolean; run(): void }
 
 /** A desktop tool. `key` identifies it in the workspace doc (its icon position). */
-export interface DesktopTool { key: string; pluginName: string; label: string; icon: string; run(): void }
+export interface DesktopTool { key: string; pluginName: string; label: string; icon: string; run(at?: unknown): void }
 
 export function jsPlugins(): JsPluginDef[] {
   return window.noodleos?._jsPlugins ?? [];
@@ -77,7 +77,7 @@ export function desktopTools(): DesktopTool[] {
   for (const plugin of jsPlugins()) {
     const d = plugin.desktop;
     if (!d) continue;
-    const run = d.run ? () => { PluginLog.guard(plugin.name, () => d.run!(createPluginUI(plugin.name))); }
+    const run = d.run ? (at?: unknown) => { PluginLog.guard(plugin.name, () => d.run!(createPluginUI(plugin.name), at)); }
               : plugin.node ? () => runNode(plugin.name)
               : null;
     if (!run) continue;   // reported when it registered (PluginLog.checkDef)
@@ -87,11 +87,16 @@ export function desktopTools(): DesktopTool[] {
   return out;
 }
 
-/** Launch a desktop tool, or bring its open window to the front. */
-export function launchTool(tool: DesktopTool): void {
+/**
+ * Launch a desktop tool, or bring its open window to the front. `at` says
+ * where in it to open (a tab's name, say): the tool's `run(ui, at)` gets it,
+ * or, if its window is open already, that window's `onLaunch(at)`.
+ */
+export function launchTool(tool: DesktopTool, at?: unknown): void {
   const open = Workspace.findPluginWindow(tool.pluginName);
-  if (open) Workspace.focusWindow(open);
-  else tool.run();
+  if (!open) { tool.run(at); return; }
+  Workspace.focusWindow(open);
+  if (at !== undefined) PluginLog.guard(tool.pluginName, () => Workspace.windowHandle(open)?.onLaunch?.(at));
 }
 
 // ---------------------------------------------------------------------------

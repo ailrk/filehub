@@ -228,6 +228,8 @@ export interface WindowHandle {
   onFocus?:    () => void;
   onMinimize?: () => void;
   onClose?:    () => void;
+  /** A tool's window that's open was asked for again, at somewhere in it (see launchTool). */
+  onLaunch?:   (at: unknown) => void;
   show(): void;
   close(): void;
   minimize(): void;

@@ -37,8 +37,9 @@ function panel(): HTMLElement {
   return el;
 }
 
-function row(key: string, value: string): string {
-  return `<div class="debug-state-row"><span class="debug-state-key">${esc(key)}</span><span class="debug-state-val">${esc(value)}</span></div>`;
+/** `before`: markup put before the value (a mark), as it is. */
+function row(key: string, value: string, before = ''): string {
+  return `<div class="debug-state-row"><span class="debug-state-key">${esc(key)}</span><span class="debug-state-val">${before}${esc(value)}</span></div>`;
 }
 
 function block(label: string, rows: string[]): string {
@@ -205,6 +206,12 @@ interface Programs {
 /** Two heartbeats missed: it's running, but busy with something long, or stuck. */
 const STUCK_AFTER_S = 25;
 
+/** The dot beside it: green answering, amber running but quiet, red not running. */
+function mark(p: Program): string {
+  const state = !p.running ? 'down' : p.answered !== null && p.answered <= STUCK_AFTER_S ? 'up' : 'quiet';
+  return `<span class="debug-health" data-state="${state}"></span>`;
+}
+
 function health(p: Program): string {
   if (!p.running) return 'not running: it stopped, or is starting again';
   if (p.answered === null) return 'running · no heartbeat answered yet';
@@ -228,7 +235,7 @@ function backendPluginsTab(): { el: HTMLElement; stop(): void } {
     const said = log.map(l =>
       `<div class="debug-sync-row"><span class="debug-sync-time">${esc(clock(l.at))}</span><span class="debug-sync-detail">${esc(l.line)}</span></div>`);
     el.innerHTML = block(`backend and auth plugins (${plugins.length})`,
-        plugins.map(p => row(`${p.name} (${p.kind} plugin)`, `${p.label} · ${health(p)}`)))
+        plugins.map(p => row(`${p.name} (${p.kind} plugin)`, `${p.label} · ${health(p)}`, mark(p))))
       + '<div class="debug-window-section-label">what they last said (newest last)</div>'
       + `<div class="debug-sync-log">${said.join('') || '<div class="debug-sync-log-empty">Nothing yet.</div>'}</div>`;
   };

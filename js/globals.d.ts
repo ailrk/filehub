@@ -48,7 +48,8 @@ interface JsPluginOpener {
 interface JsPluginDesktopDef {
   label?: string;
   icon?: string;   // boxicons class, e.g. "bx-wrench"
-  run?(ui: any): void;
+  /** `at`: where in the tool to open, when whoever asked said (e.g. a tab's name). */
+  run?(ui: any, at?: unknown): void;
 }
 
 interface Window {

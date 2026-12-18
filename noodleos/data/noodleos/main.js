@@ -203,21 +203,21 @@ function onActionClick(e) {
             handleToggleSidebar();
             break;
         case 'settings-window':
-            openSettingsWindow();
+            openSettingsWindow(btn.dataset.at);
             break;
         case 'people-window':
-            openPeopleWindow();
+            openPeopleWindow(btn.dataset.at);
             break;
         case 'new-menu':
             DesktopContextmenu.showNewMenu(btn);
             break;
     }
 }
-/** The Users tool (built in where there are logins: noodleos/data/users.js). */
-function openPeopleWindow() {
+/** The Users tool (built in where there are logins: noodleos/data/users.js), at a tab of it if said. */
+function openPeopleWindow(at) {
     const tool = Plugins.desktopTools().find(t => t.pluginName === 'Users');
     if (tool)
-        Plugins.launchTool(tool);
+        Plugins.launchTool(tool, at);
 }
 function handleToggleSidebar() {
     document.getElementById('index')?.classList.toggle('sidebar-collapsed');
@@ -554,9 +554,20 @@ async function clearWorkspace() {
  * it in, so the usual after-swap setup (plugin editors, toggles) runs. Its
  * Debug tab is drawn here (hdesktop/debugPanel.ts).
  */
-function openSettingsWindow() {
+function openSettingsWindow(tab) {
+    // The tab asked for, if there is one (an admin's tab isn't there for anyone else).
+    const choose = (body) => {
+        const radio = tab ? body.querySelector(`#settings-tab-${CSS.escape(tab)}`) : null;
+        if (!radio || radio.checked)
+            return;
+        radio.checked = true;
+        radio.dispatchEvent(new Event('change', { bubbles: true }));
+    };
     if (settingsWindowId) {
         Workspace.focusWindow(settingsWindowId);
+        const open = Workspace.windowHandle(settingsWindowId);
+        if (open)
+            choose(open.body);
         return;
     }
     const handle = Workspace.openWindow('__settings__', { title: 'Settings', width: 720, height: 640, transient: true });
@@ -568,6 +579,7 @@ function openSettingsWindow() {
     handle.show();
     htmx.ajax('GET', '/settings', { target: handle.body, swap: 'innerHTML' }).then(() => {
         PluginList.render();
+        choose(handle.body);
         const debug = handle.body.querySelector('#settings-debug');
         if (debug)
             stopDebug = DebugPanel.mount(debug, { clearWorkspace });
