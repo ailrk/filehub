@@ -80,59 +80,16 @@ in
           default = [];
           description = ''
             Additional toml config files to load after configFile.
-            Later files override scalar fields; list fields (targets, plugins, etc.) concatenate.
-            Useful for loading plugin config fragments.
+            Later files override scalar fields; list fields (targets, plugin_js, etc.) concatenate.
           '';
         };
 
         plugins = lib.mkOption {
           default = [];
+          type = lib.types.listOf lib.types.path;
           description = ''
-            Declarative plugin definitions. Each plugin can add context menu items and
-            viewer overrides for specific MIME types. Generates a toml config fragment
-            passed to noodleos automatically.
+            JavaScript plugin files, loaded by every page (the config's plugin_js).
           '';
-          type = lib.types.listOf (lib.types.submodule {
-            options = {
-              name = lib.mkOption {
-                type = lib.types.str;
-                description = "Plugin name.";
-              };
-              contextMenu = lib.mkOption {
-                default = [];
-                description = ''
-                  Context menu entries added for files whose MIME type starts with `mime`.
-                  The `url` field supports template variables:
-                    {file_path}    — URL-encoded client path
-                    {file_name}    — URL-encoded filename
-                    {mime_type}    — URL-encoded MIME type
-                    {download_url} — absolute authenticated download URL (local apps only)
-                    {share_url}    — absolute public share link URL (prompts to create if needed)
-                '';
-                type = lib.types.listOf (lib.types.submodule {
-                  options = {
-                    mime  = lib.mkOption { type = lib.types.str; description = "MIME prefix to match (e.g. \"image\", \"application/pdf\")."; };
-                    label = lib.mkOption { type = lib.types.str; description = "Menu item label shown to the user."; };
-                    url   = lib.mkOption { type = lib.types.str; description = "URL template to open."; };
-                  };
-                });
-              };
-              viewer = lib.mkOption {
-                default = [];
-                description = ''
-                  Viewer overrides: when the user clicks a matching file, open this URL
-                  instead of the built-in viewer. Does not support {share_url} (use
-                  contextMenu for that). Supports {file_path}, {file_name}, {mime_type}.
-                '';
-                type = lib.types.listOf (lib.types.submodule {
-                  options = {
-                    mime = lib.mkOption { type = lib.types.str; description = "MIME prefix to match."; };
-                    url  = lib.mkOption { type = lib.types.str; description = "URL template to open."; };
-                  };
-                });
-              };
-            };
-          });
         };
 
         backendPlugins = lib.mkOption {
@@ -200,31 +157,6 @@ in
   config = lib.mkIf (lib.any (cfg: cfg.enable) (lib.attrValues cfgs)) {
     systemd.services =
       let
-        mkPluginsToml = plugins:
-          let
-            escape = s: lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] s;
-            mkContextMenuEntry = e: ''
-
-              [[plugin.context_menu]]
-              mime  = "${escape e.mime}"
-              label = "${escape e.label}"
-              url   = "${escape e.url}"
-            '';
-            mkViewerEntry = e: ''
-
-              [[plugin.viewer]]
-              mime = "${escape e.mime}"
-              url  = "${escape e.url}"
-            '';
-            mkPlugin = p: ''
-              [[plugin]]
-              name = "${escape p.name}"
-            '' + lib.concatMapStrings mkContextMenuEntry p.contextMenu
-               + lib.concatMapStrings mkViewerEntry p.viewer;
-          in
-            pkgs.writeText "noodleos-plugins.toml"
-              (lib.concatMapStrings mkPlugin plugins);
-
         # [[backend_plugin]] tables, and the Google Drive targets.
         mkBackendsToml = cfg:
           let
@@ -262,12 +194,11 @@ in
         let
           serviceName = "noodleos-" + name;
           port = builtins.toString cfg.port;
-          pluginsToml = mkPluginsToml cfg.plugins;
           backendsToml = mkBackendsToml cfg;
           configArgs =
                (if cfg.configFile != null then [ "--config=${cfg.configFile}" ] else [])
             ++ (map (f: "--config=${f}") cfg.extraConfigs)
-            ++ (if cfg.plugins != [] then [ "--config=${pluginsToml}" ] else [])
+            ++ (map (f: "--plugin-js=${f}") cfg.plugins)
             ++ (if cfg.backendPlugins != [] || cfg.gdrive.enable then [ "--config=${backendsToml}" ] else []);
         in
           lib.nameValuePair

@@ -89,7 +89,6 @@ import NoodleOS.Types
     , SetupForm
     , MoveFile
     , RenameFile
-    , PluginsTextForm
     , JsPluginForm
     , AddTargetForm
     , AppearanceForm
@@ -698,18 +697,6 @@ data Api mode = Api
                           :> Get '[PlainText] Text
 
   -- Literal segments before Capture to avoid ambiguity
-  , settingsGetNewPlugin  :: mode
-                          :- "settings" :> "plugins" :> "new"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> Get '[HTML] (Html ())
-
-  , settingsNewJsPlugin    :: mode
-                          :- "settings" :> "js-plugins" :> "new"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> Get '[HTML] (Html ())
-
   , settingsAddJsPlugin    :: mode
                           :- "settings" :> "js-plugins"
                           :> AuthProtect "session"
@@ -726,32 +713,6 @@ data Api mode = Api
 
   , settingsDeleteJsPlugin :: mode
                           :- "settings" :> "js-plugins" :> Capture "name" Text
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> Delete '[HTML] (Html ())
-
-  , settingsCancelNewPlugin :: mode
-                            :- "settings" :> "plugins" :> "cancel"
-                            :> AuthProtect "session"
-                            :> AuthProtect "login"
-                            :> Get '[HTML] (Html ())
-
-  , settingsAddPlugin     :: mode
-                          :- "settings" :> "plugins"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> ReqBody '[FormUrlEncoded] PluginsTextForm
-                          :> Post '[HTML] (Html ())
-
-  , settingsUpdatePlugin  :: mode
-                          :- "settings" :> "plugins" :> Capture "name" Text
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> ReqBody '[FormUrlEncoded] PluginsTextForm
-                          :> Put '[HTML] (Html ())
-
-  , settingsDeletePlugin  :: mode
-                          :- "settings" :> "plugins" :> Capture "name" Text
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())

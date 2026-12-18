@@ -1,13 +1,7 @@
 module NoodleOS.Template.Settings
   ( settingsPanel
-  , pluginsPanel
-  , pluginsPanelWithNewForm
-  , pluginItem
-  , pluginItemError
-  , newPluginButton
-  , newPluginForm
-  , newJsPluginForm
-  , pluginsPanelWithNewJsForm
+  , addPluginForm
+  , addPluginClosed
   , addedJsList
   , settingsAppearanceSection
   , settingsTargetsSection
@@ -15,7 +9,7 @@ module NoodleOS.Template.Settings
 
 import NoodleOS.Prelude
 import NoodleOS.Locale (Locale(..))
-import NoodleOS.Plugin
+import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Theme (Theme(..))
 import NoodleOS.Template.Profile (ProfileView, profileTab)
@@ -35,22 +29,10 @@ import Servant.Extended (linkToText)
 settingsExportUrl :: Text
 settingsExportUrl = "/settings/export"
 
-settingsAddPluginUrl :: Text
-settingsAddPluginUrl = "/settings/plugins"
-
-settingsGetNewPluginUrl :: Text
-settingsGetNewPluginUrl = "/settings/plugins/new"
-
-settingsCancelNewPluginUrl :: Text
-settingsCancelNewPluginUrl = "/settings/plugins/cancel"
+settingsAddJsPluginUrl :: Text
+settingsAddJsPluginUrl = "/settings/js-plugins"
 
 -- Plugin names go in the path: typed links percent-encode them ("/", "?", "#", "%").
-settingsUpdatePluginUrl :: Text -> Text
-settingsUpdatePluginUrl = linkToText . apiLinks.settingsUpdatePlugin
-
-settingsDeletePluginUrl :: Text -> Text
-settingsDeletePluginUrl = linkToText . apiLinks.settingsDeletePlugin
-
 settingsUpdateJsPluginUrl :: Text -> Text
 settingsUpdateJsPluginUrl = linkToText . apiLinks.settingsUpdateJsPlugin
 
@@ -72,15 +54,6 @@ settingsUpdateAppearanceUrl = "/settings/appearance"
 ------------------------------------
 
 
-pluginsPanelId :: Text
-pluginsPanelId = "settings-plugins"
-
-newPluginAreaId :: Text
-newPluginAreaId = "plugin-new-area"
-
-pluginItemId :: Text -> Text
-pluginItemId name = "plugin-" <> txt_replace " " "-" (txt_toLower name)
-
 targetsListId :: Text
 targetsListId = "settings-targets"
 
@@ -99,14 +72,12 @@ settingsPanel
   -> [Text]           -- ^ the JS plugin files (plugin_js), by name
   -> [JsPluginSource] -- ^ JavaScript added here
   -> [SomeBackend]    -- ^ every backend, the plugins' too: Add Target offers them
-  -> [StaticPlugin]
-  -> Set Text
   -> [(TargetId, AnyTarget)]
   -> Set TargetId
   -> Theme
   -> Locale
   -> Html ()
-settingsPanel admin profile jsFiles addedJs allBackends' allPlugins addedNames allTargets staticTids theme locale =
+settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids theme locale =
   -- Tabs without script: a radio per tab, CSS shows the checked one's panel
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
@@ -121,20 +92,29 @@ settingsPanel admin profile jsFiles addedJs allBackends' allPlugins addedNames a
         profileTab profile
 
       when admin $ panel "plugins" do
+        -- Finding one among many, and adding one, come first. The add form
+        -- opens without script: the checkbox shows it ("Plugins" in style.css).
+        addPluginToggle
+        div_ [class_ "plugin-bar"] do
+          -- js/hdesktop/pluginList.ts hides the cards that don't match.
+          input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
+                 , placeholder_ "Search plugins", term "aria-label" "Search plugins", autocomplete_ "off" ]
+          label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button" ] do
+            i_ [class_ "bx bx-plus"] mempty; " Add plugin"
+        addPluginForm Nothing "" Plugin.jsPluginHint
         p_ [class_ "settings-hint"] "Everything that adds to noodleOS: what each plugin adds, and where it comes from."
         div_ [class_ "plugin-legend"] do
           syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
           span_ [class_ "noodleos-window-badge plugin-sync"] (i_ [class_ "bx bx-cloud"] mempty); span_ "windows sync"
           syncBadge Local; span_ "this tab only"
         pluginGroup "bx-cube" "Built in" builtinPlugins
-        pluginGroup "bx-code-alt" "JavaScript" do
+        pluginGroup "bx-plug" "Added" do
           addedJsList addedJs Nothing
-          -- Filled in by js/hdesktop/pluginList.ts: JS plugins only exist once the browser runs them.
+          -- Filled in by js/hdesktop/pluginList.ts: plugins only exist once the browser runs them.
           div_ [ id_ "settings-js-plugins", class_ "plugin-cards"
                , data_ "files" (txt_intercalate "\n" jsFiles) ] do
             p_ [class_ "settings-hint"] "Loading…"
-        pluginGroup "bx-file" "TOML" do
-          pluginsPanel allPlugins addedNames
+        p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] "No plugin matches."
 
       when admin $ panel "targets" do
         settingsTargetsSection allTargets staticTids
@@ -183,101 +163,6 @@ settingsPanel admin profile jsFiles addedJs allBackends' allPlugins addedNames a
 ------------------------------------
 
 
-pluginsPanel :: [StaticPlugin] -> Set Text -> Html ()
-pluginsPanel ps addedNames =
-  div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow addedNames) ps
-    newPluginButton
-
-
-pluginsPanelWithNewForm :: [StaticPlugin] -> Set Text -> Maybe Text -> Text -> Html ()
-pluginsPanelWithNewForm ps addedNames mErr tomlContent =
-  div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow addedNames) ps
-    newPluginForm mErr tomlContent
-
-
-pluginRow :: Set Text -> StaticPlugin -> Html ()
-pluginRow addedNames p
-  | set_member p.name addedNames = pluginItem p
-  | otherwise                  = pluginItemStatic p
-
-
--- | A TOML plugin from the config file: read-only here.
-pluginItemStatic :: StaticPlugin -> Html ()
-pluginItemStatic p =
-  div_ [class_ "plugin-item plugin-item-static"] do
-    div_ [class_ "plugin-item-header"] do
-      span_ [class_ "plugin-item-toggle", title_ "From the config file: edit it there"] $
-        i_ [class_ "bx bx-lock-alt"] mempty
-      span_ [class_ "plugin-item-name"] (toHtml p.name)
-      syncBadge Local
-      span_ [class_ "plugin-source", data_ "source" "config", title_ "Set in the config file"] "config file"
-    pluginDescription p
-    pluginChips p
-
-
--- | A TOML plugin added in Settings: click to edit its TOML.
-pluginItem :: StaticPlugin -> Html ()
-pluginItem p = pluginItemRaw False Nothing p.name (Plugin.serializePlugins [p]) (Just p)
-
-
-pluginItemError :: Text -> Text -> Text -> Html ()
-pluginItemError name rawToml err = pluginItemRaw True (Just err) name rawToml Nothing
-
-
-pluginItemRaw :: Bool -> Maybe Text -> Text -> Text -> Maybe StaticPlugin -> Html ()
-pluginItemRaw open mErr name tomlContent mPlugin =
-  div_ [id_ (pluginItemId name), class_ cls] do
-    div_ [class_ "plugin-item-header"] do
-      span_ [class_ "plugin-item-toggle"] $
-        i_ [class_ chevron] mempty
-      span_ [class_ "plugin-item-name"] (toHtml name)
-      syncBadge Local
-      span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
-      button_ [ class_ "btn btn-icon btn-urgent btn-xs"
-              , term "hx-delete" (settingsDeletePluginUrl name)
-              , term "hx-target" ("#" <> pluginsPanelId)
-              , term "hx-swap" "outerHTML"
-              , term "hx-confirm" ("Delete plugin \"" <> name <> "\"?")
-              ] (i_ [class_ "bx bx-trash"] mempty)
-    traverse_ pluginDescription mPlugin
-    traverse_ pluginChips mPlugin
-    div_ [class_ "plugin-item-body"] do
-      form_ [ term "hx-put" (settingsUpdatePluginUrl name)
-            , term "hx-target" ("#" <> pluginItemId name)
-            , term "hx-swap" "outerHTML"
-            ] do
-        tomlEditorWidget tomlContent
-        div_ [class_ "plugin-editor-footer"] do
-          case mErr of
-            Nothing  -> mempty
-            Just err -> div_ [class_ "plugin-editor-error"] do
-              i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
-          button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
-            i_ [class_ "bx bx-save"] mempty; " Save"
-  where
-    cls    = if open then "plugin-item expanded" else "plugin-item"
-    chevron = if open then "bx bx-chevron-down"  else "bx bx-chevron-right"
-
-
--- | What a TOML plugin adds, as chips (js/hdesktop/pluginList.ts draws JS plugins' the same way).
-pluginChips :: StaticPlugin -> Html ()
-pluginChips p =
-  div_ [class_ "plugin-chips"] do
-    forM_ p.contextMenu \e -> chip "bx-menu" ("Menu: " <> e.label) (if txt_null e.mime then "on an empty spot" else "on " <> e.mime <> " files")
-    forM_ p.toolbar     \e -> chip "bx-dock-top" ("Toolbar: " <> e.label) ("for " <> e.mime <> " files")
-    forM_ p.viewer      \e -> chip "bx-show" ("Opens " <> e.mime) "replaces the viewer for these files"
-    forM_ p.desktop     \e -> chip "bx-grid-alt" ("Desktop: " <> e.label) "an icon on the Home desktop"
-    when (null p.contextMenu && null p.toolbar && null p.viewer && null p.desktop) do
-      span_ [class_ "plugin-chip plugin-chip-empty"] "adds nothing yet"
-  where
-    chip :: Text -> Text -> Text -> Html ()
-    chip icon label tip = span_ [class_ "plugin-chip", title_ tip] do
-      i_ [class_ ("bx " <> icon)] mempty
-      toHtml label
-
-
 -- | How a plugin's windows sync, with the badge windows show in their titlebar
 -- (syncLevelBadge in js/hdesktop/workspace.ts has the same icons and words).
 data SyncLevel = Local | Live
@@ -290,11 +175,6 @@ syncBadge level =
     (icon, tone, label) = case level of
       Local -> ("bx-desktop",   "normal", "Local to this tab: not synced" :: Text)
       Live  -> ("bx-git-merge", "live",   "Live: shared plugin state (CRDT), follows you across tabs and devices")
-
-
--- | What the plugin is, in its own words (`description`), if it says.
-pluginDescription :: StaticPlugin -> Html ()
-pluginDescription p = traverse_ (p_ [class_ "plugin-desc"] . toHtml) p.description
 
 
 -- | A titled group of plugin cards.
@@ -331,57 +211,8 @@ builtinPlugins =
             toHtml ("Opens " <> txt_toLower o)
 
 
--- | Add a plugin: written in TOML (menu entries and such) or in JavaScript.
-newPluginButton :: Html ()
-newPluginButton =
-  div_ [id_ newPluginAreaId, class_ "plugin-add"] do
-    span_ [class_ "plugin-add-label"] do
-      i_ [class_ "bx bx-plus"] mempty; " Add a plugin"
-    button_ [ class_ "btn btn-accent"
-            , term "hx-get" settingsGetNewPluginUrl
-            , term "hx-target" ("#" <> newPluginAreaId)
-            , term "hx-swap" "outerHTML"
-            ] do
-      i_ [class_ "bx bx-file"] mempty; " TOML"
-    button_ [ class_ "btn btn-accent"
-            , term "hx-get" "/settings/js-plugins/new"
-            , term "hx-target" ("#" <> newPluginAreaId)
-            , term "hx-swap" "outerHTML"
-            ] do
-      i_ [class_ "bx bx-code-alt"] mempty; " JavaScript"
-
-
-newPluginForm :: Maybe Text -> Text -> Html ()
-newPluginForm mErr tomlContent =
-  div_ [id_ newPluginAreaId] do
-    form_ [ term "hx-post" settingsAddPluginUrl
-          , term "hx-target" ("#" <> pluginsPanelId)
-          , term "hx-swap" "outerHTML"
-          ] do
-      tomlEditorWidget tomlContent
-      div_ [class_ "plugin-editor-footer"] do
-        case mErr of
-          Nothing  -> mempty
-          Just err -> div_ [class_ "plugin-editor-error"] do
-            i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
-        button_ [ type_ "button", class_ "btn btn-sm"
-                , term "hx-get" settingsCancelNewPluginUrl
-                , term "hx-target" ("#" <> pluginsPanelId)
-                , term "hx-swap" "outerHTML"
-                ] "Cancel"
-        button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
-          i_ [class_ "bx bx-save"] mempty; " Save"
-
-
-tomlEditorWidget :: Text -> Html ()
-tomlEditorWidget content =
-  div_ [class_ "toml-editor-wrapper"] do
-    pre_ [class_ "toml-highlight", term "aria-hidden" "true"] mempty
-    textarea_ [name_ "pluginsToml", class_ "toml-textarea", spellcheck_ "false"] (toHtml content)
-
-
 ------------------------------------
--- JavaScript plugins added here
+-- Plugins added here
 ------------------------------------
 
 
@@ -419,30 +250,38 @@ addedJsList added failed =
             [ term "hx-put" (settingsUpdateJsPluginUrl p.name)
             , term "hx-target" ("#" <> addedJsListId)
             , term "hx-swap" "outerHTML" ]
-            (fst <$> mFail) p.name (maybe p.source snd mFail) "Save" Nothing
+            (fst <$> mFail) p.name (maybe p.source snd mFail) "Save"
 
 
--- | The form for a new JavaScript plugin, in the add area.
-newJsPluginForm :: Maybe Text -> Text -> Text -> Html ()
-newJsPluginForm mErr name source =
-  div_ [id_ newPluginAreaId] do
+addPluginToggleId, addPluginFormId :: Text
+addPluginToggleId = "plugin-add-toggle"
+addPluginFormId   = "plugin-add-form"
+
+
+-- | Checked: the add form shows. The "Add plugin" button is its label.
+addPluginToggle :: Html ()
+addPluginToggle = input_ [ type_ "checkbox", id_ addPluginToggleId, class_ "plugin-add-toggle", term "aria-hidden" "true", tabindex_ "-1" ]
+
+
+-- | The form for a new plugin: as typed, with why it wasn't taken, if it wasn't.
+addPluginForm :: Maybe Text -> Text -> Text -> Html ()
+addPluginForm mErr name source =
+  div_ [id_ addPluginFormId, class_ "plugin-add-form"] do
     jsPluginEditor
-      [ term "hx-post" "/settings/js-plugins"
-      , term "hx-target" ("#" <> pluginsPanelId)
+      [ term "hx-post" settingsAddJsPluginUrl
+      , term "hx-target" ("#" <> addPluginFormId)
       , term "hx-swap" "outerHTML" ]
-      mErr name source "Add" (Just settingsCancelNewPluginUrl)
+      mErr name source "Add"
 
 
-pluginsPanelWithNewJsForm :: [StaticPlugin] -> Set Text -> Maybe Text -> Text -> Text -> Html ()
-pluginsPanelWithNewJsForm ps addedNames mErr name source =
-  div_ [id_ pluginsPanelId, class_ "plugin-panel"] do
-    traverse_ (pluginRow addedNames) ps
-    newJsPluginForm mErr name source
+-- | After a plugin was added: the form empty again, and closed.
+addPluginClosed :: Html ()
+addPluginClosed = addPluginForm Nothing "" Plugin.jsPluginHint <> addPluginToggle `with` [term "hx-swap-oob" "true"]
 
 
 -- | A name and the code, saved by the form's own request (`attrs`).
-jsPluginEditor :: [Attribute] -> Maybe Text -> Text -> Text -> Text -> Maybe Text -> Html ()
-jsPluginEditor attrs mErr name source submit mCancelUrl =
+jsPluginEditor :: [Attribute] -> Maybe Text -> Text -> Text -> Text -> Html ()
+jsPluginEditor attrs mErr name source submit =
   form_ (class_ "js-plugin-editor" : attrs) do
     input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
            , required_ "", autocomplete_ "off" ]
@@ -453,12 +292,6 @@ jsPluginEditor attrs mErr name source submit mCancelUrl =
         Nothing  -> mempty
         Just err -> div_ [class_ "plugin-editor-error"] do
           i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
-      forM_ mCancelUrl \url ->
-        button_ [ type_ "button", class_ "btn btn-sm"
-                , term "hx-get" url
-                , term "hx-target" ("#" <> pluginsPanelId)
-                , term "hx-swap" "outerHTML"
-                ] "Cancel"
       button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
         i_ [class_ "bx bx-save"] mempty; " " <> toHtml submit
 

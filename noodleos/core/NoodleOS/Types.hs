@@ -36,7 +36,6 @@ module NoodleOS.Types
   , ShareLinkType(..)
   , SharedLinkUpdate(..)
   -- Settings forms
-  , PluginsTextForm(..)
   , JsPluginForm(..)
   , AddTargetForm(..)
   , AppearanceForm(..)
@@ -306,13 +305,6 @@ instance FromForm SharedLinkUpdate where
 ------------------------------------
 
 
-newtype PluginsTextForm = PluginsTextForm { pluginsToml :: Text }
-
-instance FromForm PluginsTextForm where
-  fromForm f = PluginsTextForm <$> parseUnique "pluginsToml" f
-
-
--- | A JavaScript plugin added or edited in Settings.
 data JsPluginForm = JsPluginForm { jsName :: Text, jsSource :: Text }
 
 instance FromForm JsPluginForm where

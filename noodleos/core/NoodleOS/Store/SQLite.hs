@@ -85,8 +85,9 @@ collectionOf use table = Collection
 -- how many have run. Add steps at the end, never change one that shipped.
 migrations :: [[Query]]
 migrations =
-  [ map table [Settings, Targets, TomlPlugins, JsPlugins, Sessions, SharedLinks, ActiveUsers, Workspaces]
-    <> [ "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
+  [ map table [Settings, Targets, JsPlugins, Sessions, SharedLinks, ActiveUsers, Workspaces]
+    <> [ "CREATE TABLE toml_plugins (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)"
+       ,  "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, value TEXT NOT NULL)" ]
   , [ "CREATE TABLE logins (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)" ]
   , [ table Users ]
   , [ "CREATE TABLE desktops (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)" ]
@@ -95,6 +96,8 @@ migrations =
   , [ "DROP TABLE logins" ]
     -- Shared desktops became rooms.
   , [ "ALTER TABLE desktops RENAME TO rooms" ]
+    -- Plugins are JavaScript only.
+  , [ "DROP TABLE toml_plugins" ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

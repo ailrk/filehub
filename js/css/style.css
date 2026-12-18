@@ -1861,13 +1861,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 /* Plugin collapsible items */
 
-.plugin-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
 .plugin-item {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1970,8 +1963,16 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-js-desc:empty { display: none; }
 
 /* Adding a plugin: TOML or JavaScript */
-.plugin-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.plugin-add-label { font-size: 0.85rem; color: var(--muted); margin-right: 4px; }
+/* The top of the tab: a search, and the button that opens the add form. The
+   button is the label of a checkbox; checked, the form shows. */
+.plugin-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.plugin-bar .form-control { flex: 1; min-width: 0; }
+.plugin-add-toggle { position: absolute; opacity: 0; pointer-events: none; }
+.plugin-add-form { display: none; margin-bottom: 14px; }
+.plugin-add-toggle:checked ~ .plugin-add-form { display: block; }
+.plugin-add-toggle:checked ~ .plugin-bar label .bx-plus { rotate: 45deg; }
+.plugin-add-toggle:focus-visible ~ .plugin-bar label { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.plugin-item[hidden], .plugin-group[hidden], .plugin-file-block[hidden] { display: none; }
 .js-plugin-editor { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .js-plugin-editor .settings-hint { margin: 0; font-size: 0.78rem; }
 .code-textarea {
@@ -1993,67 +1994,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .plugin-item-static .plugin-item-toggle {
   font-size: 0.85rem;
 }
-
-/* TOML plugin editor */
-
-.toml-editor-wrapper {
-  position: relative;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--background3);
-  overflow: hidden;
-  margin-bottom: 8px;
-}
-
-.toml-editor-wrapper:focus-within {
-  border-color: color-mix(in srgb, var(--secondary) 60%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 18%, transparent);
-}
-
-.toml-editor-wrapper pre.toml-highlight,
-.toml-editor-wrapper textarea.toml-textarea {
-  font-family: 'JetBrains Mono', 'Fira Mono', ui-monospace, monospace;
-  font-size: 0.8rem;
-  line-height: 1.65;
-  padding: 12px 14px;
-  margin: 0;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 200px;
-  tab-size: 2;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-}
-
-.toml-editor-wrapper pre.toml-highlight {
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  bottom: 0;
-  pointer-events: none;
-  color: var(--frontground);
-  overflow: hidden;
-}
-
-.toml-editor-wrapper textarea.toml-textarea {
-  position: relative;
-  display: block;
-  color: transparent;
-  caret-color: var(--frontground);
-  background: transparent;
-  border: none;
-  outline: none;
-  resize: none;
-  overflow: hidden;
-  z-index: 1;
-}
-
-.hl-comment { color: var(--muted); font-style: italic; }
-.hl-section  { color: var(--primary); font-weight: 600; }
-.hl-key      { color: var(--frontground); opacity: 0.75; }
-.hl-string   { color: var(--tertiary); }
-.hl-bool     { color: var(--secondary); }
-.hl-number   { color: var(--primary); }
 
 .plugin-editor-footer {
   display: flex;

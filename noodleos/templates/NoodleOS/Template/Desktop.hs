@@ -351,7 +351,6 @@ entries files = do
 entry :: FileInfo -> Template (Html ())
 entry file = do
   root                <- asks (.root)
-  plugins             <- asks (.plugins)
   selected            <- asks (.selected)
 
   let ClientPathView { clientPath, hashPath } = asClientPathView root file.path
@@ -365,7 +364,7 @@ entry file = do
     tr_ do
       td_ [ class_ "entry-preview " ] do
         fileNameElement file True
-          `with` Template.open plugins root clientPath file
+          `with` Template.open clientPath file
           `with`  [ class_ "field "]
       td_ $ modifiedDateElement file
       td_ $ sizeElement file
@@ -409,7 +408,6 @@ thumbnail :: FileInfo -> Template (Html ())
 thumbnail file = do
   TargetView target _ <- asks (.currentTarget)
   root                <- asks (.root)
-  plugins             <- asks (.plugins)
   selected            <- asks (.selected)
 
   let ClientPathView { clientPath, hashPath } = asClientPathView root file.path
@@ -445,7 +443,7 @@ thumbnail file = do
            BrokenLink -> [ class_ "broken-symlink " ]
            NotLink    -> []
       )
-    `with` Template.open plugins root clientPath file
+    `with` Template.open clientPath file
 
 
 -- | A file's picture in the grid: its icon (Template.fileArt), with images

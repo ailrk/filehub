@@ -18,8 +18,8 @@ import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.=))
 import NoodleOS.Config (Config(..), TargetConfig(..), Targets(..))
 import NoodleOS.Config.Toml qualified as Toml
 import NoodleOS.Locale (Locale)
-import NoodleOS.Plugin (StaticPlugin(..), StaticPlugins(..), JsPluginSource(..), decodePlugin, pluginToTable)
-import NoodleOS.Store (Store(..), CollectionName(Settings, TomlPlugins, JsPlugins), allDocs, getDoc)
+import NoodleOS.Plugin (JsPluginSource(..))
+import NoodleOS.Store (Store(..), CollectionName(Settings, JsPlugins), allDocs, getDoc)
 import NoodleOS.Store qualified as Store
 import NoodleOS.Theme (Theme)
 import Data.Aeson (Value(..))
@@ -34,7 +34,6 @@ data Stored = Stored
   { theme     :: Maybe Theme
   , locale    :: Maybe Locale
   , targets   :: [(Text, TargetConfig)]   -- ^ by target id
-  , plugins   :: [StaticPlugin]
   , jsPlugins :: [JsPluginSource]
   }
 
@@ -50,9 +49,8 @@ loadSettings warn store = do
   theme  <- getDoc warn settings "theme"  <&> (>>= either (const Nothing) Just . Toml.parseTheme)
   locale <- getDoc warn settings "locale" <&> (>>= either (const Nothing) Just . Toml.parseLocale)
   targets   <- map (\(k, StoredTarget t) -> (k, t)) <$> allDocs warn (store.collection Store.Targets)
-  plugins   <- map (\(_, StoredPlugin p) -> p) <$> allDocs warn (store.collection TomlPlugins)
   jsPlugins <- map (\(name, StoredJs source) -> JsPluginSource { name, source }) <$> allDocs warn (store.collection JsPlugins)
-  pure Stored { theme, locale, targets, plugins, jsPlugins }
+  pure Stored { theme, locale, targets, jsPlugins }
 
 
 -- | Replace what's stored with this, all at once.
@@ -61,7 +59,6 @@ saveSettings store s = store.replace
   [ (Settings, [ ("theme", toJSON (Toml.encodeTheme t)) | Just t <- [s.theme] ]
             <> [ ("locale", toJSON (Toml.encodeLocale l)) | Just l <- [s.locale] ])
   , (Store.Targets, [ (tid, toJSON (StoredTarget t)) | (tid, t) <- s.targets ])
-  , (TomlPlugins, [ (p.name, toJSON (StoredPlugin p)) | p <- s.plugins ])
   , (JsPlugins, [ (p.name, toJSON (StoredJs p.source)) | p <- s.jsPlugins ])
   ]
 
@@ -72,13 +69,12 @@ exportSettings s = Toml.serializeConfig (mempty :: Config Maybe)
   { theme     = s.theme
   , locale    = s.locale
   , targets   = Targets (map snd s.targets)
-  , plugins   = StaticPlugins s.plugins
   , jsPlugins = s.jsPlugins
   }
 
 
--- Targets and TOML plugins are kept as the TOML they'd be in a config file:
--- whatever a backend or plugin reads from its table survives as is.
+-- Targets are kept as the TOML they'd be in a config file: whatever a
+-- backend reads from its table survives as is.
 
 newtype StoredTarget = StoredTarget TargetConfig
 
@@ -91,17 +87,6 @@ instance FromJSON StoredTarget where
     toml <- o .: "toml"
     settings <- either (fail . show) pure (TomlText.parse toml)
     pure (StoredTarget TargetConfig { backend, settings })
-
-
-newtype StoredPlugin = StoredPlugin StaticPlugin
-
-instance ToJSON StoredPlugin where
-  toJSON (StoredPlugin p) = object [ "toml" .= TomlText.encode (pluginToTable p) ]
-
-instance FromJSON StoredPlugin where
-  parseJSON = withObject "plugin" \o -> do
-    toml <- o .: "toml"
-    either (fail . show) (pure . StoredPlugin) (TomlText.parse toml >>= decodePlugin)
 
 
 newtype StoredJs = StoredJs Text

@@ -44,7 +44,6 @@ import Data.Foldable (Foldable(..))
 import Data.Sequence (Seq(..))
 import Data.Sequence qualified as Seq
 import Data.String.Interpolate (iii)
-import NoodleOS.Plugin (StaticPlugin(..), ViewerEntry(..), UrlTemplate(..), EntryAction(..))
 import NoodleOS.Locale ( Phrase(..), phrase )
 import NoodleOS.Routes (Api (..))
 import NoodleOS.Session (TargetView(..), ControlPanelState(..))
@@ -360,24 +359,16 @@ extensionOf name = case break (== '.') (reverse name) of
   _                   -> ""
 
 
-open :: [StaticPlugin] -> Root -> ClientPath -> FileInfo -> [Attribute]
-open plugins root clientPath file =
+-- | What clicking a file does: a folder is entered, the rest is opened by the
+-- page (main.ts: a plugin's viewer for the type if there is one, else ours).
+open :: ClientPath -> FileInfo -> [Attribute]
+open clientPath file =
   case file.isLink of
     BrokenLink -> []
     _          ->
       case file.content of
         Dir        -> asHtmx @"cd" hxGet (Just clientPath) [term "hx-indicator" "#global-spinner"]
         Regular
-          | Just entry <- findPluginViewer file.mimetype ->
-               case entry.action of
-                 UrlAction url ->
-                   [ href_ (substituteViewerUrl url file root)
-                   , target_ "_blank"
-                   ]
-                 ScriptAction script ->
-                   [ term "data-action" "plugin-script"
-                   , term "data-plugin-script" script
-                   ]
           | file.mimetype `isMime` "application/pdf" ->
                [ term "data-action" "open-blank" ]
           | file.mimetype `isMime` "audio" ->
@@ -389,26 +380,9 @@ open plugins root clientPath file =
           -- The editor window on desktop, the editor modal on mobile (main.ts).
           | file.mimetype `isMime` "text" ->
                [ term "data-action" "open-editor" ]
-          | otherwise -> []
-  where
-    allViewers = concatMap (.viewer) plugins
-
-    findPluginViewer mime =
-      let -- skip url viewer entries that need {share_url} — those require async JS handling
-          usable e = mime `isMime` e.mime && case e.action of
-            UrlAction (UrlTemplate u) -> not ("{share_url}" `txt_isInfixOf` u)
-            ScriptAction _            -> True
-      in  find usable allViewers
-
-    substituteViewerUrl (UrlTemplate tmpl) f r =
-      let cp       = ClientPath.toClientPath r f.path
-          filePath = txt_pack (show cp)
-          fileName = txt_pack (takeFileName (coerce f.path))
-          mimeType = txt_decode f.mimetype
-      in  tmpl
-            & txt_replace "{file_path}" filePath
-            & txt_replace "{file_name}" fileName
-            & txt_replace "{mime_type}" mimeType
+          -- Nothing of ours opens it; a plugin's viewer may.
+          | otherwise ->
+               [ term "data-action" "open-file" ]
 
 
 

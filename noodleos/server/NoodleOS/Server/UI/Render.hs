@@ -39,7 +39,6 @@ import Lucid hiding ()
 import Prelude hiding (elem, readFile, init)
 import Prelude hiding (init, readFile)
 import Lucid.Htmx (HxSwapOOB(..), HxOn (..), Trigger (..))
-import Control.Monad.Reader (ask)
 
 
 entry :: SessionId -> TargetId -> FileInfo -> NoodleOS (Html ())
@@ -158,10 +157,8 @@ runUIPartialUpdate1 sessionId targetId = \case
     pure (view' `with` [ hxSwapOOB True ])
 
   UpdatePlugins -> do
-    env     <- ask
-    ps      <- readTVarIO env.plugins
     jsFiles <- Session.pluginJsFiles
-    pure (Server.Desktop.pluginsDataEl ps jsFiles `with` [ hxSwapOOB True ])
+    pure (Server.Desktop.pluginsDataEl jsFiles `with` [ hxSwapOOB True ])
 
 
 runUIPartialUpdate :: SessionId -> TargetId -> [UIPartialUpdate] -> NoodleOS (Html ())

@@ -3,12 +3,6 @@
 module NoodleOS.Server.Settings
   ( settingsPanel
   , settingsExport
-  , settingsGetNewPlugin
-  , settingsCancelNewPlugin
-  , settingsAddPlugin
-  , settingsUpdatePlugin
-  , settingsDeletePlugin
-  , settingsNewJsPlugin
   , settingsAddJsPlugin
   , settingsUpdateJsPlugin
   , settingsDeleteJsPlugin
@@ -26,7 +20,7 @@ import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin qualified as Plugin
-import NoodleOS.Plugin (StaticPlugin(..), JsPluginSource(..))
+import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
 import NoodleOS.Session (withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Access (Access(..))
@@ -49,15 +43,13 @@ settingsPanel :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
 settingsPanel sessionId _ = do
   env        <- ask
   profile    <- Profile.profileView sessionId
-  allPlugins <- readTVarIO env.plugins
-  addedPlugins <- readTVarIO env.addedPlugins
   allTargets <- readTVarIO env.targets
   themeVal   <- readTVarIO env.theme
   localeVal  <- readTVarIO env.locale
   addedJs    <- readTVarIO env.addedJsPlugins
   admin      <- sessionIsAdmin sessionId
   pure $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
-    allPlugins (addedNames addedPlugins) allTargets env.staticTargetIds themeVal localeVal
+    allTargets env.staticTargetIds themeVal localeVal
 
 
 ------------------------------------
@@ -73,98 +65,12 @@ settingsExport sessionId _ = do
 
 
 ------------------------------------
--- Plugin editor
+-- Plugins added here
 ------------------------------------
 
 
-settingsGetNewPlugin :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
-settingsGetNewPlugin sessionId _ = do
-  requireAdmin sessionId
-  pure $ Template.newPluginForm Nothing Plugin.pluginHint
-
-
-settingsCancelNewPlugin :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
-settingsCancelNewPlugin sessionId _ = do
-  requireAdmin sessionId
-  env <- ask
-  allPlugins <- readTVarIO env.plugins
-  addedPlugins <- readTVarIO env.addedPlugins
-  pure $ Template.pluginsPanel allPlugins (addedNames addedPlugins)
-
-
-settingsAddPlugin :: SessionId -> ConfirmLogin -> PluginsTextForm -> NoodleOS (Html ())
-settingsAddPlugin sessionId _ form = do
-  requireAdmin sessionId
-  env        <- ask
-  allPlugins <- readTVarIO env.plugins
-  addedPlugins <- readTVarIO env.addedPlugins
-  case parseExactlyOne form.pluginsToml of
-    Left err -> pure $ Template.pluginsPanelWithNewForm allPlugins (addedNames addedPlugins) (Just err) form.pluginsToml
-    Right p  -> do
-      let StaticPlugin { name = pName } = p
-      if any (\q -> let StaticPlugin { name = n } = q in n == pName) allPlugins
-        then pure $ Template.pluginsPanelWithNewForm allPlugins (addedNames addedPlugins) (Just [i|Plugin "#{pName}" already exists.|]) form.pluginsToml
-        else do
-          atomically do
-            modifyTVar env.addedPlugins (++ [p])
-            modifyTVar env.plugins        (++ [p])
-          liftIO env.saveSettings
-          allPlugins' <- readTVarIO env.plugins
-          addedPlugins' <- readTVarIO env.addedPlugins
-          targetId <- firstTargetId sessionId
-          oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
-          pure $ Template.pluginsPanel allPlugins' (addedNames addedPlugins') <> oob
-
-
-settingsUpdatePlugin :: Text -> SessionId -> ConfirmLogin -> PluginsTextForm -> NoodleOS (Html ())
-settingsUpdatePlugin oldName sessionId _ form = do
-  requireAdmin sessionId
-  env <- ask
-  case parseExactlyOne form.pluginsToml of
-    Left err -> pure $ Template.pluginItemError oldName form.pluginsToml err
-    Right p  -> do
-      let StaticPlugin { name = newName } = p
-      allPlugins <- readTVarIO env.plugins
-      let nameConflict = newName /= oldName &&
-            any (\q -> let StaticPlugin { name = n } = q in n == newName) allPlugins
-      if nameConflict
-        then pure $ Template.pluginItemError oldName form.pluginsToml [i|Plugin "#{newName}" already exists.|]
-        else do
-          atomically do
-            modifyTVar env.addedPlugins (pluginReplace oldName p)
-            modifyTVar env.plugins        (pluginReplace oldName p)
-          liftIO env.saveSettings
-          targetId <- firstTargetId sessionId
-          oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
-          pure $ Template.pluginItem p <> oob
-
-
-settingsDeletePlugin :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
-settingsDeletePlugin name sessionId _ = do
-  requireAdmin sessionId
-  env <- ask
-  atomically do
-    modifyTVar env.addedPlugins (pluginRemove name)
-    modifyTVar env.plugins        (pluginRemove name)
-  liftIO env.saveSettings
-  allPlugins <- readTVarIO env.plugins
-  addedPlugins <- readTVarIO env.addedPlugins
-  targetId <- firstTargetId sessionId
-  oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
-  pure $ Template.pluginsPanel allPlugins (addedNames addedPlugins) <> oob
-
-
-------------------------------------
--- JavaScript plugins added here
-------------------------------------
-
-
-settingsNewJsPlugin :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
-settingsNewJsPlugin sessionId _ = do
-  requireAdmin sessionId
-  pure $ Template.newJsPluginForm Nothing "" Plugin.jsPluginHint
-
-
+-- | Answers with the add form: empty again and closed, or as typed with why
+-- it wasn't taken.
 settingsAddJsPlugin :: SessionId -> ConfirmLogin -> JsPluginForm -> NoodleOS (Html ())
 settingsAddJsPlugin sessionId _ form = do
   requireAdmin sessionId
@@ -172,15 +78,10 @@ settingsAddJsPlugin sessionId _ form = do
   added <- readTVarIO env.addedJsPlugins
   let name = txt_strip form.jsName
   case checkJsPlugin added Nothing name form.jsSource of
-    Just err -> do
-      allPlugins <- readTVarIO env.plugins
-      addedPlugins <- readTVarIO env.addedPlugins
-      pure $ Template.pluginsPanelWithNewJsForm allPlugins (addedNames addedPlugins) (Just err) name form.jsSource
-    Nothing -> do
+    Just err -> pure $ Template.addPluginForm (Just err) name form.jsSource
+    Nothing  -> do
       atomically $ modifyTVar env.addedJsPlugins (++ [JsPluginSource { name = name, source = form.jsSource }])
-      -- The form sat in the TOML panel's add area: answer with that panel, the list besides.
-      panel <- Template.pluginsPanel <$> readTVarIO env.plugins <*> (addedNames <$> readTVarIO env.addedPlugins)
-      jsChanged sessionId (Just panel)
+      jsChanged sessionId (Just Template.addPluginClosed)
 
 
 settingsUpdateJsPlugin :: Text -> SessionId -> ConfirmLogin -> JsPluginForm -> NoodleOS (Html ())
@@ -228,31 +129,8 @@ checkJsPlugin added oldName name source
   | txt_null (txt_strip source)                     = Just "It has no code."
   -- Same key, same plugin to pages: "My Plugin" and "my-plugin" both load as added/my-plugin.
   | any (\p -> Plugin.addedJsKey p.name == Plugin.addedJsKey name && Just p.name /= oldName) added
-                                                    = Just [i|A JavaScript plugin named "#{name}" (or close to it) already exists.|]
+                                                    = Just [i|A plugin named "#{name}" (or close to it) already exists.|]
   | otherwise                                       = Nothing
-
-
-parseExactlyOne :: Text -> Either Text StaticPlugin
-parseExactlyOne tomlText =
-  case Plugin.parsePlugins tomlText of
-    Left err -> Left err
-    Right []  -> Left "Expected exactly one [[plugin]] block."
-    Right [p] -> Right p
-    Right _   -> Left "Expected exactly one [[plugin]] block; got multiple."
-
-
-addedNames :: [StaticPlugin] -> Set Text
-addedNames ps = set_fromList (map (\(StaticPlugin { name }) -> name) ps)
-
-
-pluginRemove :: Text -> [StaticPlugin] -> [StaticPlugin]
-pluginRemove n = filter \p ->
-  let StaticPlugin { name } = p in name /= n
-
-
-pluginReplace :: Text -> StaticPlugin -> [StaticPlugin] -> [StaticPlugin]
-pluginReplace n newP = map \p ->
-  let StaticPlugin { name } = p in if name == n then newP else p
 
 
 ------------------------------------

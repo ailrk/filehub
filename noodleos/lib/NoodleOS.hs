@@ -17,7 +17,7 @@ import Cache.InMemory
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Auth.Types (OIDCAuthProviders(..))
 import NoodleOS.Config (Config(..), TargetConfig (..), Targets(..))
-import NoodleOS.Plugin (StaticPlugins(..), StaticPlugin(..), PluginJsFile(..))
+import NoodleOS.Plugin (PluginJsFile(..))
 import NoodleOS.Config qualified as Config
 import NoodleOS.Config.Options (Options(..))
 import NoodleOS.Config.Options qualified as Config.Options
@@ -86,7 +86,6 @@ main = Log.withColoredStdoutLogger \logger -> do
     , customThemeLight      = Identity customThemeLight
     , targets               = targetConfigs
     , oidcAuthProviders     = oidcAuthProviders
-    , plugins               = plugins
     , pluginJsFiles         = pluginJsFilePaths
     } <-
       either
@@ -108,9 +107,6 @@ main = Log.withColoredStdoutLogger \logger -> do
     logInfo_ [i|verbosity: #{verbosity}|]
     logInfo_ [i|readonly:  #{readOnly}|]
     logInfo_ [i|locale:    #{locale}|]
-    let StaticPlugins ps = plugins
-        pluginNames = [ n | StaticPlugin { name = n } <- ps ]
-    logInfo_ [i|plugins:   #{pluginNames :: [Text]}|]
     logInfo_ [i|plugin_js: #{pluginJsFilePaths}|]
 #ifdef DEBUG
     logInfo_ [i|debug:     true|]
@@ -187,10 +183,6 @@ main = Log.withColoredStdoutLogger \logger -> do
       targetsVar     <- newTVarIO (homeEntry : targetsList ++ addedTargetsList)
       addedTargetsVar  <- newTVarIO (snd <$> addedTargetsList)
 
-      let basePlugins = plugins.unStaticPlugins
-      let addedPlugins  = stored.plugins
-      pluginsVar      <- newTVarIO (basePlugins ++ addedPlugins)
-      addedPluginsVar   <- newTVarIO addedPlugins
       addedJsVar      <- newTVarIO stored.jsPlugins
 
       -- Everyone who can log in is in the state file (NoodleOS.Users). The
@@ -236,13 +228,12 @@ main = Log.withColoredStdoutLogger \logger -> do
       let currentSettings = do
             t   <- readTVarIO themeVar
             l   <- readTVarIO localeVar
-            ps  <- readTVarIO addedPluginsVar
             js  <- readTVarIO addedJsVar
             dts <- readTVarIO addedTargetsVar
             pure State.Stored
               { theme = Just t, locale = Just l
               , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ] <> unopenedTargets
-              , plugins = ps, jsPlugins = js }
+              , jsPlugins = js }
 
       pure Env
         { port              = port
@@ -269,9 +260,6 @@ main = Log.withColoredStdoutLogger \logger -> do
         , cache             = cache
         , lockManager       = lockManager
         , history           = history
-        , basePlugins       = basePlugins
-        , plugins           = pluginsVar
-        , addedPlugins    = addedPluginsVar
         , addedJsPlugins    = addedJsVar
         , backendPlugins    = backendPluginsList
         , authPlugins       = authPluginsList

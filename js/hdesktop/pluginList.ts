@@ -1,9 +1,8 @@
 /*
- * The JavaScript section of Settings → Plugins. JS plugins only exist once
- * the browser has run their files, so this part of the list is drawn here,
- * from the registry (window.noodleos._jsPlugins) and the plugin log; the rest
- * of the tab comes from the server. Cards look like the server's
- * (pluginChips in NoodleOS/Template/Settings.hs).
+ * Settings → Plugins. Plugins only exist once the browser has run their
+ * code, so what each one adds is drawn here, from the registry
+ * (window.noodleos._jsPlugins) and the plugin log; the rest of the tab comes
+ * from the server. The search at the top of the tab is here too.
  */
 
 import * as PluginLog from '../pluginLog.js';
@@ -54,11 +53,13 @@ export function render(): void {
   const plugins = window.noodleos?._jsPlugins ?? [];
   const problems = PluginLog.getProblems();
 
+  fillAddedCards(plugins, problems);
   if (files.length === 0 && plugins.every(p => p._file?.startsWith(ADDED_PREFIX))) {
-    box.innerHTML = '<p class="settings-hint">None. Add files with <code>plugin_js</code> in the config, or <code>--plugin-js</code>.</p>';
+    box.innerHTML = document.querySelector('[data-js-file]') ? ''
+      : '<p class="settings-hint">None yet. Add one above, or name files with <code>plugin_js</code> in the config.</p>';
+    search();
     return;
   }
-  fillAddedCards(plugins, problems);
   // Every configured file, then any plugin registered from elsewhere (e.g. the console).
   // Plugins added in Settings have their own cards (fillAddedCards).
   const byFile = new Map<string, JsPluginDef[]>(files.map(f => [f, []]));
@@ -69,7 +70,33 @@ export function render(): void {
     byFile.get(f)!.push(p);
   }
   box.innerHTML = [...byFile].map(([file, defs]) => fileBlock(file, defs, problems)).join('');
+  search();
 }
+
+/**
+ * Show only the plugins the search box matches: every word, anywhere in the
+ * card (name, description, what it adds, where it's from). Code being edited
+ * in a card isn't searched.
+ */
+function search(): void {
+  const box = document.querySelector<HTMLInputElement>('#plugin-search');
+  const panel = box?.closest('.settings-tab-panel');
+  if (!box || !panel) return;
+  const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const cards = [...panel.querySelectorAll<HTMLElement>('.plugin-item')];
+  for (const card of cards) {
+    const text = [...card.children].filter(el => !el.classList.contains('plugin-item-body')).map(el => el.textContent).join(' ').toLowerCase();
+    card.hidden = !words.every(w => text.includes(w));
+  }
+  // A file or a group with nothing left to show goes too.
+  for (const block of panel.querySelectorAll<HTMLElement>('.plugin-file-block, .plugin-group')) {
+    block.hidden = words.length > 0 && !block.querySelector('.plugin-item:not([hidden])');
+  }
+  const none = document.getElementById('plugin-search-none');
+  if (none) none.hidden = words.length === 0 || cards.some(card => !card.hidden);
+}
+
+document.addEventListener('input', e => { if ((e.target as Element).id === 'plugin-search') search(); });
 
 function fileBlock(file: string, defs: JsPluginDef[], problems: readonly PluginLog.PluginProblem[]): string {
   const loadError = problems.find(p => p.phase === 'load' && p.file === file);
@@ -87,7 +114,7 @@ function fileBlock(file: string, defs: JsPluginDef[], problems: readonly PluginL
   return `<div class="plugin-file-block">${head}${error}${cards}${bad}</div>`;
 }
 
-/** What a plugin adds, as chips (like pluginChips in NoodleOS/Template/Settings.hs). */
+/** What a plugin adds, as chips. */
 function chipsOf(d: JsPluginDef): string {
   const chips: string[] = [];
   const chip = (icon: string, label: string, tip: string) =>

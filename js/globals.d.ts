@@ -1,7 +1,9 @@
 interface JsPluginEntry {
   mime: string;
   label?: string;
-  script?: ((params: { filePath: string; fileName: string; mimeType: string }, ui: any) => void) | string;
+  /** What the entry does: this function, or else opening `url`. */
+  script?: (params: { filePath: string; fileName: string; mimeType: string }, ui: any) => void;
+  /** Opened in a new tab, with {file_path}, {file_name}, {mime_type}, {download_url} and {share_url} filled in. */
   url?: string;
 }
 

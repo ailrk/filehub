@@ -24,7 +24,6 @@ import NoodleOS.Config
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Sidecar.Client (PluginConfig(..))
-import NoodleOS.Plugin (StaticPlugins(..))
 import NoodleOS.Theme (Theme (..), CustomTheme(..))
 import Data.Map.Strict qualified as Map
 import Network.URI qualified as URI
@@ -77,7 +76,9 @@ decodeConfig tbl = do
     Left (TomlError "[[login]] and admins are gone: set setup_secret, open noodleOS, and make the first admin there (everyone else is added in its Users tool)")
   setupSecret           <- Toml.getOptText "setup_secret" tbl
   oidcTbls              <- Toml.getArrayOfTables "oidc"   tbl
-  pluginTbls            <- Toml.getArrayOfTables "plugin" tbl
+  -- Plugins are JavaScript now: say so, and where they go.
+  when (Map.member "plugin" tbl) $
+    Left (TomlError "[[plugin]] is gone: plugins are JavaScript now. Write it as one (README: \"Plugins\") and name the file in plugin_js, or add it in Settings")
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
   jsPluginTbls          <- Toml.getArrayOfTables "js_plugin" tbl
   jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
@@ -88,7 +89,6 @@ decodeConfig tbl = do
   trustProxy            <- Toml.getOptBool "trust_proxy" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
   oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
-  plugins               <- StaticPlugins         <$> traverse Plugin.decodePlugin pluginTbls
   pure Config
     { port                  = port
     , theme                 = theme_
@@ -99,7 +99,6 @@ decodeConfig tbl = do
     , customThemeLight      = customThemeLight
     , targets               = targets
     , oidcAuthProviders     = oidcAuthProviders
-    , plugins               = plugins
     , pluginJsFiles         = pluginJsFiles
     , jsPlugins             = jsPlugins
     , backendPlugins        = backendPlugins
@@ -206,7 +205,6 @@ configToTable cfg = Map.fromList $ concat
   , optKV "trust_proxy" TBool                     cfg.trustProxy
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
-  , aoTs  "plugin"    (map Plugin.pluginToTable (coerce cfg.plugins))
   , aoTs  "js_plugin" (map Plugin.jsPluginToTable cfg.jsPlugins)
   , pluginJsKV cfg.pluginJsFiles
   , darkThemeEntry

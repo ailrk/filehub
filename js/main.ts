@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     DesktopSort.register();
     document.addEventListener('click', closeDropdowns);
     document.addEventListener('htmx:afterSettle', closeDropdowns);
-    document.addEventListener('click', openPluginScriptOnClick);
+    document.addEventListener('click', openInPluginOnClick);
     NodeGraph.init();
     patchRegisterPlugin();  // node plugin defs first, so their windows can be reopened
     setWindowProvider((title, winOpts) => {
@@ -151,7 +151,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       Home.renderSidebarSummary();
     }
-    initTomlEditors();
     initPluginToggles();
     showCurrentFolder();
     if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
@@ -165,7 +164,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  initTomlEditors();
   initPluginToggles();
   showCurrentFolder();
   if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
@@ -269,16 +267,18 @@ function openEditorOnClick(e: MouseEvent, display: string) {
 }
 
 
-function openPluginScriptOnClick(e: MouseEvent) {
-  const el = (e.target as Element).closest<HTMLElement>('[data-action="plugin-script"]');
-  if (!el) return;
-  const script = el.dataset.pluginScript ?? '';
-  if (!script) return;
-  const row = el.closest<HTMLElement>('[data-path]');
-  const filePath = row?.dataset.path ?? '';
-  const fileName = row?.dataset.name ?? '';
-  const fileMime = row?.dataset.mime ?? '';
-  runPluginScript(script, filePath, fileName, fileMime, '');
+/**
+ * Opening a file a plugin has a viewer for: the plugin opens it, not us. Listens
+ * before the handlers below, and keeps the click from them.
+ */
+function openInPluginOnClick(e: MouseEvent) {
+  const el = (e.target as Element).closest<HTMLElement>(
+    '[data-action="open-viewer"], [data-action="open-editor"], [data-action="open-blank"], [data-action="open-file"]');
+  const row = el?.closest<HTMLElement>('[data-path]');
+  const open = row && Plugins.viewerFor(fileOf(row));
+  if (!open) return;
+  e.stopImmediatePropagation();
+  open();
 }
 
 
@@ -322,173 +322,26 @@ function htmxProcessOOB(data: { htmxResponse: string | null }) {
 }
 
 
-// ---------------------------------------------------------------------------
-// TOML editor
-// ---------------------------------------------------------------------------
-
-function highlightToml(raw: string): string {
-  const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-  const hlValue = (val: string): string => {
-    const t = val.trim();
-    if (t.startsWith('"') || t.startsWith("'"))
-      return `<span class="hl-string">${esc(val)}</span>`;
-    if (t === 'true' || t === 'false')
-      return `<span class="hl-bool">${esc(val)}</span>`;
-    if (/^-?\d/.test(t))
-      return `<span class="hl-number">${esc(val)}</span>`;
-    return esc(val);
-  };
-
-  return raw.split('\n').map(line => {
-    if (/^\s*#/.test(line))
-      return `<span class="hl-comment">${esc(line)}</span>`;
-    if (/^\s*\[/.test(line))
-      return `<span class="hl-section">${esc(line)}</span>`;
-    const eqIdx = line.indexOf('=');
-    if (eqIdx !== -1) {
-      const keyPart = line.slice(0, eqIdx);
-      const valPart = line.slice(eqIdx + 1);
-      return `<span class="hl-key">${esc(keyPart)}</span>=${hlValue(valPart)}`;
-    }
-    return esc(line);
-  }).join('\n') + '\n';
-}
-
-function autoResizeTextarea(textarea: HTMLTextAreaElement) {
-  textarea.style.height = 'auto';
-  textarea.style.height = textarea.scrollHeight + 'px';
-}
-
-function initTomlEditor(textarea: HTMLTextAreaElement) {
-  if ((textarea as any)._tomlInited) return;
-  (textarea as any)._tomlInited = true;
-  const pre = textarea.previousElementSibling as HTMLPreElement | null;
-  if (!pre?.classList.contains('toml-highlight')) return;
-  const update = () => {
-    pre.innerHTML = highlightToml(textarea.value);
-    autoResizeTextarea(textarea);
-  };
-  textarea.addEventListener('input', update);
-  textarea.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      textarea.closest('form')?.requestSubmit();
-    }
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      textarea.value = textarea.value.slice(0, start) + '  ' + textarea.value.slice(end);
-      textarea.selectionStart = textarea.selectionEnd = start + 2;
-      update();
-    }
-  });
-  update();
-}
-
-function initTomlEditors() {
-  document.querySelectorAll<HTMLTextAreaElement>('textarea.toml-textarea')
-    .forEach(initTomlEditor);
-}
-
-type PluginEntryAction = { type: 'url'; value: string } | { type: 'script'; value: string };
-declare var noodleosPlugins: { name: string; contextMenu: unknown[]; toolbar: { mime: string; label: string; action: PluginEntryAction }[] }[] | undefined;
-
-function executeJsPluginToolbarEntry(entry: JsPluginEntry, filePath: string, fileName: string, fileMime: string, pluginName: string): void {
-  if (typeof entry.script === 'function') {
-    entry.script({ filePath, fileName, mimeType: fileMime }, createPluginUI(pluginName));
-  } else if (typeof entry.script === 'string') {
-    runPluginScript(entry.script, filePath, fileName, fileMime, pluginName);
-  } else if (entry.url) {
-    const url = entry.url
-      .replace('{file_path}', encodeURIComponent(filePath))
-      .replace('{file_name}', encodeURIComponent(fileName))
-      .replace('{mime_type}', encodeURIComponent(fileMime));
-    window.open(url, '_blank');
-  }
-}
-
+/** The toolbar: a button for each plugin entry that takes the one selected file. */
 function updatePluginToolbarActions() {
   const container = document.getElementById('plugin-toolbar-actions');
   if (!container) return;
-
-  const plugins = (typeof noodleosPlugins !== 'undefined' && noodleosPlugins) ? noodleosPlugins : [];
-  const selected = Array.from(document.querySelectorAll<HTMLElement>('#table .table-item.selected'));
-  const files = selected.filter(el => el.dataset.ftype !== 'dir');
-
-  container.innerHTML = '';
+  const files = Array.from(document.querySelectorAll<HTMLElement>('#table .table-item.selected'))
+    .filter(el => el.dataset.ftype !== 'dir');
+  container.replaceChildren();
   if (files.length !== 1) return;
-
-  const file = files[0];
-  const filePath = file.dataset.path ?? '';
-  const fileName = file.dataset.name ?? '';
-  const fileMime = file.dataset.mime ?? '';
-
-  for (const plugin of plugins) {
-    for (const entry of plugin.toolbar) {
-      if (!fileMime.startsWith(entry.mime)) continue;
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-control plugin-toolbar-btn';
-      btn.textContent = entry.label;
-      btn.addEventListener('click', async () => {
-        if (entry.action.type === 'script') {
-          runPluginScript(entry.action.value, filePath, fileName, fileMime, plugin.name);
-          return;
-        }
-        const urlTemplate = entry.action.value;
-        const needsShare = urlTemplate.includes('{share_url}');
-        const enc = encodeURIComponent(filePath);
-        const targetId = Client.getCurrentTargetId() ?? '';
-        const targetParam = targetId ? `&target=${encodeURIComponent(targetId)}` : '';
-        const downloadUrl = `${window.location.origin}/download?file=${enc}${targetParam}`;
-        if (needsShare) {
-          const lookupRes = await Client.noodleosFetch(`/share/for-file?file=${enc}`);
-          let hash: string;
-          if (lookupRes.ok) {
-            hash = await lookupRes.text();
-          } else {
-            if (!confirm(`"${fileName}" is not shared. Create a public share link?`)) return;
-            const createRes = await Client.noodleosFetch(`/share/auto?file=${enc}`, { method: 'POST' });
-            if (!createRes.ok) { alert('Failed to create share link.'); return; }
-            hash = await createRes.text();
-          }
-          const shareUrl = `${window.location.origin}/s/${hash}/file?file=${enc}`;
-          const url = urlTemplate
-            .replace('{file_path}',    encodeURIComponent(filePath))
-            .replace('{file_name}',    encodeURIComponent(fileName))
-            .replace('{mime_type}',    encodeURIComponent(fileMime))
-            .replace('{download_url}', encodeURIComponent(downloadUrl))
-            .replace('{share_url}',    encodeURIComponent(shareUrl));
-          window.open(url, '_blank');
-        } else {
-          const url = urlTemplate
-            .replace('{file_path}',    encodeURIComponent(filePath))
-            .replace('{file_name}',    encodeURIComponent(fileName))
-            .replace('{mime_type}',    encodeURIComponent(fileMime))
-            .replace('{download_url}', encodeURIComponent(downloadUrl))
-            .replace('{share_url}',    '');
-          window.open(url, '_blank');
-        }
-      });
-      container.appendChild(btn);
-    }
+  for (const entry of Plugins.toolbarEntries(fileOf(files[0]))) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-control plugin-toolbar-btn';
+    btn.textContent = entry.label;
+    btn.addEventListener('click', entry.run);
+    container.appendChild(btn);
   }
+}
 
-  const jsPlugins: JsPluginDef[] = window.noodleos?._jsPlugins ?? [];
-  for (const plugin of jsPlugins) {
-    for (const entry of (plugin.toolbar ?? [])) {
-      if (!fileMime.startsWith(entry.mime)) continue;
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-control plugin-toolbar-btn';
-      btn.textContent = entry.label ?? plugin.name;
-      btn.addEventListener('click', () => {
-        executeJsPluginToolbarEntry(entry, filePath, fileName, fileMime, plugin.name);
-      });
-      container.appendChild(btn);
-    }
-  }
+/** A file's row, as plugins are told about it. */
+function fileOf(row: HTMLElement): Plugins.FileParams {
+  return { filePath: row.dataset.path ?? '', fileName: row.dataset.name ?? '', mimeType: row.dataset.mime ?? '' };
 }
 
 // ---------------------------------------------------------------------------
@@ -556,20 +409,6 @@ function patchRegisterPlugin(): void {
 }
 
 
-function runPluginScript(script: string, filePath: string, fileName: string, fileMime: string, pluginName: string): void {
-  try {
-    const run = new Function(script + '\nreturn run;')();
-    if (typeof run !== 'function') {
-      console.error('Plugin script must define a function named "run"');
-      return;
-    }
-    run({ filePath, fileName, mimeType: fileMime }, createPluginUI(pluginName));
-  } catch (e) {
-    console.error('Plugin script error:', e);
-  }
-}
-
-
 function initPluginToggles() {
   document.querySelectorAll<HTMLElement>('.plugin-item-header').forEach(header => {
     if ((header as any)._toggleInited) return;
@@ -579,9 +418,6 @@ function initPluginToggles() {
       const item = header.closest('.plugin-item');
       if (!item) return;
       item.classList.toggle('expanded');
-      if (item.classList.contains('expanded')) {
-        initTomlEditors();
-      }
     });
   });
 }

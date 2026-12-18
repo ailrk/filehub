@@ -462,49 +462,38 @@ is in `js/workspace/` and `noodleos/core/NoodleOS/WorkspaceDoc.hs`, if you're cu
 
 ## Plugins
 
-### TOML plugins
+A plugin is JavaScript that the page runs. Put it in a file and load it with `plugin_js`
+or `--plugin-js`, or add it in Settings → Plugins → Add plugin (kept in the state file).
+A plugin registers itself, and says what it adds:
 
-The simplest plugins are menu entries that open a URL or run a short script. They go in
-a config file, or in the Settings window:
+```js
+window.noodleos.registerPlugin({
+  name: 'Photopea',
+  description: 'Edit images in Photopea',   // shown in Settings → Plugins
 
-```toml
-[[plugin]]
-name = "Photopea"
-description = "Edit images in Photopea"   # optional, shown in Settings → Plugins
+  // In the menu of every image
+  contextMenu: [{ mime: 'image', label: 'Edit in Photopea', url: 'https://www.photopea.com#src={share_url}' }],
 
-# In the menu of every image
-[[plugin.context_menu]]
-mime  = "image"
-label = "Edit in Photopea"
-url   = "https://www.photopea.com#src={share_url}"
+  // A button in the top bar while a single PDF is selected
+  toolbar: [{ mime: 'application/pdf', label: 'Word count', script: (file, ui) => ui.notify(file.fileName) }],
 
-# A button in the top bar when a single PDF is selected
-[[plugin.toolbar]]
-mime  = "application/pdf"
-label = "Print"
-url   = "https://example.com/print?file={share_url}"
+  // What opening a matching file does, instead of the built-in viewer
+  viewer: [{ mime: 'application/zip', script: (file, ui) => { /* open a window, list what's in it */ } }],
 
-# An icon on the Home desktop
-[[plugin.desktop]]
-label  = "Hello"
-icon   = "bx-wrench"
-script = "function run(_, ui) { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); }"
+  // An icon on the Home desktop
+  desktop: { label: 'Hello', icon: 'bx-wrench', run: (ui) => { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); } },
+});
 ```
 
-`mime` matches by prefix (`image` matches `image/png`). An empty `mime` puts the entry in
-the menu you get by right-clicking empty space. URLs can use `{file_path}`, `{file_name}`,
-`{mime_type}` and `{share_url}`. `{share_url}` is a public share link to the file, so the
-other site can download it; noodleOS reuses an existing link, or asks you before creating
-one. `[[plugin.viewer]]` opens matching files with your URL or script instead of the
-built-in viewer. Icons are [Boxicons](https://boxicons.com) class names.
+`mime` matches by prefix (`image` matches `image/png`). An empty `mime` puts a menu entry in
+the menu you get by right-clicking empty space. An entry runs its `script`, called with the
+file (`filePath`, `fileName`, `mimeType`) and `ui` (below), or opens its `url`. URLs can use
+`{file_path}`, `{file_name}`, `{mime_type}` and `{share_url}`. `{share_url}` is a public
+share link to the file, so the other site can download it; noodleOS reuses an existing link,
+or asks you before creating one. Icons are [Boxicons](https://boxicons.com) class names.
 
-### JavaScript plugins
-
-For anything bigger, write a JavaScript file and load it with `plugin_js` or
-`--plugin-js`, or add it in Settings → Plugins → Add a plugin → JavaScript (kept in the
-state file). A plugin registers itself, and can add menu entries, a desktop tool, or a
-**node**: a window with inputs and an output that you connect to other nodes by dragging
-a cable between them, for example a text box feeding a word counter.
+A plugin can also be a **node**: a window with inputs and an output that you connect to
+other nodes by dragging a cable between them, for example a text box feeding a word counter.
 
 ```js
 window.noodleos.registerPlugin({
@@ -597,7 +586,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 }
 ```
 
-`extraConfigs` adds more TOML files, and `plugins` declares TOML plugins in Nix.
+`extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
 `backendPlugins` declares [backend plugins](#backend-plugins), and `gdrive.enable` with
 `gdrive.targets` adds [Google Drive](#google-drive). `nix build .#noodleos-gdrive` builds the
 Drive plugin on its own.

@@ -18,7 +18,6 @@ import Data.ClientPath (AbsPath(..), ClientPath(..), Root(..))
 import Data.File (File(..), FileType(..), IsLink(..))
 import NoodleOS.SharedLink (SharedLink(..), SharedLinkHash(..))
 import NoodleOS.Locale (Locale(..))
-import NoodleOS.Plugin (StaticPlugin)
 import NoodleOS.Session (TargetSessionData(..), TargetView(..), Selected(..), Layout(..), ControlPanelState(..))
 import NoodleOS.Sort (SortFileBy(..))
 import NoodleOS.Template (TemplateContext(..))
@@ -147,6 +146,5 @@ mkBenchCtxWith lay = do
     , root             = Root (AbsPath "/bench")
     , needsSetup       = False
     , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
-    , plugins          = ([] :: [StaticPlugin])
     , pluginJsFiles    = []
     }

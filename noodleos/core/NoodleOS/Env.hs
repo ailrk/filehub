@@ -32,7 +32,7 @@ import Target.Types (AnyTarget, TargetId)
 import Control.Handle.Cache (Cache)
 import Control.Handle.LockManager (LockManager)
 import NoodleOS.History (History, HasHistory(..))
-import NoodleOS.Plugin (StaticPlugin, PluginJsFile, JsPluginSource, addedJsFile)
+import NoodleOS.Plugin (PluginJsFile, JsPluginSource, addedJsFile)
 import NoodleOS.RateLimit (RateLimiters)
 
 
@@ -89,12 +89,6 @@ data Env = Env
   , customThemeLight  :: Maybe CustomTheme
     -- global operation history (capped at 500 entries)
   , history           :: History
-    -- Plugins from the static config (immutable after startup).
-  , basePlugins       :: [StaticPlugin]
-    -- Every plugin: the config's and those added in Settings; updated without restart.
-  , plugins           :: TVar [StaticPlugin]
-    -- The plugins added in Settings (kept in the state file).
-  , addedPlugins    :: TVar [StaticPlugin]
     -- JavaScript plugins added in Settings (kept in the state file).
   , addedJsPlugins    :: TVar [JsPluginSource]
     -- Backend plugins noodleOS started ([[backend_plugin]]): more target types.

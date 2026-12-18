@@ -137,7 +137,6 @@ entries files = mconcat <$> traverse entry files
 entry :: FileInfo -> Template (Html ())
 entry file = do
   root                  <- asks (.root)
-  plugins               <- asks (.plugins)
   selected              <- asks (.selected)
 
   let fileName = txt_pack (coerce takeFileName file.path)
@@ -166,7 +165,7 @@ entry file = do
         span_ [class_ "file-meta mobile "] do
           modifiedDateElement file
           sizeElement file
-        `with` Template.open plugins root clientPath file
+        `with` Template.open clientPath file
         `with` [ class_ "entry-preview " ]
       `with` [ case file.isLink of
                  Link       -> class_ "symlink "

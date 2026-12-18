@@ -12,7 +12,7 @@ module NoodleOS.Config
 import NoodleOS.Prelude
 import NoodleOS.Auth.Types qualified as Auth.OIDC
 import NoodleOS.Locale (Locale (..))
-import NoodleOS.Plugin (StaticPlugins, JsPluginSource)
+import NoodleOS.Plugin (JsPluginSource)
 import NoodleOS.Sidecar.Client (PluginConfig)
 import NoodleOS.Theme (Theme (..), CustomTheme)
 import Text.Toml (TomlTable)
@@ -29,7 +29,6 @@ data Config f = Config
   , customThemeLight      :: f (Maybe CustomThemeLight)
   , targets               :: Targets
   , oidcAuthProviders     :: OidcAuthProviders
-  , plugins               :: StaticPlugins
   , pluginJsFiles         :: [FilePath]
   , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs noodleOS starts (config files only)
@@ -68,7 +67,6 @@ instance Semigroup (Config Maybe) where
     , customThemeLight      = b.customThemeLight <|> a.customThemeLight
     , targets               = a.targets <> b.targets
     , oidcAuthProviders     = a.oidcAuthProviders <> b.oidcAuthProviders
-    , plugins               = a.plugins <> b.plugins
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
@@ -79,7 +77,7 @@ instance Semigroup (Config Maybe) where
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty mempty [] [] [] [] Nothing Nothing Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty [] [] [] [] Nothing Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -94,7 +92,6 @@ merge cfg1 cfg2 = do
   let customThemeLight     = (join cfg2.customThemeLight <|> join cfg1.customThemeLight)
   let targets              = mconcat [cfg1.targets, cfg2.targets]
   let oidcAuthProviders    = mconcat [cfg1.oidcAuthProviders , cfg2.oidcAuthProviders]
-  let plugins              = mconcat [cfg1.plugins, cfg2.plugins]
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   let backendPlugins       = cfg1.backendPlugins <> cfg2.backendPlugins
@@ -112,7 +109,6 @@ merge cfg1 cfg2 = do
       , customThemeLight      = Identity customThemeLight
       , targets               = targets
       , oidcAuthProviders     = oidcAuthProviders
-      , plugins               = plugins
       , pluginJsFiles         = pluginJsFiles
       , jsPlugins             = jsPlugins
       , backendPlugins        = backendPlugins

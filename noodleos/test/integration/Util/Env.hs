@@ -50,8 +50,6 @@ defaultEnv = do
   history        <- History.newHistory store.history
   themeVar       <- newTVarIO Dark
   localeVar      <- newTVarIO EN
-  pluginsVar     <- newTVarIO []
-  addedPluginsVar  <- newTVarIO []
   addedJsVar     <- newTVarIO []
   addedTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
@@ -86,9 +84,6 @@ defaultEnv = do
           , lockManager       = lockManager
           , activeUsers       = activeUserPool
           , history           = history
-          , basePlugins       = []
-          , plugins           = pluginsVar
-          , addedPlugins    = addedPluginsVar
           , addedJsPlugins    = addedJsVar
           , backendPlugins    = []
           , authPlugins       = []

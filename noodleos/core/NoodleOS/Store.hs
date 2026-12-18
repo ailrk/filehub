@@ -29,7 +29,6 @@ import Data.Aeson.Types (parseEither)
 data CollectionName
   = Settings       -- ^ theme, locale: key → value
   | Targets        -- ^ targets added in Settings: id → { type, toml }
-  | TomlPlugins    -- ^ TOML plugins added in Settings: name → { position, toml }
   | JsPlugins      -- ^ JS plugins added in Settings: name → { position, source }
   | Sessions       -- ^ a hash of the session id → the session's lasting state
   | SharedLinks    -- ^ link hash → link
@@ -44,7 +43,6 @@ collectionTable :: CollectionName -> Text
 collectionTable = \case
   Settings    -> "settings"
   Targets     -> "targets"
-  TomlPlugins -> "toml_plugins"
   JsPlugins   -> "js_plugins"
   Sessions    -> "sessions"
   SharedLinks -> "shared_links"

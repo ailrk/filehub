@@ -1,11 +1,12 @@
 /*
  * Running plugins, and the plugins' entries as the desktop sees them.
  *
- * Plugins come from two places: TOML config (`noodleosPlugins`, sent with the
- * page) and JS files (`window.noodleos._jsPlugins`). Each entry says what it
- * acts on:
+ * Plugins are JavaScript that registered itself (`window.noodleos._jsPlugins`).
+ * Each entry says what it acts on:
  *
- *   - a file entry (mime = "image/", ...): in the menu of a matching file
+ *   - a file entry (mime = "image/", ...): in the menu of a matching file, or
+ *     in the toolbar while one is selected
+ *   - a viewer entry: what opening a matching file does, instead of ours
  *   - a space entry (mime = ""): in the menu of an empty spot; it isn't about
  *     any file. Node plugins are always space entries.
  *   - a desktop tool: an icon on the Home desktop. It has one instance: a
@@ -17,9 +18,6 @@ import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as PluginLog from '../pluginLog.js';
 const NO_FILE = { filePath: '', fileName: '', mimeType: '' };
-export function tomlPlugins() {
-    return (typeof noodleosPlugins !== 'undefined' && noodleosPlugins) ? noodleosPlugins : [];
-}
 export function jsPlugins() {
     return window.noodleos?._jsPlugins ?? [];
 }
@@ -31,12 +29,6 @@ export function menuEntries(file) {
     const matches = (mime) => file ? mime !== '' && file.mimeType.startsWith(mime) : mime === '';
     const params = file ?? NO_FILE;
     const out = [];
-    for (const plugin of tomlPlugins()) {
-        for (const e of plugin.contextMenu) {
-            if (matches(e.mime))
-                out.push({ label: e.label, icon: 'bx-link-external', isNode: false, run: () => runAction(plugin.name, e.action, params) });
-        }
-    }
     for (const plugin of jsPlugins()) {
         for (const e of plugin.contextMenu ?? []) {
             if (matches(e.mime))
@@ -51,15 +43,24 @@ export function menuEntries(file) {
     }
     return out;
 }
+/** The toolbar buttons for the selected file. */
+export function toolbarEntries(file) {
+    return jsPlugins().flatMap(plugin => (plugin.toolbar ?? [])
+        .filter(e => file.mimeType.startsWith(e.mime))
+        .map(e => ({ label: e.label ?? plugin.name, icon: 'bx-link-external', isNode: false, run: () => runJsEntry(plugin.name, e, file) })));
+}
+/** What opens this file, if a plugin says it does (the first one that does). */
+export function viewerFor(file) {
+    for (const plugin of jsPlugins()) {
+        const e = (plugin.viewer ?? []).find(v => v.mime !== '' && file.mimeType.startsWith(v.mime));
+        if (e)
+            return () => runJsEntry(plugin.name, e, file);
+    }
+    return null;
+}
 /** Every desktop tool declared by a plugin. */
 export function desktopTools() {
     const out = [];
-    for (const plugin of tomlPlugins()) {
-        for (const d of plugin.desktop ?? []) {
-            out.push({ key: `${plugin.name}/${d.label}`, pluginName: plugin.name, label: d.label, icon: d.icon,
-                run: () => runAction(plugin.name, d.action, NO_FILE) });
-        }
-    }
     for (const plugin of jsPlugins()) {
         const d = plugin.desktop;
         if (!d)
@@ -83,12 +84,6 @@ export function launchTool(tool) {
         tool.run();
 }
 // ---------------------------------------------------------------------------
-export function runAction(pluginName, action, params) {
-    if (action.type === 'script')
-        runScript(pluginName, action.value, params);
-    else
-        openUrl(action.value, params);
-}
 /** A {share_url} needs a public link to the file: reuse one, or ask to create it. */
 function openUrl(template, params) {
     if (template.includes('{share_url}') && params.filePath)
@@ -120,8 +115,6 @@ function runJsEntry(pluginName, e, params) {
     const script = e.script;
     if (typeof script === 'function')
         PluginLog.guard(pluginName, () => script(params, createPluginUI(pluginName)));
-    else if (typeof e.script === 'string')
-        runScript(pluginName, e.script, params);
     else if (e.url)
         openUrl(e.url, params);
 }
@@ -132,16 +125,7 @@ function runNode(pluginName) {
     const { inputs, output } = NodeGraph.preparePorts(pluginName, def);
     PluginLog.guard(pluginName, () => def.run(inputs, output, createPluginUI(pluginName)));
 }
-/** A TOML script defines `run(params, ui)`. */
-export function runScript(pluginName, script, params) {
-    PluginLog.guard(pluginName, () => {
-        const run = new Function(script + '\nreturn run;')();
-        if (typeof run !== 'function')
-            throw new Error('the script must define a function named "run"');
-        return run(params, createPluginUI(pluginName));
-    });
-}
-export function substituteUrl(template, params, shareUrl) {
+function substituteUrl(template, params, shareUrl) {
     const downloadUrl = `${window.location.origin}/download?file=${encodeURIComponent(params.filePath)}`;
     return template
         .replace(/\{download_url\}/g, encodeURIComponent(downloadUrl))
