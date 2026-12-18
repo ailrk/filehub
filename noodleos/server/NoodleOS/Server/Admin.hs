@@ -7,7 +7,10 @@ module NoodleOS.Server.Admin
   , adminPutUser
   , adminDeleteUser
   , adminLogoutUser
+  , adminPutRoom
+  , adminDeleteRoom
   , adminSetRoom
+  , adminDeclineRoomRequest
   ) where
 
 import NoodleOS.Prelude
@@ -15,7 +18,7 @@ import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
-import NoodleOS.Room (roomName, setRoom)
+import NoodleOS.Room (forgetRequest, moveTo, removeRoom, roomName, saveRoom)
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
 import NoodleOS.Auth.Plugin (AuthManifest(..))
@@ -43,6 +46,7 @@ adminState sessionId _ = do
   env     <- ask
   users   <- readTVarIO env.users
   targets <- readTVarIO env.targets
+  rooms   <- readTVarIO env.rooms
   let shown s = object [ "browser" .= s.browser, "device" .= s.device, "address" .= s.address
                        , "lastSeen" .= s.lastSeen, "current" .= s.current ]
   -- Where each user is signed in right now.
@@ -62,6 +66,8 @@ adminState sessionId _ = do
                  , "location" .= maybe "" (.location) (targetDisplay t) ]
         | (tid, t) <- targets, not (isHome t) ]
     , "rights" .= map rightName [minBound .. maxBound]
+    -- What each room grants those in it (who is in which: NoodleOS.Server.People).
+    , "rooms" .= [ object [ "name" .= name, "grants" .= grants ] | (name, grants) <- map_toList rooms ]
     ]
 
 
@@ -123,8 +129,6 @@ adminPutUser sessionId login body = do
   when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)
   adminState sessionId login
   where
-    bad :: String -> NoodleOS a
-    bad msg = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack msg)) })
     parser = withObject "user" \o -> do
       uid      <- o .:? "id"
       name     <- fromMaybe "" <$> o .:? "name"
@@ -145,21 +149,51 @@ adminDeleteUser key sessionId login = do
   when (Users.isLastAdmin users aid) do
     throwIO (HTTPError err400 { errBody = "This is the only admin: make someone else an admin first" })
   Users.removeUser aid
-  setRoom aid Nothing
+  moveTo aid Nothing
   adminState sessionId login
 
 
--- | Put someone in a room without their asking (a new name makes one), or
--- with no name, take them out of theirs. Their open tabs load it at once.
+-- | Make a room, or change what one grants: those in it may do that, besides
+-- what they may do anyway.
+adminPutRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
+adminPutRoom sessionId login body = do
+  requireAdmin sessionId
+  (raw, grants) <- either (const (bad "Bad request")) pure
+    (parseEither (withObject "room" \o -> (,) <$> o .: "name" <*> (fromMaybe [] <$> o .:? "grants")) body)
+  name <- maybe (bad "A room needs a name, of at most 64 characters") pure (roomName raw)
+  saveRoom name grants
+  adminState sessionId login
+
+
+-- | A room goes, with what was on it: everyone in it is back on their own desktop.
+adminDeleteRoom :: Text -> SessionId -> ConfirmLogin -> NoodleOS Value
+adminDeleteRoom name sessionId login = do
+  requireAdmin sessionId
+  removeRoom name
+  adminState sessionId login
+
+
+-- | Put someone in a room, asked or not, or with no room, take them out of
+-- theirs. Their open tabs load it at once.
 adminSetRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 adminSetRoom sessionId login body = do
   requireAdmin sessionId
-  (key, asked) <- either (const (throwIO (HTTPError err400 { errBody = "Bad request" }))) pure
+  env <- ask
+  (key, room) <- either (const (bad "Bad request")) pure
     (parseEither (withObject "room" \o -> (,) <$> o .: "id" <*> o .:? "room") body)
-  aid  <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
-  room <- for asked \raw ->
-    maybe (throwIO (HTTPError err400 { errBody = "A room needs a name, of at most 64 characters" })) pure (roomName raw)
-  setRoom aid room
+  aid   <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  rooms <- readTVarIO env.rooms
+  when (maybe False (`map_notMember` rooms) room) (throwIO (HTTPError err404 { errBody = "There's no such room" }))
+  moveTo aid room
+  adminState sessionId login
+
+
+-- | Turn away someone who asked to join a room (letting them in is `adminSetRoom`).
+adminDeclineRoomRequest :: Text -> SessionId -> ConfirmLogin -> NoodleOS Value
+adminDeclineRoomRequest key sessionId login = do
+  requireAdmin sessionId
+  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  forgetRequest aid
   adminState sessionId login
 
 
@@ -170,6 +204,10 @@ adminLogoutUser key sessionId login = do
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   endSessionsOf aid
   adminState sessionId login
+
+
+bad :: String -> NoodleOS a
+bad msg = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack msg)) })
 
 
 data UserForm = UserForm

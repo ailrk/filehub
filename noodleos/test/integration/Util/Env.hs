@@ -56,6 +56,7 @@ defaultEnv = do
   presenceVar    <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
+  roomMembersVar <- newTVarIO mempty
   roomRequestsVar <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
@@ -97,6 +98,7 @@ defaultEnv = do
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
           , rooms             = roomsVar
+          , roomMembers       = roomMembersVar
           , roomRequests      = roomRequestsVar
           }
   pure env

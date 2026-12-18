@@ -318,7 +318,7 @@ spec = describe "Access" do
     workspacesOf <$> get ben `shouldReturn` []
     own <- docOf <$> get ann
     -- Ann and Ben in one room: the same document, another than either's own.
-    run env (Room.setRoom (idOf "ann") (Just "family") >> Room.setRoom (idOf "ben") (Just "family"))
+    run env (Room.moveTo (idOf "ann") (Just "family") >> Room.moveTo (idOf "ben") (Just "family"))
     shared <- docOf <$> get ann
     (shared == own, shared) `shouldBe` (False, shared)
     docOf <$> get ben `shouldReturn` shared
@@ -340,58 +340,75 @@ spec = describe "Access" do
     namesIn <$> at ben "t-ben" `shouldReturn` ["Signed-in user", "Signed-in user"]
     length . namesIn <$> at cleo "t-cleo" `shouldReturn` 1
     -- Taken off it: back on her own, as she left it.
-    run env (Room.setRoom (idOf "ann") Nothing)
+    run env (Room.moveTo (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
 
-  it "rooms: the first one in makes it, the rest ask and are let in by someone there" do
-    (env, _) <- setup
+  it "rooms: an admin makes them and lets people in; whoever is in one may do what it grants" do
+    (env, admin) <- setup
+    boss <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
     ann  <- sessionOf env "ann"  []
-    ben  <- sessionOf env "ben"  []
-    cleo <- sessionOf env "cleo" []
+    ben  <- sessionOf env "ben"  [("/private", [List])]
     let idOf = Users.passwordUserId
         key  = authIdKey . idOf
-        goTo sid room = run env (People.putRoom sid ConfirmLogin (Aeson.object [ "room" Aeson..= (room :: Maybe Text) ]))
-        answer sid who admit = runNoodleOS env (People.answerRoomRequest sid ConfirmLogin
-          (Aeson.object [ "id" Aeson..= key who, "admit" Aeson..= (admit :: Bool) ]))
-        roomOf who = map_lookup (idOf who) <$> readTVarIO env.rooms
+        goTo sid room = runNoodleOS env (People.putRoom sid ConfirmLogin (Aeson.object [ "room" Aeson..= (room :: Maybe Text) ]))
+        makeRoom sid name grants = runNoodleOS env (Admin.adminPutRoom sid ConfirmLogin
+          (Aeson.object [ "name" Aeson..= (name :: Text), "grants" Aeson..= (grants :: [Grant]) ]))
+        letIn sid who room = runNoodleOS env (Admin.adminSetRoom sid ConfirmLogin
+          (Aeson.object [ "id" Aeson..= key who, "room" Aeson..= (room :: Maybe Text) ]))
+        refused = \case { Left (NoodleOSError PermissionDenied _) -> True; Left (HTTPError _) -> True; _ -> False }
+        roomOf who = map_lookup (idOf who) <$> readTVarIO env.roomMembers
         asking v = sort [ r | Aeson.Object o <- [v], Just (Aeson.Array rs) <- [KeyMap.lookup "requests" o]
                             , Aeson.Object q <- toList rs, Just (Aeson.String r) <- [KeyMap.lookup "id" q] ]
-        docOf v = case v of { Aeson.Object o -> KeyMap.lookup "doc" o; _ -> Nothing }
-        workspace sid = run env (Workspace.getWorkspaceState sid ConfirmLogin)
-    -- Ann names a room nobody is in: it's hers.
-    _ <- goTo ann (Just " den ")
+        sees sid = do
+          st <- storageOf env sid
+          either (const []) (sort . map (.path)) <$> runNoodleOS env (st.ls (AbsPath root))
+        docs = Grant { target = tid, path = "docs", rights = Set.fromList [List, Read] }
+    -- Only an admin makes a room; nobody goes to one that isn't there.
+    refused <$> makeRoom ann "den" [docs] `shouldReturn` True
+    refused <$> goTo ann (Just "den") `shouldReturn` True
+    Right _ <- makeRoom boss " den " [docs]
+    -- Ann asks: she isn't in, and sees nothing more. The admin sees her asking; Ben doesn't.
+    Right seenByAnn <- goTo ann (Just "den")
+    asking seenByAnn `shouldBe` [key "ann"]
+    roomOf "ann" `shouldReturn` Nothing
+    sees ann `shouldReturn` []
+    asking <$> run env (People.peopleState boss ConfirmLogin) `shouldReturn` [key "ann"]
+    asking <$> run env (People.peopleState ben ConfirmLogin) `shouldReturn` []
+    -- Nobody lets themselves or a friend in: that's the admin's.
+    refused <$> letIn ann "ann" (Just "den") `shouldReturn` True
+    refused <$> letIn ben "ann" (Just "den") `shouldReturn` True
+    roomOf "ann" `shouldReturn` Nothing
+    -- Let in: she has what the room grants. Ben, put in too, has that besides his own.
+    Right _ <- letIn boss "ann" (Just "den")
     roomOf "ann" `shouldReturn` Just "den"
-    -- Ben names the same one: he's asking, not in. Ann sees that; Cleo, outside, doesn't.
-    seenByBen <- goTo ben (Just "den")
-    roomOf "ben" `shouldReturn` Nothing
-    asking seenByBen `shouldBe` [key "ben"]
-    asking <$> run env (People.peopleState ann ConfirmLogin) `shouldReturn` [key "ben"]
-    asking <$> run env (People.peopleState cleo ConfirmLogin) `shouldReturn` []
-    -- Cleo isn't in the room: she can't let him in. Ann can.
-    answer cleo "ben" True >>= \case
-      Left (HTTPError _) -> pure ()
-      other -> expectationFailure ("someone outside the room answered: " <> either show (const "accepted") other)
-    roomOf "ben" `shouldReturn` Nothing
-    Right _ <- answer ann "ben" True
-    roomOf "ben" `shouldReturn` Just "den"
-    (==) <$> (docOf <$> workspace ann) <*> (docOf <$> workspace ben) `shouldReturn` True
-    -- Turned away: the request is gone, and Cleo is where she was.
-    _ <- goTo cleo (Just "den")
-    Right _ <- answer ben "cleo" False
-    roomOf "cleo" `shouldReturn` Nothing
-    asking <$> run env (People.peopleState ann ConfirmLogin) `shouldReturn` []
-    -- The last one out: the room is gone with what was on it. The name is free again, and starts empty.
+    asking <$> run env (People.peopleState boss ConfirmLogin) `shouldReturn` []
+    sees ann `shouldReturn` [AbsPath (root <> "docs")]
+    Right _ <- letIn boss "ben" (Just "den")
+    sees ben `shouldReturn` [AbsPath (root <> "docs"), AbsPath (root <> "private")]
+    -- What the room grants changes for those in it, at once.
+    Right _ <- makeRoom boss "den" []
+    sees ann `shouldReturn` []
+    Right _ <- makeRoom boss "den" [docs]
+    -- Out of the room, out of its grants.
+    Right _ <- goTo ann Nothing
+    roomOf "ann" `shouldReturn` Nothing
+    sees ann `shouldReturn` []
+    -- The room removed: Ben is back on his own, with his own grants only, and what was on the room's desktop is gone.
     let reg v = Aeson.object [ "value" Aeson..= v, "stamp" Aeson..= Aeson.object
           [ "wall" Aeson..= (1 :: Int), "counter" Aeson..= (0 :: Int), "replica" Aeson..= ("r" :: Text) ] ]
         plans = Aeson.object [ "version" Aeson..= (2 :: Int), "workspaces" Aeson..= Aeson.object
           [ "plans" Aeson..= Aeson.object [ "alive" Aeson..= reg (Aeson.Bool True), "name" Aeson..= reg (Aeson.String "plans") ] ] ]
         stateOf v = case v of { Aeson.Object o -> KeyMap.lookup "state" o; _ -> Nothing }
-    _ <- run env (Workspace.putWorkspaceState ann ConfirmLogin Nothing plans)
-    _ <- goTo ann Nothing
-    _ <- goTo ben Nothing
-    _ <- goTo cleo (Just "den")
-    roomOf "cleo" `shouldReturn` Just "den"
-    stateOf <$> workspace cleo `shouldReturn` Just Aeson.Null
+    _ <- run env (Workspace.putWorkspaceState ben ConfirmLogin Nothing plans)
+    _ <- run env (Admin.adminDeleteRoom "den" boss ConfirmLogin)
+    roomOf "ben" `shouldReturn` Nothing
+    sees ben `shouldReturn` [AbsPath (root <> "private")]
+    Right _ <- makeRoom boss "den" []
+    Right _ <- letIn boss "ben" (Just "den")
+    stateOf <$> run env (Workspace.getWorkspaceState ben ConfirmLogin) `shouldReturn` Just Aeson.Null
 
   it "one name, one person: a new user can't take a name someone has" do
     (env, admin) <- setup

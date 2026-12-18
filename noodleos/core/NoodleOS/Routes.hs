@@ -622,17 +622,9 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Get '[JSON] Aeson.Value
 
-  -- Go to a room (made if nobody's in it, asked if someone is), or leave.
+  -- Go to a room (an admin walks in, anyone else asks), or leave.
   , putRoom               :: mode
                           :- "room"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> ReqBody '[JSON] Aeson.Value
-                          :> Put '[JSON] Aeson.Value
-
-  -- Let someone who asked into the room, or turn them away.
-  , answerRoomRequest     :: mode
-                          :- "room" :> "requests"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> ReqBody '[JSON] Aeson.Value
@@ -654,6 +646,27 @@ data Api mode = Api
 
   , adminDeleteUser       :: mode
                           :- "admin" :> "users" :> Capture "id" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[JSON] Aeson.Value
+
+  -- Make a room, or change what it grants.
+  , adminPutRoom          :: mode
+                          :- "admin" :> "rooms"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Put '[JSON] Aeson.Value
+
+  , adminDeleteRoom       :: mode
+                          :- "admin" :> "rooms" :> Capture "name" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[JSON] Aeson.Value
+
+  -- Turn away someone who asked to join a room.
+  , adminDeclineRoomRequest :: mode
+                          :- "admin" :> "room" :> "requests" :> Capture "id" Text
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value

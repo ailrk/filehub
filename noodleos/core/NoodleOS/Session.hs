@@ -119,7 +119,8 @@ import Prelude hiding (read, readFile, writeFile)
 import Target.Types (AnyTarget(..), HasTargetId(..), Home, TargetId, handleTarget, targetHandler)
 import NoodleOS.Notification.Notifier (newNotifier)
 import NoodleOS.ActiveUser qualified as ActiveUser
-import NoodleOS.Access (Access(..), Users, accessFor, denied, guardStorage, isAdmin)
+import NoodleOS.Access (Access(..), denied, guardStorage, isAdmin)
+import NoodleOS.Room qualified as Room
 import NoodleOS.Env qualified as Env
 import NoodleOS.UsersPlugin (usersPluginFile)
 import NoodleOS.Plugin (PluginJsFile)
@@ -419,15 +420,10 @@ fromClientPathChecked root@(Root (AbsPath r)) cp = do
 getTarget :: HasTargetId t => Env -> Session -> t -> STM TargetView
 getTarget env s t = do
   targets <- readTVar env.targets
-  users   <- readTVar env.users
-  let targetId    = getTargetId t
-      mTargetView = do
-        targetSessionData <- map_lookup targetId s.targets
-        target            <- lookup targetId targets
-        pure (TargetView target (withAccess env users s target targetSessionData))
-  case mTargetView of
-    Just tv -> pure tv
-    Nothing -> throwSTM (NoodleOSError InvalidSession "Invalid session")
+  let targetId = getTargetId t
+  case (,) <$> lookup targetId targets <*> map_lookup targetId s.targets of
+    Just (target, targetData) -> TargetView target <$> withAccess env s target targetData
+    Nothing                   -> throwSTM (NoodleOSError InvalidSession "Invalid session")
 
 
 getDisplay :: Session -> STM Display
@@ -461,22 +457,17 @@ getControlPanelState AllSelected { count } s = do
 getTargetViews :: Env -> Session -> STM [TargetView]
 getTargetViews env s = do
   targets <- readTVar env.targets
-  users   <- readTVar env.users
-  let tvs = flip mapMaybe targets \(targetId, target) ->
-              case map_lookup targetId s.targets of
-                Just targetData ->
-                  let td = withAccess env users s target targetData
-                  -- A target the user holds no grant in isn't shown at all.
-                  in if td.access == Only [] && not (isHome target) then Nothing else pure (TargetView target td)
-                Nothing         -> Nothing
-  pure tvs
+  views   <- for [ (target, td) | (targetId, target) <- targets, Just td <- [map_lookup targetId s.targets] ] \(target, td) ->
+    TargetView target <$> withAccess env s target td
+  -- A target the user holds no grant in isn't shown at all.
+  pure [ v | v@(TargetView target td) <- views, td.access /= Only [] || isHome target ]
 
 
 -- | The session's access to a target, put in its view.
-withAccess :: Env -> Users -> Session -> AnyTarget -> TargetSessionData -> TargetSessionData
-withAccess env users s target td =
-  td { access = if isHome target then Everything
-                else accessFor (Env.hasNoLogin env) users s.authId (getTargetId target) (targetRoot target) }
+withAccess :: Env -> Session -> AnyTarget -> TargetSessionData -> STM TargetSessionData
+withAccess env s target td
+  | isHome target = pure td { access = Everything }
+  | otherwise     = (\access -> td { access }) <$> Room.accessOf env s.authId (getTargetId target) (targetRoot target)
 
 
 isHome :: AnyTarget -> Bool

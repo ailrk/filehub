@@ -98,6 +98,11 @@ migrations =
   , [ "ALTER TABLE desktops RENAME TO rooms" ]
     -- Plugins are JavaScript only.
   , [ "DROP TABLE toml_plugins" ]
+    -- A room is more than a name people share: it's kept, with what it grants.
+  , [ "ALTER TABLE rooms RENAME TO room_members"
+    , table Rooms
+    , "INSERT INTO rooms (key, value, updated) SELECT DISTINCT json_extract(value, '$'), '{\"grants\":[]}', strftime('%s', 'now') FROM room_members"
+    ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

@@ -34,8 +34,8 @@ import NoodleOS.History (Operation(..), recordHistory)
 import NoodleOS.Monad
 import NoodleOS.Session (SessionId(..), Session(..), TargetView(..), TargetSessionData(..), targetStorageOf, targetRoot, fromClientPathChecked, withSession, modifySession, getRoot, getTarget)
 import Data.Set qualified as Set
-import NoodleOS.Access (Access(..), Right(..), accessFor, allows, denied, guardStorage)
-import NoodleOS.Env (hasNoLogin)
+import NoodleOS.Access (Access(..), Right(..), allows, denied, guardStorage)
+import NoodleOS.Room qualified as Room
 import Control.Monad (filterM)
 import NoodleOS.Server.Util (withQueryParam, contentDisposition)
 import Target.Types (AnyTarget, TargetId)
@@ -194,12 +194,11 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
 -- link stops working.
 linkStorage :: SharedLink -> AnyTarget -> NoodleOS (Storage NoodleOS)
 linkStorage link target = do
-  env   <- ask
-  users <- readTVarIO env.users
-  let scope  = Only [(link.file.path, Set.fromList [List, Read])]
-      makers = case link.creator of
-        Nothing  -> Everything
-        Just aid -> accessFor (hasNoLogin env) users (Just aid) link.targetId (targetRoot target)
+  env    <- ask
+  makers <- case link.creator of
+    Nothing  -> pure Everything
+    Just aid -> atomically (Room.accessOf env (Just aid) link.targetId (targetRoot target))
+  let scope = Only [(link.file.path, Set.fromList [List, Read])]
   unless (allows makers Share link.file.path) do
     throwIO (HTTPError err403 { errBody = "This link no longer works: whoever made it may not share this any more" })
   guardStorage scope . guardStorage makers <$> targetStorageOf target

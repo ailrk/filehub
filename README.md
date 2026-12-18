@@ -362,7 +362,8 @@ here (with a search) and the rooms (see [The desktop](#the-desktop)). For an adm
 where users are added, made admins, and given what each may do. Users and their grants are
 kept in the state file.
 
-A user can do nothing until granted something. A grant names a target, a folder in it, and
+A user can do nothing until granted something, or let into a room that grants it (see
+[The desktop](#the-desktop)). A grant names a target, a folder in it, and
 rights that hold there and below:
 
 | Right | Allows |
@@ -442,13 +443,12 @@ window's title bar has a small badge saying whether it's local to the tab, synce
 offline and catching up.
 
 Everyone has a desktop of their own. People can also share one, in a **room** (the Users
-tool, under Rooms). Name a new room and you're in it; to join one that exists you ask, and
-someone already in it lets you in. Everyone in a room has the same windows, Home and
-workspaces, changing live for all of them. What's open in a room is open to everyone in it,
-a file's text in the editor included, whatever their own grants: let in only people who may
-see the same things. Leave, and you're back on your own desktop as you left it. A room is
-gone, with what was on it, when the last person leaves. An admin can put anyone in a room or
-take them out.
+tool, under Rooms). Everyone in a room has the same windows, Home and workspaces, changing
+live for all of them. A room also grants access: an admin makes the room and says what it
+grants, like a user's own grants, and whoever is in it may do that, besides what they may do
+anyway. So what's pinned or open on the room's desktop is something everyone in it can
+open. Anyone can ask to join a room; an admin lets them in, or puts them there. Leave, and
+you're back on your own desktop as you left it, with your own grants only.
 
 With login configured, you also see who else has the desktop open and where they are. Each
 other person, tab or device is a small coloured circle on the taskbar; hover it for the

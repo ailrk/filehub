@@ -34,13 +34,14 @@ isAdmin open users = \case
   Just aid -> maybe False (.admin) (map_lookup aid users)
 
 
--- | What a session may do in a target.
-accessFor :: Bool -> Users -> Maybe AuthId -> TargetId -> Root -> Access
-accessFor open users mAuth tid root
+-- | What someone may do in a target: by their own grants, and by `shared`,
+-- those of the room they're in (NoodleOS.Room).
+accessFor :: Bool -> Users -> [Grant] -> Maybe AuthId -> TargetId -> Root -> Access
+accessFor open users shared mAuth tid root
   | isAdmin open users mAuth = Everything
   | otherwise = Only
       [ (fromClientPath root (ClientPath g.path), g.rights)
-      | Just aid <- [mAuth], Just u <- [map_lookup aid users], g <- u.grants, g.target == tid ]
+      | Just aid <- [mAuth], Just u <- [map_lookup aid users], g <- u.grants <> shared, g.target == tid ]
 
 
 denied :: String -> NoodleOS a
