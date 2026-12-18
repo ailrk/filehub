@@ -19,6 +19,7 @@ import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room
+import NoodleOS.Server.Presence qualified as Presence
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Session (requireUser)
 import NoodleOS.Server.Util (badRequest)
@@ -27,8 +28,8 @@ import NoodleOS.Types (Env(..), SessionId)
 import Servant (err403, err404, errBody)
 
 
--- | Everyone and where they are, and the rooms one may go to (for an admin,
--- all of them) with who was added to each. Names and rooms only: how someone
+-- | Everyone and the room each is set to, and the rooms one may go to (for
+-- an admin, all of them): who was added to each, and who has it open now. Names and rooms only: how someone
 -- signs in, and what they or a room may do, is for admins.
 peopleState :: SessionId -> ConfirmLogin -> NoodleOS Value
 peopleState sessionId _ = do
@@ -38,7 +39,9 @@ peopleState sessionId _ = do
   (users, rooms, occupants, sessions) <- atomically $ (,,,)
     <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomOccupants <*> readTVar env.sessionPool.pool
   avatars <- readTVarIO env.avatars
+  inside <- map_traverseWithKey (\name _ -> Presence.whoIsOn (Room.roomDocument name)) rooms
   let admin  = isAdmin (hasNoLogin env) users (Just me)
+      keys   = map authIdKey . set_toList
       online = [ aid | s <- map_elems sessions, s.expireDate > now, Just aid <- [s.authId] ]
   pure $ object
     [ "me"    .= authIdKey me
@@ -49,7 +52,7 @@ peopleState sessionId _ = do
                  , "avatar" .= Avatar.urlOf avatars aid ]
         | (aid, u) <- map_toList users ]
     , "rooms" .=
-        [ object [ "name" .= name, "members" .= map authIdKey (set_toList room.members) ]
+        [ object [ "name" .= name, "members" .= keys room.members, "inside" .= keys (map_findWithDefault set_empty name inside) ]
         | (name, room) <- map_toList rooms, admin || set_member me room.members ]
     ]
 

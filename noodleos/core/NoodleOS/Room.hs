@@ -22,6 +22,7 @@ module NoodleOS.Room
   , moveTo
   , accessOf
   , documentOf
+  , roomDocument
   , documentFor
   , sessionsOn
   ) where
@@ -165,8 +166,8 @@ documentOf :: Map AuthId Text -> AuthId -> AuthId
 documentOf occupants aid = maybe aid roomDocument (map_lookup aid occupants)
 
 
--- | The prefix is from when rooms were called shared desktops: it stays, or
--- the rooms there are would lose their documents.
+-- | A room's workspace document. The prefix is from when rooms were called
+-- shared desktops: it stays, or the rooms there are would lose their documents.
 roomDocument :: Text -> AuthId
 roomDocument name = authIdFromText ("desktop:" <> name)
 

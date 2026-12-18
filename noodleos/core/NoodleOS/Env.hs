@@ -124,8 +124,8 @@ data Env = Env
     -- The pictures users uploaded of themselves (NoodleOS.Avatar). Kept in the state file.
   , avatars           :: TVar (Map AuthId Avatar)
     -- Who's in each workspace document right now, by tab: when last heard
-    -- from, and where they are (NoodleOS.Server.Presence). In memory only.
-  , presence          :: TVar (Map AuthId (Map Text (UTCTime, Value)))
+    -- from, who it is, and where they are (NoodleOS.Server.Presence). In memory only.
+  , presence          :: TVar (Map AuthId (Map Text (UTCTime, AuthId, Value)))
   }
 
 

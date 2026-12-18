@@ -207,7 +207,7 @@
         avatar(person.name),
         h('span', { class: 'users-name', title: person.name }, person.name + (person.id === here.me ? ' (you)' : '')),
         person.admin ? h('span', { class: 'users-tag' }, person.root ? 'Root' : 'Admin') : null,
-        person.room ? h('span', { class: 'users-tag', title: 'The room they are in' }, icon('bx-door-open'), person.room) : null,
+        person.room ? h('span', { class: 'users-tag', title: 'The room their desktop is set to' }, icon('bx-door-open'), person.room) : null,
         h('span', { class: 'users-online' + (person.online ? ' is-online' : ''), title: person.online ? 'Signed in now' : 'Not signed in' }));
 
     const peopleTab = () => {
@@ -276,8 +276,10 @@
 
     const roomCard = (room) => {
       const name = room.name;
-      const inside = here.people.filter(p => p.room === name).sort(byName);
-      const added = room.members.map(personOf).filter(Boolean).sort(byName);
+      const people = ids => ids.map(personOf).filter(Boolean).sort(byName);
+      // `inside`: who has the room open right now, not who last went there.
+      const inside = people(room.inside);
+      const added = people(room.members);
       const mine = name === myRoom();
       const takeOut = person => h('button',
         { class: 'btn btn-icon btn-xs', title: `Take ${person.name} out of this room`, 'aria-label': `Take ${person.name} out of this room`,

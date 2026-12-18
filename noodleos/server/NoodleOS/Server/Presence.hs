@@ -6,13 +6,13 @@
 --
 -- It's only for now: kept in memory, never in the state file, and a tab not
 -- heard from for a minute is forgotten.
-module NoodleOS.Server.Presence (putPresence) where
+module NoodleOS.Server.Presence (putPresence, whoIsOn) where
 
 import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (parseEither)
-import NoodleOS.Auth.Types (authIdKey)
+import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
@@ -58,12 +58,12 @@ putPresence sessionId _ body = do
             , "workspace" .= form.workspace, "window" .= form.window ]
       peers <- atomically do
         rooms <- readTVar env.presence
-        let present = map_filter (\(seen, _) -> now `time_diff` seen < forgottenAfter) (map_findWithDefault mempty document rooms)
+        let present = stillThere now (map_findWithDefault mempty document rooms)
             room | form.leave                                              = map_delete form.tab present
                  | map_size present >= mostTabs && map_notMember form.tab present = present
-                 | otherwise                                               = map_insert form.tab (now, here) present
+                 | otherwise                                               = map_insert form.tab (now, aid, here) present
         writeTVar env.presence (if map_null room then map_delete document rooms else map_insert document room rooms)
-        pure (map snd (map_elems room))
+        pure [ shown | (_, _, shown) <- map_elems room ]
       everyone <- sessionsOn document
       for_ everyone \o -> atomically (Notifier.notify o.notifications (PresenceChanged peers))
       pure (object [ "peers" .= peers ])
@@ -74,6 +74,20 @@ putPresence sessionId _ body = do
       window    <- o .:? "window"
       leave     <- fromMaybe False <$> o .:? "leave"
       pure Here { tab, workspace, window, leave }
+
+
+-- | The tabs heard from lately.
+stillThere :: UTCTime -> Map Text (UTCTime, AuthId, Value) -> Map Text (UTCTime, AuthId, Value)
+stillThere now = map_filter \(seen, _, _) -> now `time_diff` seen < forgottenAfter
+
+
+-- | Who has a workspace document open right now.
+whoIsOn :: AuthId -> NoodleOS (Set AuthId)
+whoIsOn document = do
+  env  <- ask
+  now  <- liftIO time_now
+  tabs <- map_findWithDefault mempty document <$> readTVarIO env.presence
+  pure (set_fromList [ aid | (_, aid, _) <- map_elems (stillThere now tabs) ])
 
 
 data Here = Here

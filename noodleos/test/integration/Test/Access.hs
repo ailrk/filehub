@@ -390,6 +390,17 @@ spec = describe "Access" do
     Right _ <- goTo ann (Just "den")
     roomOf "ann" `shouldReturn` Just "den"
     sees ann `shouldReturn` [AbsPath (root <> "docs")]
+    -- Who's in it now goes by who has it open: nobody yet, her once her tab says so, nobody when it closes.
+    let insideDen = run env (People.peopleState boss ConfirmLogin) <&> \v ->
+          [ k | Aeson.Object o <- [v], Just (Aeson.Array rs) <- [KeyMap.lookup "rooms" o], Aeson.Object q <- toList rs
+              , Just (Aeson.Array ks) <- [KeyMap.lookup "inside" q], Aeson.String k <- toList ks ]
+        tabOf sid leave = run env (Presence.putPresence sid ConfirmLogin (Aeson.object
+          [ "tab" Aeson..= ("t-ann" :: Text), "leave" Aeson..= (leave :: Bool) ]))
+    insideDen `shouldReturn` []
+    _ <- tabOf ann False
+    insideDen `shouldReturn` [key "ann"]
+    _ <- tabOf ann True
+    insideDen `shouldReturn` []
     -- Ben, there too, has that besides his own.
     Right _ <- addTo boss "den" "ben"
     Right _ <- goTo ben (Just "den")
