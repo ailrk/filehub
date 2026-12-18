@@ -693,11 +693,14 @@ just test_js                 # frontend tests
 The built JavaScript in `noodleos/data/noodleos` is checked in, because the server embeds it at
 compile time. Run `just buildjs` after changing anything in `js/`.
 
-The server is the `noodleos` package, in `noodleos/`, split into libraries by folder:
-`core` (storage backends, sessions, auth, the state file, routes), `server` (request
-handlers), `templates` (HTML), `utils`, `prelude`, and `lib` (configuration and startup);
-`app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside
-them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
+The server is the `noodleos` package, in `noodleos/`, split into libraries by folder,
+each built on the ones before it: `prelude` (the prelude, and the errors every layer
+raises), `utils`, `storage` (where files are: the storage interface, the built-in
+storages, targets, backends, and the client side of backend plugins; it knows nothing of
+sessions or the web), `core` (sessions, the state file, routes; with `user`, a folder of
+the same library: accounts, signing in, grants), `templates` (HTML), `server` (request
+handlers and route guards), and `lib` (configuration and startup); `app`, `test/unit`,
+`test/integration`, `benchmark`, and `data` (static files) sit beside them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
 (official backend plugins), `examples/`, and the frontend in `js/`.
 
 In GHCi (`cabal repl`), noodleOS runs from `noodleos/`: give paths from there, e.g.

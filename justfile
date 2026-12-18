@@ -37,7 +37,7 @@ clean:
 
 
 watch: buildjs
-  ghcid -c "cabal --flags=debug repl noodleos:lib:noodleos noodleos:lib:noodleos-core noodleos:lib:noodleos-server noodleos:lib:noodleos-templates noodleos:lib:noodleos-utils"
+  ghcid -c "cabal --flags=debug repl noodleos:lib:noodleos noodleos:lib:noodleos-core noodleos:lib:noodleos-storage noodleos:lib:noodleos-server noodleos:lib:noodleos-templates noodleos:lib:noodleos-utils"
 
 
 repl: buildjs

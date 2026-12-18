@@ -219,7 +219,11 @@ library noodleos-storage
 
 library noodleos-core
   import:                 shared
+  -- user/: who people are and what they may do (accounts, signing in, grants,
+  -- pictures). Part of this library, not one of its own: it and the rest of
+  -- core (sessions, the environment) know each other.
   hs-source-dirs:         core
+                          user
   build-depends:          noodleos:noodleos-prelude,
                           unix,
                           sqlite-simple,

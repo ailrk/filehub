@@ -9,7 +9,13 @@ cradle:
     - path: "noodleos/utils"
       component: "lib:noodleos-utils"
 
+    - path: "noodleos/storage"
+      component: "lib:noodleos-storage"
+
     - path: "noodleos/core"
+      component: "lib:noodleos-core"
+
+    - path: "noodleos/user"
       component: "lib:noodleos-core"
 
     - path: "noodleos/server"
