@@ -560,8 +560,8 @@ function startListenSSE() {
     workspaceStore?.fromServer(data.state);
   });
 
-  // This user's desktop is now another document (put on a shared desktop, or
-  // taken off one): load it.
+  // This user's desktop is now another document (they entered a room, or
+  // left one): load it.
   evtSource.addEventListener('WorkspaceMoved', () => location.reload());
 
   // Someone else in the workspace moved (see hdesktop/presence.ts).

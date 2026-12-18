@@ -34,6 +34,7 @@ import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Server.Profile (sessionsOf)
 import NoodleOS.Session (endSessionsOf, isHome, requireAdmin)
+import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Template.Profile (SessionView(..))
 import NoodleOS.Types (Env(..), SessionId)
 import NoodleOS.Users qualified as Users
@@ -83,10 +84,10 @@ adminPutUser sessionId login body = do
   requireAdmin sessionId
   env   <- ask
   users <- readTVarIO env.users
-  form  <- either (bad . ("Bad request: " <>)) pure (parseEither parser body)
+  form  <- either (badRequest . ("Bad request: " <>)) pure (parseEither parser body)
   -- Without logins everyone is an admin: users made then would lock everyone
   -- out at the next start, with no admin among them and no secret to make one.
-  when (hasNoLogin env) (bad "noodleOS isn't asking for logins: set setup_secret in the config, and make the first admin with it")
+  when (hasNoLogin env) (badRequest "noodleOS isn't asking for logins: set setup_secret in the config, and make the first admin with it")
   let name  = txt_strip form.name
       email = txt_toLower . txt_strip <$> mfilter (not . txt_null . txt_strip) form.email
   existing <- case form.id of
@@ -94,7 +95,7 @@ adminPutUser sessionId login body = do
     Just k  -> case authIdFromKey k >>= \aid -> (aid,) <$> map_lookup aid users of
       Nothing -> throwIO (HTTPError err404 { errBody = "No such user" })
       found   -> pure found
-  when (txt_null name) (bad "A user needs a name")
+  when (txt_null name) (badRequest "A user needs a name")
   let OIDCAuthProviders providers = env.oidcAuthProviders
       authPluginNames = map (\p -> p.config.typeName) env.authPlugins
       provider = mfilter (not . txt_null) (txt_strip <$> form.provider)
@@ -102,25 +103,25 @@ adminPutUser sessionId login body = do
     Just (aid, u) -> do
       -- The name is what a password user logs in with, and who an OIDC user
       -- is shown as: it stays as made.
-      when (name /= u.name) (bad "A user's name can't be changed: remove them and add them again")
-      when (not form.admin && Users.isLastAdmin users aid) (bad "This is the only admin: make someone else an admin first")
+      when (name /= u.name) (badRequest "A user's name can't be changed: remove them and add them again")
+      when (not form.admin && Users.isLastAdmin users aid) (badRequest "This is the only admin: make someone else an admin first")
       pure aid
     Nothing -> do
-      when (isJust email && maybe False (`notElem` map (.name) providers) provider) (bad "No such OIDC provider")
-      when (isNothing email && maybe False (`notElem` authPluginNames) provider) (bad "No such auth plugin")
+      when (isJust email && maybe False (`notElem` map (.name) providers) provider) (badRequest "No such OIDC provider")
+      when (isNothing email && maybe False (`notElem` authPluginNames) provider) (badRequest "No such auth plugin")
       let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
-      when (map_member aid users) (bad "That user already exists")
+      when (map_member aid users) (badRequest "That user already exists")
       -- One name, one person: names are how people are told apart (here, in
       -- History), whatever they sign in with.
       let taken = map (fold' . (.name)) (map_elems users)
           fold' = txt_toCaseFold . txt_strip
-      when (fold' name `elem` taken) (bad "Someone already has that name")
-      when (isNothing email && isNothing provider && maybe True txt_null form.password) (bad "A user needs a password, or an email to sign in with")
+      when (fold' name `elem` taken) (badRequest "Someone already has that name")
+      when (isNothing email && isNothing provider && maybe True txt_null form.password) (badRequest "A user needs a password, or an email to sign in with")
       pure aid
   -- Whoever is made through an auth plugin has their password there, not here.
   let checkedElsewhere = isNothing email && isJust (maybe provider ((.provider) . snd) existing)
   when (checkedElsewhere && isJust (mfilter (not . txt_null) form.password))
-    (bad "Their password is checked by an auth plugin: it isn't kept, or changed, here")
+    (badRequest "Their password is checked by an auth plugin: it isn't kept, or changed, here")
   password <- case mfilter (not . txt_null) form.password of
     Just p  -> Just <$> Users.hashPassword p
     Nothing -> pure (existing >>= (.password) . snd)
@@ -162,9 +163,9 @@ adminDeleteUser key sessionId login = do
 adminPutRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 adminPutRoom sessionId login body = do
   requireAdmin sessionId
-  (raw, grants) <- either (const (bad "Bad request")) pure
+  (raw, grants) <- either (const (badRequest "Bad request")) pure
     (parseEither (withObject "room" \o -> (,) <$> o .: "name" <*> (fromMaybe [] <$> o .:? "grants")) body)
-  name <- maybe (bad "A room needs a name, of at most 64 characters") pure (roomName raw)
+  name <- maybe (badRequest "A room needs a name, of at most 64 characters") pure (roomName raw)
   saveRoom name grants
   adminState sessionId login
 
@@ -183,7 +184,7 @@ adminSetRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 adminSetRoom sessionId login body = do
   requireAdmin sessionId
   env <- ask
-  (key, room) <- either (const (bad "Bad request")) pure
+  (key, room) <- either (const (badRequest "Bad request")) pure
     (parseEither (withObject "room" \o -> (,) <$> o .: "id" <*> o .:? "room") body)
   aid   <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   rooms <- readTVarIO env.rooms
@@ -227,10 +228,6 @@ adminLogoutUser key sessionId login = do
   aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   endSessionsOf aid
   adminState sessionId login
-
-
-bad :: String -> NoodleOS a
-bad msg = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack msg)) })
 
 
 data UserForm = UserForm

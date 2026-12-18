@@ -20,9 +20,10 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room
 import NoodleOS.Session (requireUser)
+import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Session.Types (Pool(..), Session(..))
 import NoodleOS.Types (Env(..), SessionId)
-import Servant (err400, err404, errBody)
+import Servant (err404, errBody)
 
 
 -- | Everyone, the rooms and who is in which, and who's asking to be let into
@@ -63,7 +64,7 @@ putRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 putRoom sessionId login body = do
   me    <- requireUser sessionId
   env   <- ask
-  asked <- either (const (bad "Bad request")) pure (parseEither (withObject "room" (.:? "room")) body)
+  asked <- either (const (badRequest "Bad request")) pure (parseEither (withObject "room" (.:? "room")) body)
   (users, rooms, members) <- atomically ((,,) <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomMembers)
   let mine = map_lookup me members
   case asked of
@@ -75,7 +76,3 @@ putRoom sessionId login body = do
       | isAdmin (hasNoLogin env) users (Just me) -> Room.moveTo me (Just name)
       | otherwise                               -> Room.askToJoin me name
   peopleState sessionId login
-
-
-bad :: String -> NoodleOS a
-bad msg = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack msg)) })

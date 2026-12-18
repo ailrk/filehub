@@ -36,7 +36,8 @@ import NoodleOS.Template.Profile (ProfileView(..), SessionView(..))
 import NoodleOS.Template.Profile qualified as Template
 import NoodleOS.Types (Env(..))
 import Lucid (Html)
-import Servant (Header, Headers, addHeader, err400, err404, errBody)
+import NoodleOS.Server.Util (badRequest)
+import Servant (Header, Headers, addHeader, err404, errBody)
 import Network.URI (parseURI, uriAuthority, uriRegName)
 
 
@@ -76,7 +77,7 @@ profileView sessionId = do
 putAvatar :: SessionId -> ConfirmLogin -> ByteString -> NoodleOS (Html ())
 putAvatar sessionId _ jpeg = do
   me <- requireUser sessionId
-  Avatar.set me jpeg >>= either (\why -> throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode why) })) pure
+  Avatar.set me jpeg >>= either (badRequest . txt_unpack) pure
   Template.picture <$> profileView sessionId
 
 

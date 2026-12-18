@@ -764,6 +764,7 @@ data Api mode = Api
                           :- "settings" :> "targets"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
+                          :> Header "X-NoodleOS-TargetId" TargetId
                           :> ReqBody '[FormUrlEncoded] AddTargetForm
                           :> Post '[HTML] (Html ())
 
@@ -771,6 +772,7 @@ data Api mode = Api
                           :- "settings" :> "targets" :> Capture "id" TargetId
                           :> AuthProtect "session"
                           :> AuthProtect "login"
+                          :> Header "X-NoodleOS-TargetId" TargetId
                           :> Delete '[HTML] (Html ())
 
   -- One's own language: the page comes back in it, without a reload.

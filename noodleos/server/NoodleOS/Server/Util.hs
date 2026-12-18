@@ -2,6 +2,7 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 module NoodleOS.Server.Util
   ( withQueryParam
+  , badRequest
   , throttle
   , contentDisposition
   )
@@ -12,8 +13,13 @@ import NoodleOS.Error (NoodleOSError (..))
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Text.Printf (printf)
 import Prelude hiding (readFile)
-import Servant.Server (err400)
+import Servant.Server (err400, errBody)
 import NoodleOS.Monad (NoodleOS)
+
+
+-- | Refuse a request for what's wrong with it, said in words the user is shown.
+badRequest :: String -> NoodleOS a
+badRequest why = throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode (txt_pack why)) })
 
 
 -- | Ensure a query parameter presents, otherwise it's a client error

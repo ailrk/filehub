@@ -140,8 +140,8 @@ checkJsPlugin added oldName name source
 ------------------------------------
 
 
-settingsAddTarget :: SessionId -> ConfirmLogin -> AddTargetForm -> NoodleOS (Html ())
-settingsAddTarget sessionId _ form = do
+settingsAddTarget :: SessionId -> ConfirmLogin -> Maybe TargetId -> AddTargetForm -> NoodleOS (Html ())
+settingsAddTarget sessionId _ shown form = do
   requireAdmin sessionId
   env <- ask
   -- The form has the backend and the settings it asks for (Backend.fields).
@@ -169,14 +169,11 @@ settingsAddTarget sessionId _ form = do
   addTargetToAllSessions env tid tgt
   liftIO env.saveSettings
 
-  allTargets <- readTVarIO env.targets
-  targetId <- firstTargetId sessionId
-  sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
-  pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
+  targetsChanged sessionId shown
 
 
-settingsDeleteTarget :: TargetId -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
-settingsDeleteTarget tid sessionId _ = do
+settingsDeleteTarget :: TargetId -> SessionId -> ConfirmLogin -> Maybe TargetId -> NoodleOS (Html ())
+settingsDeleteTarget tid sessionId _ shown = do
   requireAdmin sessionId
   env <- ask
   atomically do
@@ -186,15 +183,32 @@ settingsDeleteTarget tid sessionId _ = do
   removeTargetFromAllSessions env tid
   liftIO env.saveSettings
 
-  allTargets <- readTVarIO env.targets
-  targetId <- firstTargetId sessionId
-  sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
-  pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
+  targetsChanged sessionId shown
 
 
 ------------------------------------
 -- Appearance
 ------------------------------------
+
+
+-- | After a target was added or removed: the list in Settings, and the sidebar besides.
+targetsChanged :: SessionId -> Maybe TargetId -> NoodleOS (Html ())
+targetsChanged sessionId shown = do
+  env        <- ask
+  allTargets <- readTVarIO env.targets
+  targetId   <- shownTarget sessionId shown
+  sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
+  pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
+
+
+-- | The target the page is showing (it says which), if the session still has
+-- it; else where a page that names none lands.
+shownTarget :: SessionId -> Maybe TargetId -> NoodleOS TargetId
+shownTarget sessionId shown = do
+  targets <- withSession sessionId (pure . (.targets))
+  case shown of
+    Just targetId | map_member targetId targets -> pure targetId
+    _                                           -> firstTargetId sessionId
 
 
 -- | One's own language, for this session. Answers with the page in it (#index),
@@ -203,8 +217,7 @@ settingsSetLanguage :: SessionId -> ConfirmLogin -> Maybe TargetId -> LanguageFo
 settingsSetLanguage sessionId _ mTargetId form = do
   locale   <- chosenLocale form
   withSession_ sessionId \s -> pure (s { locale }, ())
-  targetId <- maybe (firstTargetId sessionId) pure mTargetId
-  index sessionId targetId
+  shownTarget sessionId mTargetId >>= index sessionId
 
 
 -- | The language of sessions that begin from now on.
