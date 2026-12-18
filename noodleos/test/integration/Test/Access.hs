@@ -6,7 +6,7 @@ module Test.Access (spec) where
 import NoodleOS.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Lazy qualified as LB
-import Data.ClientPath (AbsPath(..), ClientPath(..))
+import Data.ClientPath (AbsPath(..), ClientPath(..), Root(..))
 import NoodleOS.Handler (ConfirmLogin(..))
 import NoodleOS.History (Operation(..), recordHistory)
 import Data.Aeson qualified as Aeson
@@ -36,6 +36,10 @@ import NoodleOS.Storage (Storage(..))
 import NoodleOS.Types (Env(..))
 import NoodleOS.Users qualified as Users
 import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
+import Data.Maybe (fromJust)
+import Data.UUID qualified as UUID
+import Target.File (Target(..))
+import Target.Types (AnyTarget(..), TargetId(..))
 import Test.Hspec
 import Util.Env (defaultEnv, root, tid)
 
@@ -103,6 +107,16 @@ spec = describe "Access" do
     st <- storageOf env adminSession
     names <- run env (map (.path) <$> st.ls (AbsPath root))
     length names `shouldBe` 2
+
+  it "a request that names no target lands on one the user sees" do
+    (env, _) <- setup
+    -- Another target, listed first, that the user holds nothing in.
+    let other = TargetId (fromJust (UUID.fromString "00000000-35ad-49bb-b118-8e8fc24abf80"))
+    atomically (modifyTVar' env.targets
+      ((other, AnyTarget FileBackend { targetId = other, targetName = Nothing, root = Root (AbsPath root) }) :))
+    reader <- sessionOf env "reader" [("/docs", [List])]
+    run env (Session.firstTargetId reader) `shouldReturn` tid
+
 
   it "list and read in a folder: that folder only, and nothing else there" do
     (env, _) <- setup

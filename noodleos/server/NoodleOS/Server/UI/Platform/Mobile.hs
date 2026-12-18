@@ -52,7 +52,7 @@ editorModal sessionId mTargetId mClientPath mFileTargetId = do
   env <- ask
   navTargetId <- case mTargetId of
     Just tid -> pure tid
-    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
+    Nothing  -> firstTargetId sessionId
   ctx <- makeTemplateContext sessionId navTargetId
   (root, storage) <- case mFileTargetId of
     Just tid -> do

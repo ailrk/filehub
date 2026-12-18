@@ -32,7 +32,7 @@ import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteStrict)
 -- | Return the login page
 loginPage :: SessionId -> Maybe Text -> Maybe Text -> NoodleOS (Html ())
 loginPage sessionId cookie Nothing = do
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   ctx@TemplateContext { noLogin } <- makeTemplateContext sessionId targetId
   if noLogin
      then go
@@ -49,7 +49,7 @@ loginPage sessionId cookie Nothing = do
     parseHeader' x = either (const Nothing) Just (parseHeader x)
 
 loginPage sessionId _ (Just _) = do
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   ctx <- makeTemplateContext sessionId targetId
   pure $ runTemplate ctx Template.Login.login
 
@@ -60,7 +60,7 @@ loginAuthSimple :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> LoginF
                                      , Header "HX-Redirect" Text
                                      ] (Html ()))
 loginAuthSimple sessionId _ scheme form@(LoginForm username _) =  do
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   ctx <- makeTemplateContext sessionId targetId
   let failed why = noHeader . noHeader <$> pure (runTemplate ctx (Template.Login.loginFailed why))
   Auth.Simple.authenticateSession sessionId form >>= \case
@@ -79,7 +79,7 @@ loginAuthSimple sessionId _ scheme form@(LoginForm username _) =  do
 setup :: SessionId -> ConfirmRateLimitLogin -> RequestScheme -> SetupForm
       -> NoodleOS (Headers '[ Header "Set-Cookie" SetCookie, Header "HX-Redirect" Text ] (Html ()))
 setup sessionId confirm scheme form = do
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   ctx      <- makeTemplateContext sessionId targetId
   let refused why = noHeader . noHeader <$> pure (runTemplate ctx (Template.Login.loginFailed (Just (txt_pack why))))
       name = txt_strip form.name

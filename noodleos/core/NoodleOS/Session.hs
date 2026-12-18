@@ -522,9 +522,17 @@ requireAdmin sessionId = do
   unless admin (denied "do this: it needs an admin")
 
 
--- | The first target in the session, used as a fallback when no target is provided.
-firstTargetId :: Session -> TargetId
-firstTargetId s = fst . head . map_toList $ s.targets
+-- | Where a request that names no target lands: the first target the session
+-- sees, in the sidebar's order (Home is always there, and first). A session
+-- that sees none, as before login where there is no Home, gets the first there is.
+firstTargetId :: SessionId -> NoodleOS TargetId
+firstTargetId sessionId = do
+  env <- ask
+  withSession sessionId \s -> do
+    seen <- map (\(TargetView target _) -> getTargetId target) <$> getTargetViews env s
+    case seen <> map_keys s.targets of
+      targetId : _ -> pure targetId
+      []           -> throwSTM (NoodleOSError InvalidSession "Invalid session")
 
 
 makeStorageHome :: Storage NoodleOS

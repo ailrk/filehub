@@ -28,7 +28,7 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin (StaticPlugin(..), JsPluginSource(..))
 import NoodleOS.Server.UI.Render (runUIPartialUpdate, UIPartialUpdate(..))
-import NoodleOS.Session (withSession_, withSession, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
+import NoodleOS.Session (withSession_, Pool(..), Selected(..), firstTargetId, targetStorageOf, Storage(..), requireAdmin, sessionIsAdmin)
 import NoodleOS.Access (Access(..))
 import NoodleOS.Types
 import Lucid (Html, with, term)
@@ -111,7 +111,7 @@ settingsAddPlugin sessionId _ form = do
           liftIO env.saveSettings
           allPlugins' <- readTVarIO env.plugins
           addedPlugins' <- readTVarIO env.addedPlugins
-          targetId <- withSession sessionId \s -> pure (firstTargetId s)
+          targetId <- firstTargetId sessionId
           oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
           pure $ Template.pluginsPanel allPlugins' (addedNames addedPlugins') <> oob
 
@@ -134,7 +134,7 @@ settingsUpdatePlugin oldName sessionId _ form = do
             modifyTVar env.addedPlugins (pluginReplace oldName p)
             modifyTVar env.plugins        (pluginReplace oldName p)
           liftIO env.saveSettings
-          targetId <- withSession sessionId \s -> pure (firstTargetId s)
+          targetId <- firstTargetId sessionId
           oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
           pure $ Template.pluginItem p <> oob
 
@@ -149,7 +149,7 @@ settingsDeletePlugin name sessionId _ = do
   liftIO env.saveSettings
   allPlugins <- readTVarIO env.plugins
   addedPlugins <- readTVarIO env.addedPlugins
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   oob <- runUIPartialUpdate sessionId targetId [UpdateView, UpdatePlugins]
   pure $ Template.pluginsPanel allPlugins (addedNames addedPlugins) <> oob
 
@@ -212,7 +212,7 @@ jsChanged sessionId main = do
   env <- ask
   liftIO env.saveSettings
   added    <- readTVarIO env.addedJsPlugins
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
   let list = Template.addedJsList added Nothing
   pure $ case main of
@@ -290,7 +290,7 @@ settingsAddTarget sessionId _ form = do
   liftIO env.saveSettings
 
   allTargets <- readTVarIO env.targets
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
   pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
 
@@ -307,7 +307,7 @@ settingsDeleteTarget tid sessionId _ = do
   liftIO env.saveSettings
 
   allTargets <- readTVarIO env.targets
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
   pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
 

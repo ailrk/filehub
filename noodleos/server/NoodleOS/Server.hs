@@ -180,7 +180,7 @@ initialize sessionId res = do
     , ()
     )
   clear sessionId
-  targetId <- withSession sessionId \s -> pure (firstTargetId s)
+  targetId <- firstTargetId sessionId
   index sessionId targetId
 
 
@@ -206,7 +206,7 @@ home sessionId _ mTargetId = do
         $ (.: "theme_color")
   targetId <- case mTargetId of
     Just tid -> pure tid
-    Nothing  -> withSession sessionId \s -> pure (firstTargetId s)
+    Nothing  -> firstTargetId sessionId
   clear sessionId
   case display of
     NoDisplay -> pure Template.bootstrap
