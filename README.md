@@ -357,12 +357,13 @@ checked", never as a yes. Auth plugins are set in the config file only.
 ### Users and permissions
 
 **Admins** may do everything, and they manage everyone else. The first is made with the
-setup secret (see Login). Everyone has a **Users** tool on the Home desktop: it lists who's
+setup secret (see Login), and is **root**: any admin can make someone an admin, but only
+root changes or removes another admin, and root always stays one. Everyone has a **Users** tool on the Home desktop: it lists who's
 here (with a search) and the rooms (see [The desktop](#the-desktop)). For an admin it's also
 where users are added, made admins, and given what each may do. Users and their grants are
 kept in the state file.
 
-A user can do nothing until granted something, or let into a room that grants it (see
+A user can do nothing until granted something, or added to a room that grants it (see
 [The desktop](#the-desktop)). A grant names a target, a folder in it, and
 rights that hold there and below:
 
@@ -448,13 +449,15 @@ the same desktop; when login is configured, it also follows you to other devices
 window's title bar has a small badge saying whether it's local to the tab, synced, or
 offline and catching up.
 
-Everyone has a desktop of their own. People can also share one, in a **room** (the Users
+Everyone has a room of their own: their desktop, showing what they themselves may see
+(nothing, for someone with no grants). People can also share one, in a **room** (the Users
 tool, under Rooms). Everyone in a room has the same windows, Home and workspaces, changing
 live for all of them. A room also grants access: an admin makes the room and says what it
 grants, like a user's own grants, and whoever is in it may do that, besides what they may do
 anyway. So what's pinned or open on the room's desktop is something everyone in it can
-open. Anyone can ask to join a room; an admin lets them in, or puts them there. Leave, and
-you're back on your own desktop as you left it, with your own grants only.
+open. An admin adds people to a room, to as many rooms as they like; whoever was added goes
+in and out when they want (the Rooms tab shows who is in each right now). Go back, and
+you're in your own room as you left it, with your own grants only.
 
 With login configured, you also see who else has the desktop open and where they are. Each
 other person, tab or device is a small coloured circle on the taskbar; hover it for the

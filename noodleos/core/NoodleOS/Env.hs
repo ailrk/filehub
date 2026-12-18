@@ -14,8 +14,9 @@ module NoodleOS.Env
   where
 
 import NoodleOS.Store (Store)
-import NoodleOS.Access.Types (Grant, Users)
+import NoodleOS.Access.Types (Users)
 import NoodleOS.Avatar.Types (Avatar)
+import NoodleOS.Room.Types (Room)
 import NoodleOS.Prelude
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.ActiveUser (HasActiveUsers(..))
@@ -116,15 +117,12 @@ data Env = Env
     -- Workspace state store: latest (serverVersion, WorkspaceState JSON) per AuthId.
     -- Used by PUT /workspace/state to relay state across a user's sessions.
   , workspaceStates   :: TVar (Map AuthId (Int, Value))
-    -- The rooms (NoodleOS.Room), each with what it grants those in it, and
-    -- who is in which: they have its workspace document, not their own.
-    -- Kept in the state file.
-  , rooms             :: TVar (Map Text [Grant])
-  , roomMembers       :: TVar (Map AuthId Text)
+    -- The rooms to share (NoodleOS.Room), and who is in which now: they have
+    -- its workspace document, not their own. Kept in the state file.
+  , rooms             :: TVar (Map Text Room)
+  , roomOccupants     :: TVar (Map AuthId Text)
     -- The pictures users uploaded of themselves (NoodleOS.Avatar). Kept in the state file.
   , avatars           :: TVar (Map AuthId Avatar)
-    -- Who is asking to be let into which room. In memory only.
-  , roomRequests      :: TVar (Map AuthId Text)
     -- Who's in each workspace document right now, by tab: when last heard
     -- from, and where they are (NoodleOS.Server.Presence). In memory only.
   , presence          :: TVar (Map AuthId (Map Text (UTCTime, Value)))

@@ -61,6 +61,7 @@ data User = User
                                       --   Without: the auth plugin that checks their password (Nothing: noodleOS does)
   , password :: Maybe PasswordHash    -- ^ a password user's
   , admin    :: Bool
+  , isRoot    :: Bool                  -- ^ root: an admin made with the setup secret, so the first one (NoodleOS.Users.mayChange)
   , grants   :: [Grant]
   } deriving (Show, Eq)
 
@@ -108,7 +109,7 @@ instance FromJSON Grant where
 
 instance ToJSON User where
   toJSON u = object
-    [ "name" .= u.name, "email" .= u.email, "provider" .= u.provider, "admin" .= u.admin, "grants" .= u.grants
+    [ "name" .= u.name, "email" .= u.email, "provider" .= u.provider, "admin" .= u.admin, "root" .= u.isRoot, "grants" .= u.grants
     , "password" .= fmap (\(PasswordHash h) -> txt_decode h) u.password ]
 
 instance FromJSON User where
@@ -118,5 +119,6 @@ instance FromJSON User where
     provider <- o .:? "provider"
     password <- fmap (PasswordHash . txt_encode) <$> o .:? "password"
     admin    <- fromMaybe False <$> o .:? "admin"
+    isRoot    <- fromMaybe False <$> o .:? "root"
     grants   <- fromMaybe [] <$> o .:? "grants"
-    pure User { name, email, provider, password, admin, grants }
+    pure User { name, email, provider, password, admin, isRoot, grants }

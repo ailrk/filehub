@@ -43,7 +43,7 @@ signInFor audience secondsLeft claims =
 
 
 user :: Maybe Text -> Access.User
-user through = Access.User { name = "Ann", email = Just "ann@example.com", provider = through, password = Nothing, admin = False, grants = [] }
+user through = Access.User { name = "Ann", email = Just "ann@example.com", provider = through, password = Nothing, admin = False, isRoot = False, grants = [] }
 
 usersWith :: Access.User -> Access.Users
 usersWith u = map_fromList [(oidcUserId "ann@example.com", u)]

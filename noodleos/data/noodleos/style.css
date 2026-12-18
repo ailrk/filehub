@@ -2319,17 +2319,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 .users-tab:hover { background: var(--hover); }
 .users-tab.is-active { color: var(--primary); background: color-mix(in srgb, var(--primary) 13%, transparent); font-weight: 600; }
-.users-count {
-  min-width: 1.1rem;
-  padding: 0 0.3rem;
-  border-radius: 999px;
-  color: var(--on-primary);
-  background: var(--primary);
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 1.1rem;
-  text-align: center;
-}
 .users-tool .users-search { flex: 1; }
 .users-content {
   flex: 1;
@@ -2478,8 +2467,7 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   border-radius: 999px;
   background: var(--background3);
 }
-.users-member .users-avatar,
-.users-request .users-avatar { width: 22px; height: 22px; font-size: 0.7rem; }
+.users-member .users-avatar { width: 22px; height: 22px; font-size: 0.7rem; }
 .users-tool .users-room-put { flex: 0 1 160px; width: auto; }
-.users-request { display: flex; align-items: center; gap: 8px; }
-.users-request-text { flex: 1; min-width: 0; }
+.users-room-group { display: flex; flex-direction: column; gap: 4px; }
+.users-room-label { color: var(--muted); font-size: 0.75rem; }

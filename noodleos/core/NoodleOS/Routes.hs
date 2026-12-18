@@ -623,7 +623,7 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Get '[JSON] Aeson.Value
 
-  -- Go to a room (an admin walks in, anyone else asks), or leave.
+  -- Go to a room one was added to, or back to one's own.
   , putRoom               :: mode
                           :- "room"
                           :> AuthProtect "session"
@@ -672,20 +672,18 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
 
-  -- Turn away someone who asked to join a room.
-  , adminDeclineRoomRequest :: mode
-                          :- "admin" :> "room" :> "requests" :> Capture "id" Text
+  -- Add someone to a room (they may go there), or take them out of it.
+  , adminAddToRoom        :: mode
+                          :- "admin" :> "rooms" :> Capture "name" Text :> "members" :> Capture "id" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Put '[JSON] Aeson.Value
+
+  , adminRemoveFromRoom   :: mode
+                          :- "admin" :> "rooms" :> Capture "name" Text :> "members" :> Capture "id" Text
                           :> AuthProtect "session"
                           :> AuthProtect "login"
                           :> Delete '[JSON] Aeson.Value
-
-  -- Put someone in a room, or take them out of theirs.
-  , adminSetRoom          :: mode
-                          :- "admin" :> "room"
-                          :> AuthProtect "session"
-                          :> AuthProtect "login"
-                          :> ReqBody '[JSON] Aeson.Value
-                          :> Put '[JSON] Aeson.Value
 
   -- Log a user out everywhere.
   , adminLogoutUser       :: mode

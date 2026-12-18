@@ -1,6 +1,6 @@
 {-# LANGUAGE NamedFieldPuns #-}
--- | Who's here, and the rooms: what the Users tool (data/users.js) shows
--- everyone. Anyone signed in may ask; what an admin alone may do is in
+-- | Who's here, and the rooms one may go to: what the Users tool
+-- (data/users.js) shows everyone. What an admin alone may do is in
 -- NoodleOS.Server.Admin.
 module NoodleOS.Server.People
   ( peopleState
@@ -19,25 +19,24 @@ import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room
+import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Session (requireUser)
 import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Session.Types (Pool(..), Session(..))
 import NoodleOS.Types (Env(..), SessionId)
-import Servant (err404, errBody)
+import Servant (err403, err404, errBody)
 
 
--- | Everyone, the rooms and who is in which, and who's asking to be let into
--- one. Names and rooms only: how someone signs in, and what they or a room
--- may do, is for admins. A request is shown to who made it, and to admins,
--- who answer it.
+-- | Everyone and where they are, and the rooms one may go to (for an admin,
+-- all of them) with who was added to each. Names and rooms only: how someone
+-- signs in, and what they or a room may do, is for admins.
 peopleState :: SessionId -> ConfirmLogin -> NoodleOS Value
 peopleState sessionId _ = do
   me  <- requireUser sessionId
   env <- ask
   now <- liftIO time_now
-  (users, rooms, members, requests, sessions) <- atomically $ (,,,,)
-    <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomMembers
-    <*> readTVar env.roomRequests <*> readTVar env.sessionPool.pool
+  (users, rooms, occupants, sessions) <- atomically $ (,,,)
+    <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomOccupants <*> readTVar env.sessionPool.pool
   avatars <- readTVarIO env.avatars
   let admin  = isAdmin (hasNoLogin env) users (Just me)
       online = [ aid | s <- map_elems sessions, s.expireDate > now, Just aid <- [s.authId] ]
@@ -45,34 +44,28 @@ peopleState sessionId _ = do
     [ "me"    .= authIdKey me
     , "admin" .= admin
     , "people" .=
-        [ object [ "id" .= authIdKey aid, "name" .= u.name, "admin" .= u.admin
-                 , "room" .= map_lookup aid members, "online" .= (aid `elem` online)
+        [ object [ "id" .= authIdKey aid, "name" .= u.name, "admin" .= u.admin, "root" .= u.isRoot
+                 , "room" .= map_lookup aid occupants, "online" .= (aid `elem` online)
                  , "avatar" .= Avatar.urlOf avatars aid ]
         | (aid, u) <- map_toList users ]
-    , "rooms" .= map_keys rooms
-    , "requests" .=
-        [ object [ "id" .= authIdKey aid, "room" .= room ]
-        | (aid, room) <- map_toList requests, admin || aid == me ]
+    , "rooms" .=
+        [ object [ "name" .= name, "members" .= map authIdKey (set_toList room.members) ]
+        | (name, room) <- map_toList rooms, admin || set_member me room.members ]
     ]
 
 
--- | Go to a room, or (no name) leave the one you're in. An admin walks in.
--- Anyone else asks, and is in once an admin lets them in
--- (NoodleOS.Server.Admin): a room gives its grants to whoever is in it.
--- Naming the room you're in, or none when in none, only withdraws a request.
+-- | Go to a room, or (no name) back to one's own. One goes where an admin
+-- added one; an admin goes anywhere.
 putRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 putRoom sessionId login body = do
   me    <- requireUser sessionId
   env   <- ask
   asked <- either (const (badRequest "Bad request")) pure (parseEither (withObject "room" (.:? "room")) body)
-  (users, rooms, members) <- atomically ((,,) <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomMembers)
-  let mine = map_lookup me members
-  case asked of
-    Nothing | isJust mine -> Room.moveTo me Nothing
-            | otherwise   -> Room.forgetRequest me
-    Just name
-      | Just name == mine                       -> Room.forgetRequest me
-      | map_notMember name rooms                -> throwIO (HTTPError err404 { errBody = "There's no such room" })
-      | isAdmin (hasNoLogin env) users (Just me) -> Room.moveTo me (Just name)
-      | otherwise                               -> Room.askToJoin me name
+  users <- readTVarIO env.users
+  rooms <- readTVarIO env.rooms
+  for_ asked \name -> case map_lookup name rooms of
+    Nothing -> throwIO (HTTPError err404 { errBody = "There's no such room" })
+    Just room -> unless (isAdmin (hasNoLogin env) users (Just me) || set_member me room.members) do
+      throwIO (HTTPError err403 { errBody = "You haven't been added to that room" })
+  Room.moveTo me asked
   peopleState sessionId login

@@ -86,7 +86,7 @@ setup sessionId confirm scheme form = do
   -- An email makes an admin who signs in through OIDC; else a password one.
   password <- if isJust form.email then pure Nothing else traverse Users.hashPassword form.password
   made <- Users.setUp form.secret User
-    { name, email = txt_toLower . txt_strip <$> form.email, provider = Nothing, password, admin = True, grants = [] }
+    { name, email = txt_toLower . txt_strip <$> form.email, provider = Nothing, password, admin = True, isRoot = True, grants = [] }
   case (made, form.password) of
     (Left why, _) -> refused why
     (Right _, Just p) | isNothing form.email -> do

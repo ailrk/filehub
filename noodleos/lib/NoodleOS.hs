@@ -225,8 +225,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
       presenceVar      <- newTVarIO map_empty
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
-      roomMembersVar   <- liftIO (Room.loadMembers (store.collection Store.RoomMembers)) >>= newTVarIO
-      roomRequestsVar  <- newTVarIO map_empty
+      roomOccupantsVar <- liftIO (Room.loadOccupants (store.collection Store.RoomOccupants)) >>= newTVarIO
       avatarsVar       <- liftIO (Avatar.load (store.collection Store.Avatars)) >>= newTVarIO
 
       -- What Settings changed, as it is now: saved after each change, and exported.
@@ -278,8 +277,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , workspaceStates   = workspaceStates
         , presence          = presenceVar
         , rooms             = roomsVar
-        , roomMembers       = roomMembersVar
-        , roomRequests      = roomRequestsVar
+        , roomOccupants     = roomOccupantsVar
         , avatars           = avatarsVar
         }
 

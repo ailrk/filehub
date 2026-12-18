@@ -104,6 +104,14 @@ migrations =
     , "INSERT INTO rooms (key, value, updated) SELECT DISTINCT json_extract(value, '$'), '{\"grants\":[]}', strftime('%s', 'now') FROM room_members"
     ]
   , [ table Avatars ]
+    -- Being in a room became two things: who may go there (kept with the
+    -- room), and where each one is now.
+  , [ "UPDATE rooms SET value = json_set(value, '$.members', json((SELECT json_group_array(m.key) FROM room_members m WHERE json_extract(m.value, '$') = rooms.key)))"
+    , "ALTER TABLE room_members RENAME TO room_occupants"
+    ]
+    -- The first admin is root (NoodleOS.Users.mayChange). Until now it
+    -- wasn't kept who that was: taken to be the admin left unchanged longest.
+  , [ "UPDATE users SET value = json_set(value, '$.root', json('true')) WHERE key = (SELECT key FROM users WHERE json_extract(value, '$.admin') ORDER BY updated, rowid LIMIT 1)" ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

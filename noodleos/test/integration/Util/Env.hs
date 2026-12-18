@@ -57,8 +57,7 @@ defaultEnv = do
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
   pluginLog      <- Sidecar.Log.new
-  roomMembersVar <- newTVarIO mempty
-  roomRequestsVar <- newTVarIO mempty
+  roomOccupantsVar <- newTVarIO mempty
   avatarsVar     <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
@@ -101,8 +100,7 @@ defaultEnv = do
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
           , rooms             = roomsVar
-          , roomMembers       = roomMembersVar
-          , roomRequests      = roomRequestsVar
+          , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar
           }
   pure env
@@ -127,6 +125,6 @@ withAdmins :: [(Text, Text)] -> Env -> IO Env
 withAdmins admins env = do
   made <- for admins \(name, password) -> do
     hash <- Users.hashPassword password
-    pure (Users.passwordUserId name, User { name = name, email = Nothing, provider = Nothing, password = Just hash, admin = True, grants = [] })
+    pure (Users.passwordUserId name, User { name = name, email = Nothing, provider = Nothing, password = Just hash, admin = True, isRoot = True, grants = [] })
   atomically (writeTVar env.users (map_fromList made))
   pure env { loginRequired = True, setupSecret = Just "test-setup-secret" }

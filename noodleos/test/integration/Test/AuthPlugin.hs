@@ -52,7 +52,7 @@ envWith :: AuthPlugin -> IO Env
 envWith plugin = do
   env <- defaultEnv >>= withAdmins [("root", "pw-root")]
   let env' = env { authPlugins = [plugin] }
-      through provider name = User { name = name, email = Nothing, provider = Just provider, password = Nothing, admin = False, grants = [] }
+      through provider name = User { name = name, email = Nothing, provider = Just provider, password = Nothing, admin = False, isRoot = False, grants = [] }
   run env' do
     Users.putUser (Users.passwordUserId "ann") (through "passwords" "ann")
     Users.putUser (Users.passwordUserId "cy") (through "gone" "cy")

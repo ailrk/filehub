@@ -13,7 +13,7 @@ module NoodleOS.Users
   , oidcSignIn
   , needsSetup
   , setUp
-  , isLastAdmin
+  , mayChange
   ) where
 
 import NoodleOS.Prelude
@@ -118,7 +118,7 @@ needsSetup = do
   pure (env.loginRequired && (recovering || not (any (.admin) (map_elems users))))
 
 
--- | Make an admin with the setup secret: Right their id, or Left why not.
+-- | Make an admin with the setup secret: that one is root. Right their id, or Left why not.
 setUp :: Text -> User -> NoodleOS (Either String AuthId)
 setUp secret user = do
   env   <- ask
@@ -132,7 +132,7 @@ setUp secret user = do
      -- Recovering: a new admin, not a way to take over someone who's there.
      | map_member aid users                       -> pure (Left "Someone already has that name")
      | otherwise -> do
-         putUser aid user { admin = True }
+         putUser aid user { admin = True, isRoot = True }
          atomically (writeTVar env.recovering False)
          pure (Right aid)
   where
@@ -141,7 +141,18 @@ setUp secret user = do
                   && sum (zipWith (\x y -> if x == y then 0 else 1 :: Int) (txt_unpack a) (txt_unpack b)) == 0
 
 
--- | Would taking this admin away (removing or demoting them) leave no admin?
-isLastAdmin :: Users -> AuthId -> Bool
-isLastAdmin users aid =
-  maybe False (.admin) (map_lookup aid users) && length (filter (.admin) (map_elems users)) == 1
+-- | May this admin change or remove that user (`stays`: they're still an
+-- admin afterwards)? Left why not.
+--
+-- Admins manage everyone who isn't one, and themselves. Another admin is
+-- changed or removed only by root: the admin made with the setup secret, so
+-- the first one. Otherwise any admin could unseat the rest, or take one over
+-- with a new password. Root doesn't step down or remove themselves: there's
+-- always one left.
+mayChange :: Users -> AuthId -> AuthId -> Bool -> Either String ()
+mayChange users actor target stays
+  | not (is (.admin) target)                           = Right ()
+  | actor == target && is (.isRoot) target && not stays = Left "You're root: that stays"
+  | actor == target || is (.isRoot) actor               = Right ()
+  | otherwise                                          = Left "Only root changes or removes another admin"
+  where is what aid = maybe False what (map_lookup aid users)

@@ -9,8 +9,8 @@ module NoodleOS.Server.Admin
   , adminLogoutUser
   , adminPutRoom
   , adminDeleteRoom
-  , adminSetRoom
-  , adminDeclineRoomRequest
+  , adminAddToRoom
+  , adminRemoveFromRoom
   , adminPlugins
   ) where
 
@@ -18,9 +18,11 @@ import NoodleOS.Prelude
 import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
-import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
+import Data.Aeson (Value(..), object, (.=), (.:), (.:?), withObject)
 import NoodleOS.Avatar qualified as Avatar
-import NoodleOS.Room (forgetRequest, moveTo, removeRoom, roomName, saveRoom)
+import NoodleOS.Room (removeRoom, roomName, saveRoom)
+import NoodleOS.Room qualified as Room
+import NoodleOS.Room.Types (Room(..))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
 import NoodleOS.Auth.Plugin (AuthManifest(..))
@@ -33,12 +35,12 @@ import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Server.Profile (sessionsOf)
-import NoodleOS.Session (endSessionsOf, isHome, requireAdmin)
+import NoodleOS.Session (endSessionsOf, isHome, requireAdmin, requireUser, sessionIsAdmin)
 import NoodleOS.Server.Util (badRequest)
 import NoodleOS.Template.Profile (SessionView(..))
 import NoodleOS.Types (Env(..), SessionId)
 import NoodleOS.Users qualified as Users
-import Servant (err400, err404, errBody)
+import Servant (err404, errBody)
 import Target.Types (toText)
 
 
@@ -58,7 +60,7 @@ adminState sessionId _ = do
   pure $ object
     [ "users" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "email" .= u.email, "admin" .= u.admin
-                 , "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
+                 , "root" .= u.isRoot, "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
     -- The OIDC providers a user can be made for.
@@ -70,8 +72,8 @@ adminState sessionId _ = do
                  , "location" .= maybe "" (.location) (targetDisplay t) ]
         | (tid, t) <- targets, not (isHome t) ]
     , "rights" .= map rightName [minBound .. maxBound]
-    -- What each room grants those in it (who is in which: NoodleOS.Server.People).
-    , "rooms" .= [ object [ "name" .= name, "grants" .= grants ] | (name, grants) <- map_toList rooms ]
+    -- What each room grants those in it (who may go there, and who's there: NoodleOS.Server.People).
+    , "rooms" .= [ object [ "name" .= name, "grants" .= room.grants ] | (name, room) <- map_toList rooms ]
     ]
 
 
@@ -104,7 +106,8 @@ adminPutUser sessionId login body = do
       -- The name is what a password user logs in with, and who an OIDC user
       -- is shown as: it stays as made.
       when (name /= u.name) (badRequest "A user's name can't be changed: remove them and add them again")
-      when (not form.admin && Users.isLastAdmin users aid) (badRequest "This is the only admin: make someone else an admin first")
+      me <- requireUser sessionId
+      either badRequest pure (Users.mayChange users me aid form.admin)
       pure aid
     Nothing -> do
       when (isJust email && maybe False (`notElem` map (.name) providers) provider) (badRequest "No such OIDC provider")
@@ -128,10 +131,12 @@ adminPutUser sessionId login body = do
   Users.putUser aid User
     { name, email = maybe email ((.email) . snd) existing
     , provider = maybe provider ((.provider) . snd) existing
-    , password, admin = form.admin, grants = form.grants }
+    , password, admin = form.admin, isRoot = maybe False ((.isRoot) . snd) existing, grants = form.grants }
   -- A new password: the old one's sessions end.
   when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)
-  adminState sessionId login
+  -- Whoever stepped down has no more to see here.
+  stillAdmin <- sessionIsAdmin sessionId
+  if stillAdmin then adminState sessionId login else pure Null
   where
     parser = withObject "user" \o -> do
       uid      <- o .:? "id"
@@ -147,13 +152,13 @@ adminPutUser sessionId login body = do
 adminDeleteUser :: Text -> SessionId -> ConfirmLogin -> NoodleOS Value
 adminDeleteUser key sessionId login = do
   requireAdmin sessionId
-  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
+  me    <- requireUser sessionId
+  aid   <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
   env   <- ask
   users <- readTVarIO env.users
-  when (Users.isLastAdmin users aid) do
-    throwIO (HTTPError err400 { errBody = "This is the only admin: make someone else an admin first" })
+  either badRequest pure (Users.mayChange users me aid False)
   Users.removeUser aid
-  moveTo aid Nothing
+  Room.forget aid
   Avatar.remove aid
   adminState sessionId login
 
@@ -170,7 +175,7 @@ adminPutRoom sessionId login body = do
   adminState sessionId login
 
 
--- | A room goes, with what was on it: everyone in it is back on their own desktop.
+-- | A room goes, with what was on it: everyone in it is back in their own.
 adminDeleteRoom :: Text -> SessionId -> ConfirmLogin -> NoodleOS Value
 adminDeleteRoom name sessionId login = do
   requireAdmin sessionId
@@ -178,27 +183,25 @@ adminDeleteRoom name sessionId login = do
   adminState sessionId login
 
 
--- | Put someone in a room, asked or not, or with no room, take them out of
--- theirs. Their open tabs load it at once.
-adminSetRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
-adminSetRoom sessionId login body = do
-  requireAdmin sessionId
-  env <- ask
-  (key, room) <- either (const (badRequest "Bad request")) pure
-    (parseEither (withObject "room" \o -> (,) <$> o .: "id" <*> o .:? "room") body)
-  aid   <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
-  rooms <- readTVarIO env.rooms
-  when (maybe False (`map_notMember` rooms) room) (throwIO (HTTPError err404 { errBody = "There's no such room" }))
-  moveTo aid room
-  adminState sessionId login
+-- | Add someone to a room: they may go there when they like.
+adminAddToRoom :: Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS Value
+adminAddToRoom name key sessionId login = inRoom Room.add name key sessionId login
 
 
--- | Turn away someone who asked to join a room (letting them in is `adminSetRoom`).
-adminDeclineRoomRequest :: Text -> SessionId -> ConfirmLogin -> NoodleOS Value
-adminDeclineRoomRequest key sessionId login = do
+-- | Take someone out of a room. If they're in it, they're back in their own.
+adminRemoveFromRoom :: Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS Value
+adminRemoveFromRoom name key sessionId login = inRoom Room.remove name key sessionId login
+
+
+inRoom :: (Text -> AuthId -> NoodleOS Bool) -> Text -> Text -> SessionId -> ConfirmLogin -> NoodleOS Value
+inRoom change name key sessionId login = do
   requireAdmin sessionId
-  aid <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure (authIdFromKey key :: Maybe AuthId)
-  forgetRequest aid
+  env   <- ask
+  users <- readTVarIO env.users
+  aid   <- maybe (throwIO (HTTPError err404 { errBody = "No such user" })) pure
+    (mfilter (`map_member` users) (authIdFromKey key))
+  found <- change name aid
+  unless found (throwIO (HTTPError err404 { errBody = "There's no such room" }))
   adminState sessionId login
 
 

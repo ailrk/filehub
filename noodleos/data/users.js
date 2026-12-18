@@ -1,9 +1,9 @@
 // The Users tool: who's here, and the rooms. Built in, wherever there are logins.
 //
-// Everyone sees the people and the rooms, and can ask to join a room or leave
-// theirs (/people, PUT /room: NoodleOS.Server.People). An admin also manages
-// users and what each may do, makes the rooms, says what each grants, and
-// lets people in (/admin/...: NoodleOS.Server.Admin).
+// Everyone sees the people, and goes between their own room and the rooms
+// they were added to (/people, PUT /room: NoodleOS.Server.People). An admin
+// also manages users and what each may do, makes the rooms, says what each
+// grants, and adds people to them (/admin/...: NoodleOS.Server.Admin).
 // What the page shows an admin is only a convenience: the server refuses
 // those requests from anyone else.
 (() => {
@@ -42,7 +42,7 @@
     const win = ui.window({ title: 'Users', width: 680, height: 560 });
     win.body.classList.add('users-tool');
     // `here`: what everyone sees. `state`: what an admin manages (empty for anyone else).
-    let here = { me: '', admin: false, people: [], rooms: [], requests: [] };
+    let here = { me: '', admin: false, people: [], rooms: [] };
     let state = { users: [], providers: [], authPlugins: [], targets: [], rights: [], rooms: [] };
     let tab = 'people';
     // Something typed here isn't saved yet: don't draw over it (see `poll`).
@@ -102,6 +102,9 @@
     // --- One user -----------------------------------------------------------
     const userCard = (user) => {
       const draft = JSON.parse(JSON.stringify(user));
+      // Another admin is root's to change; root stays an admin (the server says the same).
+      const mine = user.id === here.me;
+      const locked = user.admin && !mine && !state.users.find(u => u.id === here.me)?.root;
       const save = h('button', { class: 'btn btn-accent btn-sm', disabled: true }, 'Save');
       const dirty = () => { save.disabled = false; editing = true; };
       const grants = h('div', { class: 'users-grants' });
@@ -114,11 +117,17 @@
             : draft.grants.map((g, n) => grantRow(g, dirty, () => { draft.grants.splice(n, 1); dirty(); drawGrants(); }))));
       };
       drawGrants();
-      const admin = toggle('users-switch', draft.admin, 'Admin', 'An admin may do everything, and manages everyone else',
-        on => { draft.admin = on; dirty(); drawGrants(); });
+      const adminSwitch = () => {
+        const t = toggle('users-switch', draft.admin, 'Admin', locked ? 'Only root changes another admin' : 'An admin may do everything, and manages everyone else',
+          on => { draft.admin = on; dirty(); drawGrants(); });
+        t.querySelector('input').disabled = locked;
+        return t;
+      };
+      const admin = user.root ? h('span', { class: 'users-tag', title: 'The first admin: always one, and the only one who changes other admins' }, 'Root')
+        : adminSwitch();
       // Their password is kept here only if noodleOS checks it itself: not for
       // someone who signs in through OIDC, or whose password an auth plugin checks.
-      const password = draft.email || draft.provider ? null
+      const password = locked || draft.email || draft.provider ? null
         : h('input', { class: 'form-control users-password', type: 'password', placeholder: 'New password', autocomplete: 'new-password' });
       if (password) password.oninput = dirty;
       save.onclick = () => act(() => send('PUT', '/admin/users',
@@ -137,8 +146,8 @@
             h('button', { class: 'btn btn-sm', onclick: () => {
               if (confirm(`Log ${draft.name} out everywhere?`)) act(() => send('POST', `/admin/users/${draft.id}/logout`));
             } }, 'Log out everywhere'));
-      const remove = h('button', { class: 'btn btn-sm btn-urgent' }, 'Remove');
-      remove.onclick = () => {
+      const remove = locked || (user.root && mine) ? null : h('button', { class: 'btn btn-sm btn-urgent' }, 'Remove');
+      if (remove) remove.onclick = () => {
         if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
       };
       return h('div', { class: 'users-card', 'data-search': [draft.name, draft.email, draft.provider].filter(Boolean).join(' ') },
@@ -154,7 +163,7 @@
           admin),
         grants,
         signedIn,
-        h('div', { class: 'users-card-foot' }, addGrant, password, h('span', { class: 'users-spacer' }), remove, save));
+        h('div', { class: 'users-card-foot' }, addGrant, password, h('span', { class: 'users-spacer' }), remove, locked ? null : save));
     };
 
     // --- A new user ---------------------------------------------------------
@@ -197,7 +206,7 @@
       h('div', { class: 'users-person', 'data-search': [person.name, person.room].filter(Boolean).join(' ') },
         avatar(person.name),
         h('span', { class: 'users-name', title: person.name }, person.name + (person.id === here.me ? ' (you)' : '')),
-        person.admin ? h('span', { class: 'users-tag' }, 'Admin') : null,
+        person.admin ? h('span', { class: 'users-tag' }, person.root ? 'Root' : 'Admin') : null,
         person.room ? h('span', { class: 'users-tag', title: 'The room they are in' }, icon('bx-door-open'), person.room) : null,
         h('span', { class: 'users-online' + (person.online ? ' is-online' : ''), title: person.online ? 'Signed in now' : 'Not signed in' }));
 
@@ -215,12 +224,14 @@
     };
 
     // --- Rooms ----------------------------------------------------------------
-    // Everyone in a room has the same windows, Home and workspaces, sees where
-    // the others are, and may do what the room grants. Admins make the rooms
-    // and let people in; anyone else asks.
+    // Everyone has a room of their own. Those in a shared room have the same
+    // windows, Home and workspaces, see where the others are, and may do what
+    // the room grants. Admins make the rooms and add people; whoever was added
+    // goes in and out as they like.
     const myRoom = () => personOf(here.me)?.room ?? null;
     const goTo = room => act(() => send('PUT', '/room', { room }));
-    const put = (id, room) => act(() => send('PUT', '/admin/room', { id, room }));
+    const member = (method, name, id) =>
+      act(() => send(method, `/admin/rooms/${encodeURIComponent(name)}/members/${id}`));
 
     // What the room grants, for an admin to change.
     const roomAccess = (name) => {
@@ -237,47 +248,57 @@
       save.onclick = () => act(() => send('PUT', '/admin/rooms', { name, grants: draft }));
       const remove = h('button', { class: 'btn btn-sm btn-urgent' }, 'Remove room');
       remove.onclick = () => {
-        if (confirm(`Remove the room "${name}"? What is on its desktop goes with it, and everyone in it is back on their own.`))
+        if (confirm(`Remove the room "${name}"? What is on its desktop goes with it, and everyone in it is back in their own.`))
           act(() => send('DELETE', '/admin/rooms/' + encodeURIComponent(name)));
       };
       return [grants, h('div', { class: 'users-card-foot' }, add, h('span', { class: 'users-spacer' }), remove, save)];
     };
 
-    const roomCard = (name) => {
-      const members = here.people.filter(p => p.room === name).sort(byName);
+    // People, as a line of chips under a heading.
+    const chips = (title, people, empty, extra, more) => h('div', { class: 'users-room-group' },
+      h('div', { class: 'users-room-label' }, title),
+      h('div', { class: 'users-members' },
+        ...(people.length === 0 ? [h('span', { class: 'users-note' }, empty)]
+          : people.map(p => h('span', { class: 'users-member', title: p.name }, avatar(p.name), p.name, extra?.(p)))),
+        more));
+
+    // One's own room: nobody else's, and always there to go back to.
+    const ownRoomCard = () => {
+      const mine = myRoom() === null;
+      return h('div', { class: 'users-card users-room' + (mine ? ' is-mine' : ''), 'data-search': 'my room' },
+        h('div', { class: 'users-card-head' },
+          h('span', { class: 'users-room-icon' }, icon('bx-home-alt')),
+          h('div', { class: 'users-who' },
+            h('div', { class: 'users-name' }, 'My room'),
+            h('div', { class: 'users-login' }, 'Only yours' + (mine ? ' · you are here' : ''))),
+          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(null) }, 'Go back')));
+    };
+
+    const roomCard = (room) => {
+      const name = room.name;
+      const inside = here.people.filter(p => p.room === name).sort(byName);
+      const added = room.members.map(personOf).filter(Boolean).sort(byName);
       const mine = name === myRoom();
-      const asking = here.requests.filter(r => r.room === name);
-      const member = (person) => h('span', { class: 'users-member', title: person.name },
-        avatar(person.name), person.name,
-        here.admin && person.id !== here.me
-          ? h('button', { class: 'btn btn-icon btn-xs', title: `Take ${person.name} out of this room`, 'aria-label': `Take ${person.name} out of this room`,
-              onclick: () => put(person.id, null) }, icon('bx-x'))
-          : null);
-      const outside = here.people.filter(p => p.room !== name).sort(byName);
-      const putIn = !here.admin || outside.length === 0 ? null
-        : h('select', { class: 'form-control users-room-put', 'aria-label': 'Put someone in this room' },
-            h('option', { value: '' }, 'Put someone in…'),
-            ...outside.map(p => h('option', { value: p.id }, p.name)));
-      if (putIn) putIn.onchange = () => putIn.value && put(putIn.value, name);
-      return h('div', { class: 'users-card users-room' + (mine ? ' is-mine' : ''), 'data-search': [name, ...members.map(m => m.name)].join(' ') },
+      const takeOut = person => h('button',
+        { class: 'btn btn-icon btn-xs', title: `Take ${person.name} out of this room`, 'aria-label': `Take ${person.name} out of this room`,
+          onclick: () => member('DELETE', name, person.id) }, icon('bx-x'));
+      // Admins go anywhere: there's no adding them.
+      const others = here.people.filter(p => !p.admin && !room.members.includes(p.id)).sort(byName);
+      const addOne = !here.admin || others.length === 0 ? null
+        : h('select', { class: 'form-control users-room-put', 'aria-label': 'Add someone to this room' },
+            h('option', { value: '' }, 'Add someone…'),
+            ...others.map(p => h('option', { value: p.id }, p.name)));
+      if (addOne) addOne.onchange = () => addOne.value && member('PUT', name, addOne.value);
+      return h('div', { class: 'users-card users-room' + (mine ? ' is-mine' : ''),
+                        'data-search': [name, ...inside.map(p => p.name), ...added.map(p => p.name)].join(' ') },
         h('div', { class: 'users-card-head' },
           h('span', { class: 'users-room-icon' }, icon('bx-door-open')),
           h('div', { class: 'users-who' },
             h('div', { class: 'users-name', title: name }, name),
-            h('div', { class: 'users-login' }, `${members.length} ${members.length === 1 ? 'person' : 'people'}` + (mine ? ' · you are here' : ''))),
-          mine ? h('button', { class: 'btn btn-sm', onclick: () => goTo(null) }, 'Leave')
-            : here.admin ? h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, 'Enter')
-            : asking.some(r => r.id === here.me)
-              ? h('button', { class: 'btn btn-sm', title: 'Waiting for an admin to let you in', onclick: () => goTo(myRoom()) }, 'Asked · cancel')
-              : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, 'Ask to join')),
-        h('div', { class: 'users-members' }, ...members.map(member), putIn),
-        // An admin answers who's asking.
-        ...(here.admin ? asking.filter(r => personOf(r.id)).map(r =>
-          h('div', { class: 'users-request' },
-            avatar(personOf(r.id).name),
-            h('span', { class: 'users-request-text' }, `${personOf(r.id).name} asks to join`),
-            h('button', { class: 'btn btn-sm', onclick: () => act(() => send('DELETE', '/admin/room/requests/' + r.id)) }, 'Turn away'),
-            h('button', { class: 'btn btn-accent btn-sm', onclick: () => put(r.id, name) }, 'Let in'))) : []),
+            h('div', { class: 'users-login' }, `${inside.length} in it now` + (mine ? ' · you are here' : ''))),
+          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, 'Enter')),
+        chips('In the room now', inside, 'Nobody.'),
+        chips('Added: may come and go', added, 'Nobody yet.', here.admin ? takeOut : null, addOne),
         ...(here.admin ? roomAccess(name) : []));
     };
 
@@ -290,15 +311,17 @@
     };
 
     const roomsTab = () => {
-      const names = [...here.rooms].sort((a, b) => (b === myRoom()) - (a === myRoom()) || a.localeCompare(b));
+      const rooms = [...here.rooms].sort((a, b) => (b.name === myRoom()) - (a.name === myRoom()) || a.name.localeCompare(b.name));
       return [
-        section('bx-door-open', `Rooms (${names.length})`,
+        section('bx-door-open', 'Rooms',
           h('p', { class: 'settings-hint' },
-            'People in a room have the same windows, Home and workspaces, and see where each other is. '
-            + 'A room also grants access: whoever is in it may see and do what the room allows. '
-            + (here.admin ? 'You make the rooms, say what each grants, and let people in.' : 'Ask to join one, and an admin lets you in.')),
+            'Your own room is yours alone. People in a shared room have the same windows, Home and workspaces, '
+            + 'see where each other is, and may see and do what the room allows. '
+            + (here.admin ? 'You make the rooms, say what each grants, and add people to them.'
+                          : 'An admin adds you to a room: then you go in and out as you like.')),
           here.admin ? newRoomForm() : null,
-          ...(names.length === 0 ? [h('p', { class: 'users-note' }, 'No rooms yet.')] : names.map(roomCard))),
+          ownRoomCard(),
+          ...rooms.map(roomCard)),
       ];
     };
 
@@ -320,17 +343,16 @@
     search.oninput = filter;
 
     const render = () => {
-      const asking = here.admin ? here.requests.length : 0;
-      const tabBtn = (id, iconName, label, count) => h('button',
+      const tabBtn = (id, iconName, label) => h('button',
         { class: 'users-tab' + (tab === id ? ' is-active' : ''), role: 'tab', 'aria-selected': String(tab === id),
           onclick: () => { tab = id; render(); } },
-        icon(iconName), label, count ? h('span', { class: 'users-count', title: `${count} asking to join` }, String(count)) : null);
-      tabs.replaceChildren(tabBtn('people', 'bx-group', 'People'), tabBtn('rooms', 'bx-door-open', 'Rooms', asking));
+        icon(iconName), label);
+      tabs.replaceChildren(tabBtn('people', 'bx-group', 'People'), tabBtn('rooms', 'bx-door-open', 'Rooms'));
       content.replaceChildren(...(tab === 'people' ? peopleTab() : roomsTab()), none);
       filter();
     };
 
-    // Things change under you (someone asks, someone leaves): look again now
+    // Things change under you (someone comes in, someone leaves): look again now
     // and then, unless that would draw over something being typed.
     const poll = setInterval(async () => {
       if (editing || content.contains(document.activeElement)) return;

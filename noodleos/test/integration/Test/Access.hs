@@ -69,7 +69,7 @@ setup = do
   let admin = Users.passwordUserId "root"
   -- An admin exists: noodleOS asks who you are (without users or a secret, everyone may do everything).
   atomically (writeTVar env0.users (map_fromList
-    [(admin, User { name = "root", email = Nothing, provider = Nothing, password = Nothing, admin = True, grants = [] })]))
+    [(admin, User { name = "root", email = Nothing, provider = Nothing, password = Nothing, admin = True, isRoot = True, grants = [] })]))
   pure (env0 { loginRequired = True, setupSecret = Just "test-setup-secret" }, admin)
 
 
@@ -77,7 +77,7 @@ setup = do
 sessionOf :: Env -> Text -> [(FilePath, [Right])] -> IO SessionId
 sessionOf env name grants = run env do
   let aid = Users.passwordUserId name
-  Users.putUser aid User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False
+  Users.putUser aid User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, isRoot = False
                          , grants = [ Grant { target = tid, path, rights = Set.fromList rs } | (path, rs) <- grants ] }
   s <- Session.newSession
   Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just aid }
@@ -345,7 +345,7 @@ spec = describe "Access" do
     run env (Room.moveTo (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
 
-  it "rooms: an admin makes them and lets people in; whoever is in one may do what it grants" do
+  it "rooms: an admin makes them and adds people; whoever was added goes in and out, and has what it grants while there" do
     (env, admin) <- setup
     boss <- run env do
       s <- Session.newSession
@@ -358,12 +358,12 @@ spec = describe "Access" do
         goTo sid room = runNoodleOS env (People.putRoom sid ConfirmLogin (Aeson.object [ "room" Aeson..= (room :: Maybe Text) ]))
         makeRoom sid name grants = runNoodleOS env (Admin.adminPutRoom sid ConfirmLogin
           (Aeson.object [ "name" Aeson..= (name :: Text), "grants" Aeson..= (grants :: [Grant]) ]))
-        letIn sid who room = runNoodleOS env (Admin.adminSetRoom sid ConfirmLogin
-          (Aeson.object [ "id" Aeson..= key who, "room" Aeson..= (room :: Maybe Text) ]))
+        addTo sid room who = runNoodleOS env (Admin.adminAddToRoom room (key who) sid ConfirmLogin)
+        takeOut sid room who = runNoodleOS env (Admin.adminRemoveFromRoom room (key who) sid ConfirmLogin)
         refused = \case { Left (NoodleOSError PermissionDenied _) -> True; Left (HTTPError _) -> True; _ -> False }
-        roomOf who = map_lookup (idOf who) <$> readTVarIO env.roomMembers
-        asking v = sort [ r | Aeson.Object o <- [v], Just (Aeson.Array rs) <- [KeyMap.lookup "requests" o]
-                            , Aeson.Object q <- toList rs, Just (Aeson.String r) <- [KeyMap.lookup "id" q] ]
+        roomOf who = map_lookup (idOf who) <$> readTVarIO env.roomOccupants
+        roomsOf v = sort [ r | Aeson.Object o <- [v], Just (Aeson.Array rs) <- [KeyMap.lookup "rooms" o]
+                             , Aeson.Object q <- toList rs, Just (Aeson.String r) <- [KeyMap.lookup "name" q] ]
         sees sid = do
           st <- storageOf env sid
           either (const []) (sort . map (.path)) <$> runNoodleOS env (st.ls (AbsPath root))
@@ -372,32 +372,45 @@ spec = describe "Access" do
     refused <$> makeRoom ann "den" [docs] `shouldReturn` True
     refused <$> goTo ann (Just "den") `shouldReturn` True
     Right _ <- makeRoom boss " den " [docs]
-    -- Ann asks: she isn't in, and sees nothing more. The admin sees her asking; Ben doesn't.
-    Right seenByAnn <- goTo ann (Just "den")
-    asking seenByAnn `shouldBe` [key "ann"]
+    -- Not added, Ann can't go in, and isn't shown the room. In her own, with no grants, she sees nothing.
+    refused <$> goTo ann (Just "den") `shouldReturn` True
     roomOf "ann" `shouldReturn` Nothing
     sees ann `shouldReturn` []
-    asking <$> run env (People.peopleState boss ConfirmLogin) `shouldReturn` [key "ann"]
-    asking <$> run env (People.peopleState ben ConfirmLogin) `shouldReturn` []
-    -- Nobody lets themselves or a friend in: that's the admin's.
-    refused <$> letIn ann "ann" (Just "den") `shouldReturn` True
-    refused <$> letIn ben "ann" (Just "den") `shouldReturn` True
+    roomsOf <$> run env (People.peopleState ann ConfirmLogin) `shouldReturn` []
+    roomsOf <$> run env (People.peopleState boss ConfirmLogin) `shouldReturn` ["den"]
+    -- Nobody adds themselves or a friend: that's the admin's. Nor to a room that isn't there.
+    refused <$> addTo ann "den" "ann" `shouldReturn` True
+    refused <$> addTo ben "den" "ann" `shouldReturn` True
+    refused <$> addTo boss "attic" "ann" `shouldReturn` True
+    -- Added, she's still in her own, until she goes: then she has what the room grants.
+    Right _ <- addTo boss "den" "ann"
+    roomsOf <$> run env (People.peopleState ann ConfirmLogin) `shouldReturn` ["den"]
     roomOf "ann" `shouldReturn` Nothing
-    -- Let in: she has what the room grants. Ben, put in too, has that besides his own.
-    Right _ <- letIn boss "ann" (Just "den")
+    sees ann `shouldReturn` []
+    Right _ <- goTo ann (Just "den")
     roomOf "ann" `shouldReturn` Just "den"
-    asking <$> run env (People.peopleState boss ConfirmLogin) `shouldReturn` []
     sees ann `shouldReturn` [AbsPath (root <> "docs")]
-    Right _ <- letIn boss "ben" (Just "den")
+    -- Ben, there too, has that besides his own.
+    Right _ <- addTo boss "den" "ben"
+    Right _ <- goTo ben (Just "den")
     sees ben `shouldReturn` [AbsPath (root <> "docs"), AbsPath (root <> "private")]
     -- What the room grants changes for those in it, at once.
     Right _ <- makeRoom boss "den" []
     sees ann `shouldReturn` []
     Right _ <- makeRoom boss "den" [docs]
-    -- Out of the room, out of its grants.
+    -- Back in her own, out of its grants; and in again as she likes.
     Right _ <- goTo ann Nothing
     roomOf "ann" `shouldReturn` Nothing
     sees ann `shouldReturn` []
+    Right _ <- goTo ann (Just "den")
+    -- Taken out while there: back in her own, and she can't return.
+    Right _ <- takeOut boss "den" "ann"
+    roomOf "ann" `shouldReturn` Nothing
+    sees ann `shouldReturn` []
+    refused <$> goTo ann (Just "den") `shouldReturn` True
+    -- An admin goes anywhere, added or not.
+    Right _ <- goTo boss (Just "den")
+    map_lookup admin <$> readTVarIO env.roomOccupants `shouldReturn` Just "den"
     -- The room removed: Ben is back on his own, with his own grants only, and what was on the room's desktop is gone.
     let reg v = Aeson.object [ "value" Aeson..= v, "stamp" Aeson..= Aeson.object
           [ "wall" Aeson..= (1 :: Int), "counter" Aeson..= (0 :: Int), "replica" Aeson..= ("r" :: Text) ] ]
@@ -409,7 +422,9 @@ spec = describe "Access" do
     roomOf "ben" `shouldReturn` Nothing
     sees ben `shouldReturn` [AbsPath (root <> "private")]
     Right _ <- makeRoom boss "den" []
-    Right _ <- letIn boss "ben" (Just "den")
+    refused <$> goTo ben (Just "den") `shouldReturn` True
+    Right _ <- addTo boss "den" "ben"
+    Right _ <- goTo ben (Just "den")
     stateOf <$> run env (Workspace.getWorkspaceState ben ConfirmLogin) `shouldReturn` Just Aeson.Null
 
   it "a picture of oneself: a small JPEG, one's own to set, anyone's to see, gone with the user" do
@@ -449,7 +464,7 @@ spec = describe "Access" do
     visitor <- run env ((.sessionId) <$> Session.newSession)
     zedHash <- Users.hashPassword "zed-password"
     run env (Users.putUser (Users.passwordUserId "zed") User
-      { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, grants = [] })
+      { name = "zed", email = Nothing, provider = Nothing, password = Just zedHash, admin = False, isRoot = False, grants = [] })
     either (const False) (const True) <$> run env (Auth.Simple.authenticateSession visitor (LoginForm "zed" "zed-password")) `shouldReturn` True
     -- A new user can't take a name someone has, whatever they sign in with, in any case.
     let adding v = runNoodleOS env (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object v)) <&> \case
@@ -460,19 +475,56 @@ spec = describe "Access" do
     adding [ "name" Aeson..= (" ZED" :: Text), "password" Aeson..= ("x" :: Text) ] `shouldReturn` "refused"
     adding [ "name" Aeson..= ("yan" :: Text), "email" Aeson..= ("yan@example.com" :: Text) ] `shouldReturn` "added"
 
-  it "the last admin stays; --recover lets the secret make one more; no users without logins" do
+  it "root: the first admin stays, and only root changes or removes another admin" do
+    (env, root') <- setup
+    let sessionAs aid = run env do
+          s <- Session.newSession
+          Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just aid }
+          pure s.sessionId
+        idOf = Users.passwordUserId
+        refused act = runNoodleOS env act <&> \case { Left (HTTPError _) -> True; _ -> False }
+        change sid name admin password = Admin.adminPutUser sid ConfirmLogin (Aeson.object
+          [ "id" Aeson..= authIdKey (idOf name), "name" Aeson..= (name :: Text), "admin" Aeson..= (admin :: Bool)
+          , "password" Aeson..= (password :: Maybe Text) ])
+        remove sid name = Admin.adminDeleteUser (authIdKey (idOf name)) sid ConfirmLogin
+        adminNow name = fmap (.admin) . map_lookup (idOf name) <$> readTVarIO env.users
+    boss <- sessionAs root'
+    ann  <- sessionOf env "ann" []
+    _    <- sessionOf env "ben" []
+    _    <- sessionOf env "cleo" []
+    -- Any admin makes an admin of someone who isn't one.
+    _ <- run env (change boss "ann" True Nothing)
+    _ <- run env (change ann "ben" True Nothing)
+    adminNow "ben" `shouldReturn` Just True
+    -- But another admin is root's to change: not their status, not their password, not whether they're there.
+    refused (change ann "ben" False Nothing) `shouldReturn` True
+    refused (change ann "ben" True (Just "mine now")) `shouldReturn` True
+    refused (remove ann "ben") `shouldReturn` True
+    refused (change ann "root" False Nothing) `shouldReturn` True
+    refused (change ann "root" True (Just "mine now")) `shouldReturn` True
+    refused (remove ann "root") `shouldReturn` True
+    -- Those who aren't admins are any admin's to manage.
+    _ <- run env (remove ann "cleo")
+    adminNow "cleo" `shouldReturn` Nothing
+    -- Root does all of it, and an admin may step down themselves.
+    _ <- run env (change boss "ben" False Nothing)
+    adminNow "ben" `shouldReturn` Just False
+    _ <- run env (change ann "ann" False Nothing)
+    adminNow "ann" `shouldReturn` Just False
+    -- Root stays root, whoever asks.
+    refused (change boss "root" False Nothing) `shouldReturn` True
+    refused (remove boss "root") `shouldReturn` True
+    (fmap (.isRoot) . map_lookup root' <$> readTVarIO env.users) `shouldReturn` Just True
+
+  it "--recover lets the secret make one more admin; no users without logins" do
     (env, admin) <- setup
     adminSession <- run env do
       s <- Session.newSession
       Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
       pure s.sessionId
     let refusedHttp act = runNoodleOS env act <&> \case { Left (HTTPError _) -> True; _ -> False }
-        someone name = User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, grants = [] }
+        someone name = User { name, email = Nothing, provider = Nothing, password = Nothing, admin = False, isRoot = False, grants = [] }
         withSecret secret u = either id (const "made") <$> run env (Users.setUp secret u)
-    -- The only admin can't be removed, nor made an ordinary user.
-    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` True
-    refusedHttp (Admin.adminPutUser adminSession ConfirmLogin (Aeson.object
-      [ "id" Aeson..= authIdKey admin, "name" Aeson..= ("root" :: Text), "admin" Aeson..= False ])) `shouldReturn` True
     -- There is an admin: the secret does nothing…
     withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "noodleOS is already set up"
     -- …unless noodleOS was started to recover: then it makes one more admin
@@ -483,8 +535,12 @@ spec = describe "Access" do
     withSecret "test-setup-secret" (someone "rescue") { password = Just (PasswordHash "-") } `shouldReturn` "made"
     (fmap (.admin) . map_lookup (Users.passwordUserId "rescue") <$> readTVarIO env.users) `shouldReturn` Just True
     withSecret "test-setup-secret" (someone "another") { password = Just (PasswordHash "-") } `shouldReturn` "noodleOS is already set up"
-    -- With two admins, the first can go.
-    refusedHttp (Admin.adminDeleteUser (authIdKey admin) adminSession ConfirmLogin) `shouldReturn` False
+    -- Made with the secret, the new one is root too: the one whose password was forgotten can go.
+    rescue <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just (Users.passwordUserId "rescue") }
+      pure s.sessionId
+    refusedHttp (Admin.adminDeleteUser (authIdKey admin) rescue ConfirmLogin) `shouldReturn` False
     -- Without logins everyone is an admin, but can't make users: they'd lock everyone out.
     open <- defaultEnv
     anyone <- runNoodleOS open ((.sessionId) <$> Session.newSession) >>= either (fail . show) pure

@@ -758,20 +758,20 @@ function renderPresence(): void {
   if (!presenceEl) return;
   const peers = Presence.peers();
 
-  // The taskbar: everyone; those in another workspace are dimmed. Then a way
-  // to the Users tool, which says who each of them is.
+  // The taskbar: everyone; those in another workspace are dimmed. Then, where
+  // there are logins, a way to the Users tool: who each of them is, and the rooms.
   presenceEl.replaceChildren(...peers.map(peer => {
     const el = Presence.avatar(peer, whereabouts(peer));
     el.classList.toggle('presence-elsewhere', peer.workspace !== activeWorkspaceId);
     el.addEventListener('click', () => goTo(peer));
     return el;
   }));
-  if (peers.length > 0) {
+  if (window.noodleos?._jsPlugins?.some(p => p.name === 'Users')) {
     const people = document.createElement('button');
     people.className = 'noodleos-taskbar-panel-btn tooltip';
     people.setAttribute('data-action', 'people-window');
-    people.setAttribute('data-tooltip', "Who's here");
-    people.setAttribute('aria-label', "Who's here");
+    people.setAttribute('data-tooltip', 'People and rooms');
+    people.setAttribute('aria-label', 'People and rooms');
     people.innerHTML = '<i class="bx bx-group"></i>';
     presenceEl.appendChild(people);
   }
