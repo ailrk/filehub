@@ -10,7 +10,7 @@ import Data.File (FileType(..), File(..), FileContent (..), withContent, FileInf
 import Data.Ratio ((%))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..) )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
-import NoodleOS.History (Operation(..), recordHistory)
+import NoodleOS.History (Operation(..), withHistory)
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)
 import NoodleOS.Server.UI qualified as UI
@@ -201,6 +201,14 @@ paste sessionId _ _ mTargetId = do
             }
         throwIO e
 
+      -- What's pasted here is one entry in the history: done, or not.
+      recorded selections act = do
+        currentDir' <- readTVarIO sdata.currentDir
+        let fileNames = [ txt_pack (takeFileName (coerce f.path))
+                        | (_, files) <- selections, f <- files ]
+            dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
+        withHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) act
+
       go mode selections = do
         currentDir' <- readTVarIO sdata.currentDir
         tasks       <- createPasteTasks mode sessionId currentDir' pasteTo selections
@@ -225,15 +233,9 @@ paste sessionId _ _ mTargetId = do
     Paste selections -> forkNoodleOS_ env do
       _ <- takeMVar lk
 
-      response <- go Copying selections
+      response <- recorded selections (go Copying selections)
         `catch` handleErr
         `finally`  cleanup
-
-      currentDir' <- readTVarIO sdata.currentDir
-      let fileNames = [ txt_pack (takeFileName (coerce f.path))
-                      | (_, files) <- selections, f <- files ]
-          dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
-      recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
       atomically $
         Notifier.notify notifications $ TaskCompleted
@@ -252,7 +254,7 @@ paste sessionId _ _ mTargetId = do
      forkNoodleOS_ env do
       _ <- takeMVar lk
 
-      response <- (do
+      response <- recorded selections (do
         currentDir' <- readTVarIO sdata.currentDir
         result <- go Moving selections
         for_ selections \(from, files) -> do
@@ -264,12 +266,6 @@ paste sessionId _ _ mTargetId = do
         pure result)
         `catch` handleErr
         `finally` cleanup
-
-      currentDir' <- readTVarIO sdata.currentDir
-      let fileNames = [ txt_pack (takeFileName (coerce f.path))
-                      | (_, files) <- selections, f <- files ]
-          dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
-      recordHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) True
 
       atomically $
         Notifier.notify notifications $ TaskCompleted

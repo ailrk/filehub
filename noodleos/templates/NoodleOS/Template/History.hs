@@ -64,6 +64,7 @@ opTargetId = \case
   OpMove      tid _ _   -> tid
   OpDelete    tid _     -> tid
   OpUpload    tid _     -> tid
+  OpSave      tid _     -> tid
   OpCopy      tid _     -> tid
   OpPaste     tid _ _   -> tid
   OpShare     tid _ _   -> tid
@@ -111,6 +112,7 @@ describeOp p = \case
   OpMove      _ srcs _  -> txt_pack (show (length srcs)) <> " " <> p.history_items
   OpDelete    _ ps      -> txt_pack (show (length ps))   <> " " <> p.history_items
   OpUpload    _ path    -> txt_pack $ clientName path
+  OpSave      _ path    -> txt_pack $ clientName path
   OpCopy      _ n       -> txt_pack (show n)             <> " " <> p.history_items
   OpPaste     _ _ ns    -> txt_pack (show (length ns))   <> " " <> p.history_items
   OpShare     _ path _  -> txt_pack $ clientName path
@@ -125,6 +127,7 @@ translateOp p = \case
   OpMove      {} -> p.history_op_move
   OpDelete    {} -> p.history_op_delete
   OpUpload    {} -> p.history_op_upload
+  OpSave      {} -> p.history_op_save
   OpCopy      {} -> p.history_op_copy
   OpPaste     {} -> p.history_op_paste
   OpShare     {} -> p.history_op_share

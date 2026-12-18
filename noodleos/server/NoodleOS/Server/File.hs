@@ -100,10 +100,11 @@ updateFile sessionId _ _ mTargetId (UpdatedFile clientPath content) = do
   storage  <- makeStorageForTargetId sessionId targetId
   root     <- withSession sessionId \s -> getRoot env s targetId
   path     <- fromClientPathChecked root clientPath
-  storage.write $ defaultFileWithContent
-    { path     = path
-    , content  = FileContentRaw (txt_encode content)
-    }
+  withHistory sessionId (OpSave targetId clientPath) do
+    storage.write $ defaultFileWithContent
+      { path     = path
+      , content  = FileContentRaw (txt_encode content)
+      }
   UI.view sessionId targetId
 
 
@@ -281,20 +282,19 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = do
   forkNoodleOS_ env $ do
     _ <- takeMVar lk
     flip onException handleMoveFailed do
-      unless (null checkedSrcPaths) do
-        storage.mv
-          let
-              merge srcPath =
-                let
-                    fileName = coerce takeFileName srcPath
-                 in
-                    tgtPath <./> fileName
+      withHistory sessionId (OpMove targetId src tgt) do
+        unless (null checkedSrcPaths) do
+          storage.mv
+            let
+                merge srcPath =
+                  let
+                      fileName = coerce takeFileName srcPath
+                   in
+                      tgtPath <./> fileName
 
-              check a = (a, merge a)
-           in
-              fmap check checkedSrcPaths
-
-      recordHistory sessionId (OpMove targetId src tgt) True
+                check a = (a, merge a)
+             in
+                fmap check checkedSrcPaths
 
       htmx <- runUIPartialUpdate sessionId targetId [UpdateView]
 
@@ -409,9 +409,8 @@ upload sessionId _ _ _ mTargetId multipart = do
 
     storage   <- makeStorageForTargetId sessionId targetId
     forConcurrently_ multipart.files \filedata -> do
-      Storage.upload storage dir filedata
       let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
-      recordHistory sessionId (OpUpload targetId clientPath) True
+      withHistory sessionId (OpUpload targetId clientPath) (Storage.upload storage dir filedata)
       atomically do
         modifyTVar' uploadCounter (+ 1)
         n <- readTVar uploadCounter

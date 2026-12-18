@@ -157,6 +157,7 @@ data Phrase = Phrase
   , history_op_move          :: Text
   , history_op_delete        :: Text
   , history_op_upload        :: Text
+  , history_op_save          :: Text
   , history_op_copy          :: Text
   , history_op_paste         :: Text
   , history_op_cut           :: Text
@@ -275,6 +276,7 @@ phraseFromTable tbl = Phrase
   <*> get "HISTORY_OP_MOVE"
   <*> get "HISTORY_OP_DELETE"
   <*> get "HISTORY_OP_UPLOAD"
+  <*> get "HISTORY_OP_SAVE"
   <*> get "HISTORY_OP_COPY"
   <*> get "HISTORY_OP_PASTE"
   <*> get "HISTORY_OP_CUT"

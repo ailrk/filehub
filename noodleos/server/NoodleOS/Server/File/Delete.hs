@@ -10,11 +10,11 @@ import Data.ClientPath (ClientPath (..), AbsPath)
 import Data.ClientPath (ClientPathView(..), asClientPathView)
 import Data.Ratio ((%))
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly)
-import NoodleOS.History (Operation(..), recordHistory)
+import NoodleOS.History (Operation(..), withHistory)
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..), newTaskId)
 import NoodleOS.Server.UI qualified as UI
-import NoodleOS.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Selected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
+import NoodleOS.Session (SessionId(..), Session(..), getRoot, getTargetViews, makeStorageForTargetId, makeStorageForTarget, AllSelected(..), Storage(..), withSession, getAllSelected, fromClientPathChecked, targetRoot, selectedToList)
 import NoodleOS.Target.Types (getTargetId)
 import Lucid hiding (for_)
 import Lucid.Htmx (HxSwapOOB(..), Swap (..))
@@ -100,12 +100,15 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
             throttle n total do
               notify n
 
+      -- Each target's files are one entry in the history: deleted, or not.
       doDelete = do
-        storage <- makeStorageForTargetId sessionId targetId
-        deleteAll storage fromParams
-        for_ fromSelection \(target, paths) -> do
-          selectionStorage <- makeStorageForTarget sessionId target
-          deleteAll selectionStorage paths
+        unless (null fromParams) $ withHistory sessionId (OpDelete targetId clientPaths) do
+          storage <- makeStorageForTargetId sessionId targetId
+          deleteAll storage fromParams
+        for_ fromSelection \(target, paths) -> unless (null paths) do
+          withHistory sessionId (OpDelete (getTargetId target) (map fst paths)) do
+            selectionStorage <- makeStorageForTarget sessionId target
+            deleteAll selectionStorage paths
 
       cleanup = do
         UI.clear sessionId
@@ -131,14 +134,6 @@ delete sessionId _ _ mTargetId clientPaths deleteSelected = do
     doDelete
       `onException` handleErr
       `finally` cleanup
-
-    when (not (null clientPaths)) do
-      recordHistory sessionId (OpDelete targetId clientPaths) True
-    when deleteSelected do
-      for_ allSelected \(anyTarget, selected) ->
-        case selected of
-          NoSelection   -> pure ()
-          Selected x xs -> recordHistory sessionId (OpDelete (getTargetId anyTarget) (x:xs)) True
 
     htmxUpdate <- runUIPartialUpdate sessionId targetId [UpdateView, UpdateSideBar]
     atomically do

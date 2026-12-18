@@ -7,7 +7,11 @@ import NoodleOS.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Lazy qualified as LB
 import Data.ClientPath (AbsPath(..), ClientPath(..), Root(..))
-import NoodleOS.Server.Handler (ConfirmLogin(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..), ConfirmReadOnly(..))
+import NoodleOS.Server.File qualified as File
+import NoodleOS.History qualified as Record
+import UnliftIO (tryAny)
+import NoodleOS.History (HistoryEntry(..))
 import NoodleOS.History (Operation(..), recordHistory)
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -17,7 +21,7 @@ import NoodleOS.Server.Admin qualified as Admin
 import Data.Aeson.Key qualified as Key
 import NoodleOS.Auth.Simple qualified as Auth.Simple
 import NoodleOS.Room qualified as Room
-import NoodleOS.Types (LoginForm(..))
+import NoodleOS.Types (LoginForm(..), UpdatedFile(..))
 import NoodleOS.Server.People qualified as People
 import NoodleOS.Server.Profile qualified as Profile
 import NoodleOS.Avatar (Avatar(..))
@@ -579,6 +583,24 @@ spec = describe "Access" do
     either (const True) (const False) r `shouldBe` True
     (,) <$> hasPicture <*> inRooms `shouldReturn` (False, False)
     map_member temp <$> readTVarIO env.roomOccupants `shouldReturn` False
+
+  it "what's done to files is in the history, whether it worked or not" do
+    (env, _) <- setup
+    sid <- sessionOf env "ann" [("docs", [List, Read, Write, Delete])]
+    let noted = map (\e -> (e.operation, e.succeeded)) <$> Record.getHistory env.history
+        file  = ClientPath "/docs/a.txt"
+    -- Saved from the editor: done, and noted.
+    _ <- run env (File.updateFile sid ConfirmLogin ConfirmReadOnly (Just tid) (UpdatedFile file "new text"))
+    readFile (root <> "docs/a.txt") `shouldReturn` "new text"
+    noted `shouldReturn` [(Record.OpSave tid file, True)]
+    -- Where she may not write, it isn't done, and that's noted too.
+    let secret = ClientPath "/private/secret.txt"
+    Left _ <- runNoodleOS env (File.updateFile sid ConfirmLogin ConfirmReadOnly (Just tid) (UpdatedFile secret "mine"))
+    readFile (root <> "private/secret.txt") `shouldReturn` "s"
+    (elem (Record.OpSave tid secret, False) <$> noted) `shouldReturn` True
+    -- Whatever it fails with: not only noodleOS's own errors.
+    Left _ <- tryAny (runNoodleOS env (Record.withHistory sid (Record.OpDelete tid [file]) (throwIO (userError "the disk is gone"))))
+    (elem (Record.OpDelete tid [file], False) <$> noted) `shouldReturn` True
 
   it "a new password logs out whoever was signed in with the old one, wherever it's set from" do
     (env, _) <- setup

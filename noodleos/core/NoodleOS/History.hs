@@ -26,7 +26,7 @@ import Control.Monad.Reader (MonadReader, asks)
 import Data.ClientPath (ClientPath(..))
 import Data.Foldable (toList)
 import Data.Sequence qualified as Seq
-import NoodleOS.Error (NoodleOSError)
+import UnliftIO.Exception (withException)
 import NoodleOS.Session.Types (SessionId, sessionKey)
 import NoodleOS.Store (Log(..))
 import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.:?), (.=))
@@ -50,6 +50,7 @@ data Operation
   | OpMove      TargetId [ClientPath] ClientPath
   | OpDelete    TargetId [ClientPath]
   | OpUpload    TargetId ClientPath
+  | OpSave      TargetId ClientPath     -- ^ a file written over from the editor
   | OpCopy      TargetId Int
   | OpPaste     TargetId ClientPath [Text]
   | OpShare     TargetId ClientPath SharedLinkHash
@@ -130,14 +131,16 @@ recordHistory sessionId op succeeded = do
   liftIO $ addEntry h entry
 
 
+-- | Do something to files, and note it in the history: that it was done, or
+-- that it failed, whatever it failed with. Everything that changes files goes
+-- through here, so nothing is done unrecorded.
 withHistory
   :: (MonadReader env m, HasHistory env, MonadUnliftIO m)
   => SessionId -> Operation -> m a -> m a
 withHistory sessionId op action = do
-  result <- try action
-  case result of
-    Left  (e :: NoodleOSError) -> recordHistory sessionId op False >> throwIO e
-    Right a                   -> recordHistory sessionId op True  >> pure a
+  a <- action `withException` \(_ :: SomeException) -> recordHistory sessionId op False
+  recordHistory sessionId op True
+  pure a
 
 
 decodeCP :: ClientPath -> String
@@ -166,6 +169,7 @@ instance ToJSON StoredEntry where
         OpMove t as b        -> ("move", t, [Aeson.toJSON (map (.unClientPath) as), p b])
         OpDelete t as        -> ("delete", t, [Aeson.toJSON (map (.unClientPath) as)])
         OpUpload t a         -> ("upload", t, [p a])
+        OpSave t a           -> ("save", t, [p a])
         OpCopy t n           -> ("copy", t, [Aeson.toJSON n])
         OpPaste t a ns       -> ("paste", t, [p a, Aeson.toJSON ns])
         OpShare t a (SharedLinkHash h) -> ("share", t, [p a, Aeson.toJSON h])
@@ -192,6 +196,7 @@ instance FromJSON StoredEntry where
       "move"       -> OpMove t <$> cps 0 <*> cp 1
       "delete"     -> OpDelete t <$> cps 0
       "upload"     -> OpUpload t <$> cp 0
+      "save"       -> OpSave t <$> cp 0
       "copy"       -> OpCopy t <$> arg 0
       "paste"      -> OpPaste t <$> cp 0 <*> arg 1
       "share"      -> OpShare t <$> cp 0 <*> (SharedLinkHash <$> arg 1)
