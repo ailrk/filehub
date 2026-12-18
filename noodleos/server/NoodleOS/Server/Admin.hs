@@ -19,6 +19,7 @@ import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:), (.:?), withObject)
+import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room (forgetRequest, moveTo, removeRoom, roomName, saveRoom)
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
@@ -152,6 +153,7 @@ adminDeleteUser key sessionId login = do
     throwIO (HTTPError err400 { errBody = "This is the only admin: make someone else an admin first" })
   Users.removeUser aid
   moveTo aid Nothing
+  Avatar.remove aid
   adminState sessionId login
 
 

@@ -66,8 +66,13 @@
       try { await fn(); await load(); editing = false; render(); }
       catch (e) { ui.notify(e.message, 'error'); }
     };
-    const avatar = name =>
-      h('span', { class: 'users-avatar', style: `--avatar-hue:${hueOf(name)}`, title: name }, name.trim().slice(0, 1).toUpperCase());
+    // Their picture if they uploaded one, else their initial on a colour of their own.
+    const avatar = name => {
+      const picture = here.people.find(p => p.name === name)?.avatar;
+      return h('span', { class: 'users-avatar' + (picture ? ' has-picture' : ''), title: name,
+                         style: `--avatar-hue:${hueOf(name)}` + (picture ? `;background-image:url("${picture}")` : '') },
+        name.trim().slice(0, 1).toUpperCase());
+    };
     const byName = (a, b) => a.name.localeCompare(b.name);
     const personOf = id => here.people.find(p => p.id === id);
     const section = (iconName, title, ...kids) =>

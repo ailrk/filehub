@@ -12,16 +12,17 @@ import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, (.=), (.:?), withObject)
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (User(..), isAdmin)
-import NoodleOS.Auth.Types (AuthId, authIdKey)
+import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
+import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room
-import NoodleOS.Session (withSession)
+import NoodleOS.Session (requireUser)
 import NoodleOS.Session.Types (Pool(..), Session(..))
 import NoodleOS.Types (Env(..), SessionId)
-import Servant (err400, err403, err404, errBody)
+import Servant (err400, err404, errBody)
 
 
 -- | Everyone, the rooms and who is in which, and who's asking to be let into
@@ -30,12 +31,13 @@ import Servant (err400, err403, err404, errBody)
 -- who answer it.
 peopleState :: SessionId -> ConfirmLogin -> NoodleOS Value
 peopleState sessionId _ = do
-  me  <- signedIn sessionId
+  me  <- requireUser sessionId
   env <- ask
   now <- liftIO time_now
   (users, rooms, members, requests, sessions) <- atomically $ (,,,,)
     <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomMembers
     <*> readTVar env.roomRequests <*> readTVar env.sessionPool.pool
+  avatars <- readTVarIO env.avatars
   let admin  = isAdmin (hasNoLogin env) users (Just me)
       online = [ aid | s <- map_elems sessions, s.expireDate > now, Just aid <- [s.authId] ]
   pure $ object
@@ -43,7 +45,8 @@ peopleState sessionId _ = do
     , "admin" .= admin
     , "people" .=
         [ object [ "id" .= authIdKey aid, "name" .= u.name, "admin" .= u.admin
-                 , "room" .= map_lookup aid members, "online" .= (aid `elem` online) ]
+                 , "room" .= map_lookup aid members, "online" .= (aid `elem` online)
+                 , "avatar" .= Avatar.urlOf avatars aid ]
         | (aid, u) <- map_toList users ]
     , "rooms" .= map_keys rooms
     , "requests" .=
@@ -58,7 +61,7 @@ peopleState sessionId _ = do
 -- Naming the room you're in, or none when in none, only withdraws a request.
 putRoom :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
 putRoom sessionId login body = do
-  me    <- signedIn sessionId
+  me    <- requireUser sessionId
   env   <- ask
   asked <- either (const (bad "Bad request")) pure (parseEither (withObject "room" (.:? "room")) body)
   (users, rooms, members) <- atomically ((,,) <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomMembers)
@@ -72,13 +75,6 @@ putRoom sessionId login body = do
       | isAdmin (hasNoLogin env) users (Just me) -> Room.moveTo me (Just name)
       | otherwise                               -> Room.askToJoin me name
   peopleState sessionId login
-
-
--- | Who the session is. Without logins there's nobody to list, and no rooms.
-signedIn :: SessionId -> NoodleOS AuthId
-signedIn sessionId = do
-  s <- withSession sessionId pure
-  maybe (throwIO (HTTPError err403 { errBody = "Sign in first" })) pure s.authId
 
 
 bad :: String -> NoodleOS a

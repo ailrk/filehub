@@ -13,6 +13,7 @@ import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Auth.Types (authIdKey)
+import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
@@ -50,8 +51,10 @@ putPresence sessionId _ body = do
       name <- displayNameOf aid
       -- Who sees whom goes by the document: a room's, for everyone in it.
       document <- documentFor aid
+      avatars  <- readTVarIO env.avatars
       let here = object
             [ "tab" .= form.tab, "user" .= authIdKey aid, "name" .= name, "browser" .= maybe "A browser" browserOf s.userAgent
+            , "avatar" .= Avatar.urlOf avatars aid
             , "workspace" .= form.workspace, "window" .= form.window ]
       peers <- atomically do
         rooms <- readTVar env.presence

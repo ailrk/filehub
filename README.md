@@ -406,8 +406,10 @@ wins: a language set in the config file is the default after a restart, whatever
 chose, and their targets show up in Settings locked. Settings → Export gives the changes as
 a config file.
 
-Everyone has two choices of their own there: light or dark, which is kept in the browser
-(the config's `theme` is only what a browser shows before it has chosen), and their
+Everyone has a few things of their own there. A picture of themselves (Profile): it's cut
+square and small in the browser, kept in the state file, and shown wherever they are, in
+the Users tool and on the circles of who's here. Light or dark, which is kept in the browser
+(the config's `theme` is only what a browser shows before it has chosen). And their
 language, which changes the page in place.
 
 ### Themes

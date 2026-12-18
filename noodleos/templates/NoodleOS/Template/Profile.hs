@@ -12,6 +12,7 @@ module NoodleOS.Template.Profile
   , sessionsList
   , sessionsListId
   , endSessionUrl
+  , picture
   ) where
 
 import NoodleOS.Prelude
@@ -22,7 +23,9 @@ data ProfileView = ProfileView
   { displayName :: Text
   , detail      :: Maybe Text   -- ^ under the name: the email, or the login name
   , method      :: Text         -- ^ how you signed in
-  , picture     :: Maybe Text   -- ^ an avatar URL (OIDC "picture"); else initials
+  , picture     :: Maybe Text   -- ^ their picture's URL: the one they uploaded, else the login's (OIDC "picture"); else initials
+  , uploaded    :: Bool         -- ^ the picture is one they uploaded (so it can be removed)
+  , signedIn    :: Bool         -- ^ someone is: a guest has no picture to set
   , readOnly    :: Bool
   , sessions    :: [SessionView]
   }
@@ -48,7 +51,7 @@ endSessionUrl k = "/profile/sessions/end?session=" <> k
 profileTab :: ProfileView -> Html ()
 profileTab p = do
   div_ [class_ "profile-card"] do
-    avatar p
+    picture p
     div_ [class_ "profile-who"] do
       div_ [class_ "profile-name"] (toHtml p.displayName)
       traverse_ (div_ [class_ "profile-detail"] . toHtml) p.detail
@@ -63,6 +66,22 @@ profileTab p = do
   h4_ [class_ "profile-subtitle"] "Sessions"
   p_ [class_ "settings-hint"] "Where you're signed in right now. Ending a session signs that browser out."
   sessionsList p.sessions
+
+
+-- | The picture, with the ways to change it: choose one (js/avatar.ts cuts
+-- it square and sends it), or remove the one uploaded. Both answer with this.
+picture :: ProfileView -> Html ()
+picture p =
+  div_ [id_ "profile-picture", class_ "profile-picture"] do
+    avatar p
+    when p.signedIn do
+      label_ [class_ "profile-picture-btn", title_ "Choose a picture"] do
+        input_ [type_ "file", accept_ "image/*", id_ "avatar-input", hidden_ ""]
+        i_ [class_ "bx bx-camera"] mempty
+      when p.uploaded do
+        button_ [ type_ "button", class_ "profile-picture-btn profile-picture-remove", title_ "Remove your picture"
+                , term "hx-delete" "/avatar", term "hx-target" "#profile-picture", term "hx-swap" "outerHTML" ] do
+          i_ [class_ "bx bx-x"] mempty
 
 
 -- | The picture, or the initials on a colour picked from the name.

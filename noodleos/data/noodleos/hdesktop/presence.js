@@ -97,6 +97,11 @@ export function avatar(peer, detail = '') {
     const el = document.createElement('span');
     el.className = 'presence-avatar';
     el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
+    // Their picture, if they uploaded one, over the initial.
+    if (peer.avatar) {
+        el.classList.add('has-picture');
+        el.style.backgroundImage = `url("${peer.avatar}")`;
+    }
     el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
     el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
     el.setAttribute('aria-label', el.title);

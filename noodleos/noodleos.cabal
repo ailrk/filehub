@@ -224,6 +224,8 @@ library noodleos-core
                           NoodleOS.Auth.Simple
                           NoodleOS.Auth.Types
                           NoodleOS.Room
+                          NoodleOS.Avatar
+                          NoodleOS.Avatar.Types
                           NoodleOS.Backend
                           NoodleOS.Backend.Types
                           NoodleOS.Backend.File

@@ -37,6 +37,7 @@ data CollectionName
   | Users          -- ^ auth id → a user made by an admin: name, password hash or email, grants
   | Rooms          -- ^ a room's name → { grants }
   | RoomMembers    -- ^ auth id → the room that user is in (its name)
+  | Avatars        -- ^ auth id → { version, jpeg (base64) }: the picture they uploaded
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 
@@ -52,6 +53,7 @@ collectionTable = \case
   Users       -> "users"
   Rooms       -> "rooms"
   RoomMembers -> "room_members"
+  Avatars     -> "avatars"
 
 
 -- | Documents by key.

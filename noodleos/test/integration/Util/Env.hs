@@ -59,6 +59,7 @@ defaultEnv = do
   pluginLog      <- Sidecar.Log.new
   roomMembersVar <- newTVarIO mempty
   roomRequestsVar <- newTVarIO mempty
+  avatarsVar     <- newTVarIO mempty
   usersVar       <- newTVarIO mempty
   let env =
         Env
@@ -102,6 +103,7 @@ defaultEnv = do
           , rooms             = roomsVar
           , roomMembers       = roomMembersVar
           , roomRequests      = roomRequestsVar
+          , avatars           = avatarsVar
           }
   pure env
 

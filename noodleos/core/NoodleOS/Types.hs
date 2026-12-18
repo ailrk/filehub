@@ -30,6 +30,7 @@ module NoodleOS.Types
   , UIComponent(..)
   , Manifest
   , Css
+  , Jpeg
   , JavaScript
   , SharedLinkAuth(..)
   , ShareRequest(..)
@@ -211,6 +212,16 @@ instance Accept JavaScript where
 
 instance MimeRender JavaScript Text where
   mimeRender _ = lBS_fromStrict . txt_encode
+
+
+-- | A picture (an avatar).
+data Jpeg
+
+instance Accept Jpeg where
+  contentType _ = "image/jpeg"
+
+instance MimeRender Jpeg ByteString where
+  mimeRender _ = lBS_fromStrict
 
 
 data Manifest

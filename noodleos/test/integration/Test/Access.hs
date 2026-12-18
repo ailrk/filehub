@@ -19,6 +19,8 @@ import NoodleOS.Auth.Simple qualified as Auth.Simple
 import NoodleOS.Room qualified as Room
 import NoodleOS.Types (LoginForm(..))
 import NoodleOS.Server.People qualified as People
+import NoodleOS.Server.Profile qualified as Profile
+import NoodleOS.Avatar (Avatar(..))
 import NoodleOS.Server.Presence qualified as Presence
 import NoodleOS.Server.Workspace qualified as Workspace
 import NoodleOS.Server.History qualified as History
@@ -409,6 +411,34 @@ spec = describe "Access" do
     Right _ <- makeRoom boss "den" []
     Right _ <- letIn boss "ben" (Just "den")
     stateOf <$> run env (Workspace.getWorkspaceState ben ConfirmLogin) `shouldReturn` Just Aeson.Null
+
+  it "a picture of oneself: a small JPEG, one's own to set, anyone's to see, gone with the user" do
+    (env, admin) <- setup
+    boss <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    ann <- sessionOf env "ann" []
+    ben <- sessionOf env "ben" []
+    let annKey  = authIdKey (Users.passwordUserId "ann")
+        jpeg    = B.pack [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]
+        refused r = case r of { Left (HTTPError _) -> True; _ -> False }
+        pictureOf v = [ u | Aeson.Object o <- [v], Just (Aeson.Array ps) <- [KeyMap.lookup "people" o]
+                          , Aeson.Object q <- toList ps, KeyMap.lookup "name" q == Just (Aeson.String "ann")
+                          , Just (Aeson.String u) <- [KeyMap.lookup "avatar" q] ]
+    -- Not a JPEG, or too much of one: not taken.
+    refused <$> runNoodleOS env (Profile.putAvatar ann ConfirmLogin "<svg onload=alert(1)>") `shouldReturn` True
+    refused <$> runNoodleOS env (Profile.putAvatar ann ConfirmLogin (jpeg <> B.replicate (300 * 1024) 0)) `shouldReturn` True
+    refused <$> runNoodleOS env (Profile.avatar annKey ben ConfirmLogin) `shouldReturn` True
+    -- Set: Ben sees it, at a URL that names the user and the version.
+    _ <- run env (Profile.putAvatar ann ConfirmLogin jpeg)
+    [url] <- pictureOf <$> run env (People.peopleState ben ConfirmLogin)
+    (("/avatar/" <> annKey <> "?v=") `txt_isPrefixOf` url) `shouldBe` True
+    _ <- run env (Profile.avatar annKey ben ConfirmLogin)
+    fmap (.jpeg) . map_lookup (Users.passwordUserId "ann") <$> readTVarIO env.avatars `shouldReturn` Just jpeg
+    -- Removed with the user.
+    _ <- run env (Admin.adminDeleteUser annKey boss ConfirmLogin)
+    refused <$> runNoodleOS env (Profile.avatar annKey ben ConfirmLogin) `shouldReturn` True
 
   it "one name, one person: a new user can't take a name someone has" do
     (env, admin) <- setup

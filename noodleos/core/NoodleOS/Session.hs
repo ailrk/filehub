@@ -83,6 +83,7 @@ module NoodleOS.Session
   , pluginJsFiles
   , endSessionsOf
   , requireAdmin
+  , requireUser
   , isHome
   , pruneStored
   )
@@ -503,6 +504,11 @@ pluginJsFiles = do
   env   <- ask
   files <- Env.allPluginJsFiles env
   pure (files <> [ usersPluginFile | not (Env.hasNoLogin env) ])
+
+
+-- | Who the session is: only someone signed in goes on.
+requireUser :: SessionId -> NoodleOS AuthId
+requireUser sessionId = withSession sessionId (pure . (.authId)) >>= maybe (denied "do this: sign in first") pure
 
 
 -- | Only an admin goes on.

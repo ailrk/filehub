@@ -1794,6 +1794,27 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   color: #fff;
   background: hsl(var(--avatar-hue, 20) 45% 48%);
 }
+/* The picture, with the small buttons that change it at its corners */
+.profile-picture { position: relative; flex: none; }
+.profile-picture-btn {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--frontground);
+  background: var(--background1);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.profile-picture-btn:hover { color: var(--primary); border-color: var(--primary); }
+.profile-picture-remove { top: -4px; bottom: auto; }
+.profile-picture-remove:hover { color: var(--danger); border-color: var(--danger); }
 .profile-name { font-size: 1.15rem; font-weight: 600; }
 .profile-detail { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 .profile-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -2349,6 +2370,9 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   color: #fff;
   background: hsl(var(--avatar-hue, 20) 45% 48%);
 }
+/* Someone's picture, over their initial (also on the presence circles) */
+.users-avatar.has-picture,
+.presence-avatar.has-picture { color: transparent; background-size: cover; background-position: center; }
 .users-who { flex: 1; min-width: 0; }
 .users-name { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .users-login { display: flex; align-items: center; gap: 4px; margin-top: 1px; font-size: 0.78rem; color: var(--muted); }

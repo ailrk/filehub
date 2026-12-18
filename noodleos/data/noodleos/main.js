@@ -30,6 +30,7 @@ import './theme.js'; // the light/dark toggle
 import * as Sidebar from './sidebar.js';
 import * as PluginList from './hdesktop/pluginList.js';
 import * as DebugPanel from './hdesktop/debugPanel.js';
+import * as Avatar from './avatar.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
@@ -51,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Sidebar.init();
     if (display === 'Desktop') {
         Wallpaper.init();
+        Avatar.init();
         DesktopContextmenu.register();
         DesktopSelected.register();
         DesktopDrag.register();

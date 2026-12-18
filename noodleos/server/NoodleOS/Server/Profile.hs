@@ -1,10 +1,13 @@
 {-# LANGUAGE LambdaCase #-}
 -- | The Profile tab of Settings (see NoodleOS.Template.Profile): who you are,
--- and your sessions. Nothing is stored: it's all read from the login and the
--- in-memory session pool.
+-- your picture (NoodleOS.Avatar) and your sessions. But for the picture
+-- nothing is stored: it's read from the login and the in-memory session pool.
 module NoodleOS.Server.Profile
   ( profileView
   , endSession
+  , putAvatar
+  , deleteAvatar
+  , avatar
   , sessionsOf
   , browserOf
   , displayNameOf
@@ -19,17 +22,21 @@ import NoodleOS.ActiveUser (ActiveUser(..))
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Auth.Method (Method(..))
 import NoodleOS.Auth.Method qualified as Method
-import NoodleOS.Auth.Types (AuthId, Auth(..), Username(..))
+import NoodleOS.Auth.Types (AuthId, Auth(..), Username(..), authIdFromKey)
+import NoodleOS.Avatar (Avatar(..))
+import NoodleOS.Avatar qualified as Avatar
+import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Display (DeviceType(..))
 import NoodleOS.Env qualified as Env
 import NoodleOS.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Session (SessionId(..), Session(..), withSession)
+import NoodleOS.Session (SessionId(..), Session(..), requireUser, withSession)
 import NoodleOS.Session.Types qualified as Session
 import NoodleOS.Template.Profile (ProfileView(..), SessionView(..))
 import NoodleOS.Template.Profile qualified as Template
 import NoodleOS.Types (Env(..))
 import Lucid (Html)
+import Servant (Header, Headers, addHeader, err400, err404, errBody)
 import Network.URI (parseURI, uriAuthority, uriRegName)
 
 
@@ -50,15 +57,45 @@ profileView sessionId = do
   known <- Method.methods
   let through = me.authId >>= (`map_lookup` users) >>= \u ->
         listToMaybe [ m.label | m <- known, m.name == Method.methodOf u, m.name /= Method.builtIn.name ]
-      (name, detail, method, picture) = who (Env.hasNoLogin env) through mUser
+      (name, detail, method, theirs) = who (Env.hasNoLogin env) through mUser
+  avatars <- readTVarIO env.avatars
+  let uploaded = me.authId >>= Avatar.urlOf avatars
   pure ProfileView
     { displayName = name
     , detail      = detail
     , method      = method
-    , picture     = picture
+    , picture     = uploaded <|> theirs
+    , uploaded    = isJust uploaded
+    , signedIn    = isJust me.authId
     , readOnly    = env.readOnly
     , sessions    = map (sessionView now sessionId) ordered
     }
+
+
+-- | One's own picture, set. Answers with the profile's picture, as it is now.
+putAvatar :: SessionId -> ConfirmLogin -> ByteString -> NoodleOS (Html ())
+putAvatar sessionId _ jpeg = do
+  me <- requireUser sessionId
+  Avatar.set me jpeg >>= either (\why -> throwIO (HTTPError err400 { errBody = lBS_fromStrict (txt_encode why) })) pure
+  Template.picture <$> profileView sessionId
+
+
+deleteAvatar :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
+deleteAvatar sessionId _ = do
+  me <- requireUser sessionId
+  Avatar.remove me
+  Template.picture <$> profileView sessionId
+
+
+-- | Someone's picture. Its URL names the version (Avatar.urlOf), so a browser keeps it.
+avatar :: Text -> SessionId -> ConfirmLogin
+       -> NoodleOS (Headers '[Header "Cache-Control" Text, Header "X-Content-Type-Options" Text] ByteString)
+avatar key _ _ = do
+  env     <- ask
+  avatars <- readTVarIO env.avatars
+  case authIdFromKey key >>= (`map_lookup` avatars) of
+    Just a  -> pure (addHeader "private, max-age=86400, immutable" (addHeader "nosniff" a.jpeg))
+    Nothing -> throwIO (HTTPError err404 { errBody = "No picture" })
 
 
 -- | Where a user is signed in right now, the most recently active first

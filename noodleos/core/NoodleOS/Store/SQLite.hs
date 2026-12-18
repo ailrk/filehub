@@ -103,6 +103,7 @@ migrations =
     , table Rooms
     , "INSERT INTO rooms (key, value, updated) SELECT DISTINCT json_extract(value, '$'), '{\"grants\":[]}', strftime('%s', 'now') FROM room_members"
     ]
+  , [ table Avatars ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

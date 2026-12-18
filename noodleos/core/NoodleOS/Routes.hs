@@ -84,6 +84,7 @@ import NoodleOS.Types
     , Resolution(..)
     , Manifest
     , Css
+    , Jpeg
     , JavaScript
     , LoginForm
     , SetupForm
@@ -709,6 +710,28 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> QueryParam "session" Text
                           :> Post '[HTML] (Html ())
+
+  -- One's own picture: set (a JPEG, cut square and small by the page), or removed.
+  , putAvatar             :: mode
+                          :- "avatar"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[OctetStream] ByteString
+                          :> Put '[HTML] (Html ())
+
+  , deleteAvatar          :: mode
+                          :- "avatar"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[HTML] (Html ())
+
+  -- Anyone's picture, for whoever is signed in.
+  , avatar                :: mode
+                          :- "avatar" :> Capture "user" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[Jpeg] (Headers '[ Header "Cache-Control" Text
+                                                   , Header "X-Content-Type-Options" Text ] ByteString)
 
   , settingsExport        :: mode
                           :- "settings" :> "export"

@@ -22,6 +22,8 @@ export interface Peer {
   name: string;
   /** e.g. "Firefox on macOS" */
   browser: string;
+  /** Their picture's URL, if they uploaded one. */
+  avatar?: string | null;
   workspace: string | null;
   window: string | null;
 }
@@ -111,6 +113,11 @@ export function avatar(peer: Peer, detail = ''): HTMLElement {
   const el = document.createElement('span');
   el.className = 'presence-avatar';
   el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
+  // Their picture, if they uploaded one, over the initial.
+  if (peer.avatar) {
+    el.classList.add('has-picture');
+    el.style.backgroundImage = `url("${peer.avatar}")`;
+  }
   el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
   el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
   el.setAttribute('aria-label', el.title);

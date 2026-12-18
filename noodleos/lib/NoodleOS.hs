@@ -25,6 +25,7 @@ import NoodleOS.Config.Toml qualified as Config.Toml
 import NoodleOS.State qualified as State
 import NoodleOS.Users qualified as Users
 import NoodleOS.Room qualified as Room
+import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Store (Store(..), allDocs)
 import NoodleOS.Store qualified as Store
 import NoodleOS.Store.SQLite qualified as Store.SQLite
@@ -226,6 +227,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
       roomMembersVar   <- liftIO (Room.loadMembers (store.collection Store.RoomMembers)) >>= newTVarIO
       roomRequestsVar  <- newTVarIO map_empty
+      avatarsVar       <- liftIO (Avatar.load (store.collection Store.Avatars)) >>= newTVarIO
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
@@ -278,6 +280,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , rooms             = roomsVar
         , roomMembers       = roomMembersVar
         , roomRequests      = roomRequestsVar
+        , avatars           = avatarsVar
         }
 
     -- Sessions that changed go to the state file every few seconds.

@@ -15,6 +15,7 @@ module NoodleOS.Env
 
 import NoodleOS.Store (Store)
 import NoodleOS.Access.Types (Grant, Users)
+import NoodleOS.Avatar.Types (Avatar)
 import NoodleOS.Prelude
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.ActiveUser (HasActiveUsers(..))
@@ -120,6 +121,8 @@ data Env = Env
     -- Kept in the state file.
   , rooms             :: TVar (Map Text [Grant])
   , roomMembers       :: TVar (Map AuthId Text)
+    -- The pictures users uploaded of themselves (NoodleOS.Avatar). Kept in the state file.
+  , avatars           :: TVar (Map AuthId Avatar)
     -- Who is asking to be let into which room. In memory only.
   , roomRequests      :: TVar (Map AuthId Text)
     -- Who's in each workspace document right now, by tab: when last heard
