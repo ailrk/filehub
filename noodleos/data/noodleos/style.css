@@ -1878,62 +1878,64 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 
-/* Plugin collapsible items */
+/* ---------- Plugins tab ----------
+   A list of rows, one a plugin, in groups by where they come from. A row says
+   what the plugin is in one line and opens for the rest (what it adds, where
+   it's from, its versions). */
+.plugin-tab { border-radius: var(--radius-sm); }
+/* Files dragged over it: dropped anywhere, they're installed (js/hdesktop/pluginInstall.ts) */
+.plugin-tab.is-over { outline: 2px dashed var(--primary); outline-offset: 6px; }
 
-.plugin-item {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
+/* The top of the tab: a search, and the button that opens the add form. The
+   button is the label of a checkbox; checked, the form shows. */
+.plugin-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.plugin-bar .form-control { flex: 1; min-width: 0; }
+.plugin-add-toggle { position: absolute; opacity: 0; pointer-events: none; }
+.plugin-add-form { display: none; margin-bottom: 14px; }
+.plugin-add-toggle:checked ~ .plugin-add-form { display: block; }
+.plugin-add-toggle:checked ~ .plugin-bar label .bx-plus { rotate: 45deg; }
+.plugin-add-toggle:focus-visible ~ .plugin-bar label { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.plugin-choose { color: var(--primary); cursor: pointer; text-decoration: underline; }
+.plugin-drop-result:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; font-size: 0.85rem; }
+.plugin-drop-line { display: flex; align-items: center; gap: 6px; }
+.plugin-drop-line.is-refused { color: var(--danger); }
+
+.plugin-group { margin-bottom: 18px; }
+.plugin-group-title { margin: 0 0 6px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+/* Rows share their edges: one list, not a stack of cards */
+.plugin-rows:not(:empty) { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.plugin-rows:has(> .settings-hint) { border: 0; }
+.plugin-rows + .plugin-rows:not(:empty) { margin-top: 6px; }
+.plugin-item + .plugin-item { border-top: 1px solid var(--border); }
+.plugin-item[hidden], .plugin-group[hidden] { display: none; }
 
 .plugin-item-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
   cursor: pointer;
   user-select: none;
-  background: var(--background2);
 }
+.plugin-item-header:hover { background: var(--hover); }
+.plugin-item-toggle { display: flex; color: var(--muted); transition: rotate 0.12s; }
+.plugin-item.expanded .plugin-item-toggle { rotate: 90deg; }
+.plugin-item-name { flex: none; font-size: 0.875rem; font-weight: 600; }
+/* What it is, in what's left of the line */
+.plugin-item-summary { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plugin-item-broken .plugin-item-summary { color: var(--danger); }
+/* Opened, the row says it in full below */
+.plugin-item.expanded .plugin-item-summary { visibility: hidden; }
+.plugin-sync { margin: 0; }
+.plugin-hash { color: var(--muted); font-size: 0.72rem; }
 
-.plugin-item-header:hover {
-  background: var(--background3);
-}
-
-.plugin-item-toggle {
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-  font-size: 1rem;
-}
-
-.plugin-item-name {
-  flex: 1;
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-.plugin-item-body {
-  display: none;
-  padding: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.plugin-item.expanded .plugin-item-body {
-  display: block;
-}
-
-.plugin-item-static .plugin-item-header { cursor: default; }
-
-/* ---------- Plugins tab: groups of cards ---------- */
-.plugin-group { padding: 6px 0 14px; }
-.plugin-cards { display: flex; flex-direction: column; gap: 6px; }
-.plugin-item-name { font-weight: 600; }
-.plugin-sync { margin: 0 0 0 2px; }
-.plugin-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: -4px 0 10px; font-size: 0.78rem; color: var(--muted); }
-.plugin-legend span:not(.plugin-sync) { margin-right: 10px; }
-.plugin-desc { margin: 0; padding: 6px 10px 0; font-size: 0.82rem; color: var(--muted); }
-.plugin-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 10px; }
+.plugin-item-body { display: none; padding: 4px 10px 12px 36px; }
+.plugin-item.expanded .plugin-item-body { display: flex; flex-direction: column; gap: 8px; }
+.plugin-desc { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.plugin-desc:empty { display: none; }
+.plugin-from { margin: 0; font-size: 0.78rem; color: var(--muted); }
+.plugin-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .plugin-chip {
   display: inline-flex;
   align-items: center;
@@ -1950,67 +1952,8 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 .plugin-chip i { color: var(--muted); }
 .plugin-chip-empty { color: var(--muted); font-style: italic; }
-
-/* Where a plugin comes from: a coloured tag per source, so built-in and added ones read apart */
-.plugin-source {
-  margin-left: auto;
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  --tag: var(--muted);
-  color: var(--tag);
-  background: color-mix(in srgb, var(--tag) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tag) 30%, transparent);
-}
-.plugin-source[data-source="builtin"] { --tag: var(--muted); }
-.plugin-source[data-source="config"]  { --tag: #3B7DD8; }
-.plugin-source[data-source="added"]   { --tag: var(--primary); }
-.plugin-source[data-source="js"]      { --tag: #2C9C9C; }
-
-/* JavaScript plugins, by file */
-.plugin-file-block { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-.plugin-file { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); font-family: var(--font-mono, monospace); }
-.plugin-status { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-family: var(--font); }
-.plugin-status-error { color: var(--danger); }
-.plugin-error { padding: 6px 10px; font-size: 0.8rem; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); border-radius: var(--radius-sm); }
-.plugin-item-broken { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .plugin-chip-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); white-space: normal; }
 .plugin-chip-error i { color: inherit; }
-.plugin-js-desc:empty { display: none; }
-
-/* Adding a plugin: TOML or JavaScript */
-/* The top of the tab: a search, and the button that opens the add form. The
-   button is the label of a checkbox; checked, the form shows. */
-.plugin-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.plugin-bar .form-control { flex: 1; min-width: 0; }
-.plugin-add-toggle { position: absolute; opacity: 0; pointer-events: none; }
-.plugin-add-form { display: none; margin-bottom: 14px; }
-.plugin-add-toggle:checked ~ .plugin-add-form { display: block; }
-.plugin-add-toggle:checked ~ .plugin-bar label .bx-plus { rotate: 45deg; }
-.plugin-add-toggle:focus-visible ~ .plugin-bar label { outline: 2px solid var(--secondary); outline-offset: 2px; }
-
-/* Install by dropping files (js/hdesktop/pluginInstall.ts) */
-.plugin-drop {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 14px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.plugin-drop:hover,
-.plugin-drop.is-over { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
-.plugin-drop-result:not(:empty) { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 0.85rem; }
-.plugin-drop-line { display: flex; align-items: center; gap: 6px; }
-.plugin-drop-line.is-refused { color: var(--danger); }
 
 /* Code with its syntax coloured (js/codeEditor.ts): the textarea, transparent, over a <pre> of the same text */
 .code-editor { position: relative; display: block; width: 100%; }
@@ -2054,19 +1997,17 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 .script-editor-bar { display: flex; align-items: center; gap: 8px; }
 .script-editor-status { flex: 1; color: var(--muted); font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.75rem; }
 
-.plugin-editor-choice { margin-bottom: 10px; font-size: 0.85rem; color: var(--muted); }
+.plugin-editor-choice:not(:empty) { font-size: 0.82rem; color: var(--muted); }
 .plugin-editor-choice label { display: flex; align-items: center; gap: 8px; }
 .plugin-editor-choice .form-control { width: auto; }
 
 /* A plugin's versions, each known by the hash of its code */
-.plugin-hash { color: var(--muted); font-size: 0.75rem; }
-.plugin-versions { margin-top: 10px; font-size: 0.85rem; }
+.plugin-versions { font-size: 0.82rem; }
 .plugin-versions summary { cursor: pointer; color: var(--muted); }
 .plugin-versions-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .plugin-version { display: flex; align-items: center; gap: 10px; }
 .plugin-version-at { flex: 1; }
 .plugin-version-size { color: var(--muted); }
-.plugin-item[hidden], .plugin-group[hidden], .plugin-file-block[hidden] { display: none; }
 .js-plugin-editor { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .js-plugin-editor .settings-hint { margin: 0; font-size: 0.78rem; }
 .code-textarea {
@@ -2083,10 +2024,6 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
   background: var(--field);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-}
-
-.plugin-item-static .plugin-item-toggle {
-  font-size: 0.85rem;
 }
 
 .plugin-editor-footer {

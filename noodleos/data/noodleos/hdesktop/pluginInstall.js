@@ -1,13 +1,13 @@
 /*
- * Settings → Plugins: install plugins by dropping their files on the tab (or
- * choosing them). A file is tried first: it must be JavaScript that runs and
+ * Settings → Plugins: install plugins by dropping their files anywhere on the
+ * tab (or choosing them, in the add form). A file is tried first: it must be JavaScript that runs and
  * registers at least one usable plugin, or it's refused with the reason. One
  * that passes is added like code typed into "Add plugin", under the file's
  * name (the server's form: NoodleOS.Server.Settings).
  */
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
-const ZONE = '.plugin-drop';
+const ZONE = '[data-plugin-drop]';
 /** The server's limit for a plugin's code. */
 const MOST_BYTES = 1_000_000;
 /** Registered once on document: the tab is drawn again after every change. */
@@ -18,7 +18,8 @@ export function register() {
         e.stopPropagation();
         mark(e, true);
     } }, true);
-    document.addEventListener('dragleave', e => { if (zoneOf(e))
+    // Left for good, not for one of its own children.
+    document.addEventListener('dragleave', e => { if (!zoneOf(e)?.contains(e.relatedTarget))
         mark(e, false); }, true);
     document.addEventListener('drop', e => {
         if (!zoneOf(e))
@@ -30,7 +31,7 @@ export function register() {
     }, true);
     document.addEventListener('change', e => {
         const input = e.target;
-        if (!input.matches?.(`${ZONE} input[type=file]`))
+        if (!input.matches?.('.plugin-choose input[type=file]'))
             return;
         void install([...(input.files ?? [])]);
         input.value = '';

@@ -145,7 +145,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             Home.renderSidebarSummary();
         }
-        initPluginToggles();
         showCurrentFolder();
         if (display === 'Desktop') {
             initVideoHover();
@@ -158,7 +157,6 @@ document.addEventListener('DOMContentLoaded', () => {
             el.classList.remove('pasted-new');
         }
     });
-    initPluginToggles();
     showCurrentFolder();
     if (display === 'Desktop') {
         initVideoHover();
@@ -397,21 +395,6 @@ function patchRegisterPlugin() {
         if (acceptPlugin(def))
             fh._jsPlugins.push(def);
     };
-}
-function initPluginToggles() {
-    document.querySelectorAll('.plugin-item-header').forEach(header => {
-        if (header._toggleInited)
-            return;
-        header._toggleInited = true;
-        header.addEventListener('click', (e) => {
-            if (e.target.closest('button'))
-                return;
-            const item = header.closest('.plugin-item');
-            if (!item)
-                return;
-            item.classList.toggle('expanded');
-        });
-    });
 }
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------

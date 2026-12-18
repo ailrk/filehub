@@ -15,6 +15,7 @@ import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin.Versions (Version(..))
 import NoodleOS.Plugin.Versions qualified as Versions
+import NoodleOS.UsersPlugin qualified as UsersPlugin
 import NoodleOS.Template.Profile (ProfileView, profileTab)
 import Lucid
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
@@ -97,37 +98,33 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
         profileTab profile
 
       when admin $ panel "plugins" do
-        -- Finding one among many, and adding one, come first. The add form
-        -- opens without script: the checkbox shows it ("Plugins" in style.css).
-        addPluginToggle
-        div_ [class_ "plugin-bar"] do
-          -- js/hdesktop/pluginList.ts hides the cards that don't match.
-          input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
-                 , placeholder_ "Search plugins", term "aria-label" "Search plugins", autocomplete_ "off" ]
-          label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button" ] do
-            i_ [class_ "bx bx-plus"] mempty; " Add plugin"
-        addPluginForm Nothing "" Plugin.jsPluginHint
-        -- Files dropped or chosen here are tried and added by js/hdesktop/pluginInstall.ts.
-        label_ [class_ "plugin-drop"] do
-          i_ [class_ "bx bx-upload"] mempty
-          span_ "Drop plugin files (.js) here to install them, or click to choose."
-          input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
-        div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
-        -- Which editor "Edit" opens: drawn by js/hdesktop/pluginList.ts, which knows the editors there are.
-        div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty
-        p_ [class_ "settings-hint"] "Everything that adds to noodleOS: what each plugin adds, and where it comes from."
-        div_ [class_ "plugin-legend"] do
-          syncBadge Live;  span_ "live: shared state syncs across tabs and devices (CRDT)"
-          span_ [class_ "noodleos-window-badge plugin-sync"] (i_ [class_ "bx bx-cloud"] mempty); span_ "windows sync"
-          syncBadge Local; span_ "this tab only"
-        pluginGroup "bx-cube" "Built in" builtinPlugins
-        pluginGroup "bx-plug" "Added" do
-          addedJsList addedJs
-          -- Filled in by js/hdesktop/pluginList.ts: plugins only exist once the browser runs them.
-          div_ [ id_ "settings-js-plugins", class_ "plugin-cards"
-               , data_ "files" (txt_intercalate "\n" jsFiles) ] do
-            p_ [class_ "settings-hint"] "Loading…"
-        p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] "No plugin matches."
+        -- Files dropped anywhere on the tab are tried and added (js/hdesktop/pluginInstall.ts).
+        div_ [class_ "plugin-tab", data_ "plugin-drop" ""] do
+          -- Finding one among many, and adding one, come first. The add form
+          -- opens without script: the checkbox shows it ("Plugins" in style.css).
+          addPluginToggle
+          div_ [class_ "plugin-bar"] do
+            -- js/hdesktop/pluginList.ts hides the rows that don't match.
+            input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
+                   , placeholder_ "Search plugins", term "aria-label" "Search plugins", autocomplete_ "off" ]
+            label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button"
+                   , title_ "Type one in, or drop .js files anywhere on this tab" ] do
+              i_ [class_ "bx bx-plus"] mempty; " Add plugin"
+          addPluginForm Nothing "" Plugin.jsPluginHint
+          div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
+          -- A plugin is a row that opens. Those from files only exist once the
+          -- browser has run them: js/hdesktop/pluginList.ts draws them.
+          pluginGroup "Added" do
+            addedJsList addedJs
+          pluginGroup "From files" do
+            div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" jsFiles), data_ "takes-unfiled" ""] mempty
+          pluginGroup "Built in" do
+            builtinPlugins
+            -- The JavaScript that comes with noodleOS: a plugin file like the config's, where it's loaded.
+            div_ [class_ "plugin-rows", data_ "plugin-files" UsersPlugin.usersPluginFile.file] mempty
+          p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] "No plugin matches."
+          -- Which editor "Edit" opens, when there's a choice (js/hdesktop/pluginList.ts knows the editors there are).
+          div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty
 
       when admin $ panel "targets" do
         settingsTargetsSection allTargets staticTids
@@ -202,38 +199,46 @@ syncBadge level =
       Live  -> ("bx-git-merge", "live",   "Live: shared plugin state (CRDT), follows you across tabs and devices")
 
 
--- | A titled group of plugin cards.
-pluginGroup :: Text -> Text -> Html () -> Html ()
-pluginGroup icon title body =
+-- | A titled group of plugin rows.
+pluginGroup :: Text -> Html () -> Html ()
+pluginGroup title body =
   section_ [class_ "plugin-group"] do
-    h3_ [class_ "settings-section-title"] do
-      i_ [class_ ("bx " <> icon)] mempty
-      " " <> toHtml title
+    h3_ [class_ "plugin-group-title"] (toHtml title)
     body
+
+
+-- | One plugin: a row saying what it is, that opens (js/hdesktop/pluginList.ts)
+-- to show the rest. `shown` follows the name in the row; js/hdesktop/pluginList.ts
+-- draws the same rows for plugins from files.
+pluginRow :: [Attribute] -> Text -> Html () -> Html () -> Html ()
+pluginRow attrs name shown rest =
+  div_ (class_ "plugin-item" : attrs) do
+    div_ [class_ "plugin-item-header"] do
+      span_ [class_ "plugin-item-toggle"] $ i_ [class_ "bx bx-chevron-right"] mempty
+      span_ [class_ "plugin-item-name"] (toHtml name)
+      shown
+    div_ [class_ "plugin-item-body"] rest
 
 
 -- | The plugins that come with noodleOS.
 builtinPlugins :: Html ()
 builtinPlugins =
-  div_ [class_ "plugin-cards"] do
-    card "bx-image" "Viewer" "Opens images, videos and audio; its place follows you across tabs and devices."
+  div_ [class_ "plugin-rows"] do
+    row "Viewer" "Opens images, videos and audio; its place follows you across tabs and devices."
       ["Images", "Videos", "Audio"]
-    card "bx-edit" "Text editor" "Opens text files; several people can edit the same file at once."
+    row "Text editor" "Opens text files; several people can edit the same file at once."
       ["Text files"]
   where
-    card :: Text -> Text -> Text -> [Text] -> Html ()
-    card icon name desc opens =
-      div_ [class_ "plugin-item plugin-item-static"] do
-        div_ [class_ "plugin-item-header"] do
-          span_ [class_ "plugin-item-toggle"] $ i_ [class_ ("bx " <> icon)] mempty
-          span_ [class_ "plugin-item-name"] (toHtml name)
-          syncBadge Live
-          span_ [class_ "plugin-source", data_ "source" "builtin", title_ "Comes with noodleOS"] "built in"
-        p_ [class_ "plugin-desc"] (toHtml desc)
-        div_ [class_ "plugin-chips"] do
-          forM_ opens \o -> span_ [class_ "plugin-chip"] do
-            i_ [class_ "bx bx-show"] mempty
-            toHtml ("Opens " <> txt_toLower o)
+    row :: Text -> Text -> [Text] -> Html ()
+    row name desc opens =
+      pluginRow [] name
+        do span_ [class_ "plugin-item-summary"] (toHtml desc)
+           syncBadge Live
+        do p_ [class_ "plugin-desc"] (toHtml desc)
+           div_ [class_ "plugin-chips"] do
+             forM_ opens \o -> span_ [class_ "plugin-chip"] do
+               i_ [class_ "bx bx-show"] mempty
+               toHtml ("Opens " <> txt_toLower o)
 
 
 ------------------------------------
@@ -250,34 +255,32 @@ addedJsListId = "settings-js-added"
 -- its hash, in the editor chosen (js/hdesktop/pluginScripts.ts).
 addedJsList :: [JsPluginSource] -> Html ()
 addedJsList added =
-  div_ [id_ addedJsListId, class_ "plugin-cards"] do
+  div_ [id_ addedJsListId, class_ "plugin-rows"] do
+    when (null added) do
+      p_ [class_ "settings-hint"] "None yet. Add one above, or drop .js files anywhere on this tab."
     forM_ added \p -> do
       let hash = Versions.hashOf p.source
-      div_ [class_ "plugin-item", data_ "js-file" (Plugin.addedJsKey p.name)] do
-        div_ [class_ "plugin-item-header"] do
-          span_ [class_ "plugin-item-toggle"] $ i_ [class_ "bx bx-chevron-right"] mempty
-          span_ [class_ "plugin-item-name"] (toHtml p.name)
-          span_ [class_ "plugin-sync-slot"] mempty
-          code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash hash))
-          span_ [class_ "plugin-source", data_ "source" "added", title_ "Added in Settings"] "added here"
-          button_ [ class_ "btn btn-icon btn-xs", title_ "Edit its code", term "aria-label" "Edit its code"
-                  , data_ "edit-plugin" p.name, data_ "hash" hash ] (i_ [class_ "bx bx-edit"] mempty)
-          button_ [ class_ "btn btn-icon btn-urgent btn-xs"
-                  , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
-                  , term "hx-target" ("#" <> addedJsListId)
-                  , term "hx-swap" "outerHTML"
-                  , term "hx-confirm" ("Delete plugin \"" <> p.name <> "\"?")
-                  ] (i_ [class_ "bx bx-trash"] mempty)
-        div_ [class_ "plugin-desc plugin-js-desc"] mempty
-        div_ [class_ "plugin-chips"] mempty
-        div_ [class_ "plugin-item-body"] do
-          -- Asked for each time it's opened (`jsPluginVersions`): they change with every save.
-          details_ [ class_ "plugin-versions"
-                   , term "hx-get" (settingsJsPluginVersionsUrl p.name)
-                   , term "hx-trigger" "toggle[this.open]"
-                   , term "hx-target" "find .plugin-versions-list" ] do
-            summary_ "Versions"
-            div_ [class_ "plugin-versions-list"] mempty
+      pluginRow [data_ "js-file" (Plugin.addedJsKey p.name)] p.name
+        do span_ [class_ "plugin-item-summary"] mempty
+           span_ [class_ "plugin-sync-slot"] mempty
+           code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash hash))
+           button_ [ class_ "btn btn-icon btn-xs", title_ "Edit its code", term "aria-label" "Edit its code"
+                   , data_ "edit-plugin" p.name, data_ "hash" hash ] (i_ [class_ "bx bx-edit"] mempty)
+           button_ [ class_ "btn btn-icon btn-urgent btn-xs", title_ "Delete", term "aria-label" "Delete"
+                   , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
+                   , term "hx-target" ("#" <> addedJsListId)
+                   , term "hx-swap" "outerHTML"
+                   , term "hx-confirm" ("Delete plugin \"" <> p.name <> "\"?")
+                   ] (i_ [class_ "bx bx-trash"] mempty)
+        do p_ [class_ "plugin-desc"] mempty
+           div_ [class_ "plugin-chips"] mempty
+           -- Asked for each time it's opened (`jsPluginVersions`): they change with every save.
+           details_ [ class_ "plugin-versions"
+                    , term "hx-get" (settingsJsPluginVersionsUrl p.name)
+                    , term "hx-trigger" "toggle[this.open]"
+                    , term "hx-target" "find .plugin-versions-list" ] do
+             summary_ "Versions"
+             div_ [class_ "plugin-versions-list"] mempty
 
 
 -- | As much of a hash as people read.
@@ -325,7 +328,12 @@ addPluginForm mErr name source =
       input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
              , required_ "", autocomplete_ "off" ]
       textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
-      p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens noodleOS, like a plugin_js file."
+      p_ [class_ "settings-hint"] do
+        "Runs in the browser of everyone who opens noodleOS, like a plugin_js file. Have it in a file? "
+        label_ [class_ "plugin-choose"] do
+          "Choose files"
+          input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
+        ", or drop them anywhere on this tab."
       div_ [class_ "plugin-editor-footer"] do
         forM_ mErr \err -> div_ [class_ "plugin-editor-error"] do
           i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
