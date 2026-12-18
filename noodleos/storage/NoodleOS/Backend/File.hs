@@ -34,6 +34,7 @@ backend = Backend
       }
   , storage      = storage
   , usage        = \FileBackend { root = Root (AbsPath p) } -> getDiskUsage p
+  , reachable    = \_ -> pure Nothing
   , capabilities = Capabilities { symlinks = True, folders = True }
   }
 

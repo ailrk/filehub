@@ -18,6 +18,7 @@
 module NoodleOS.Storage.S3 where
 
 import NoodleOS.Prelude
+import UnliftIO.Exception (tryAny)
 import Amazonka (runResourceT, toBody, ResponseBody (..), RequestBody)
 import Amazonka.Data qualified as Amazonka
 import Amazonka.S3 (Object(..), CommonPrefix, CompletedMultipartUpload (CompletedMultipartUpload'), BucketName (..), ObjectKey (..))
@@ -496,6 +497,11 @@ download s3 path = do
 -- | Amazonka's send, with S3 refusing (no such bucket, wrong keys, no
 -- access) said in words instead of a dump of the response. Other errors,
 -- a missing key among them (see isNotFound), go on as they are.
+-- | Does the bucket answer? One request, nothing cached.
+reachable :: MonadStorage m => Target S3 -> m Bool
+reachable s3 = either (const False) (const True) <$> tryAny (send s3.env (Amazonka.newHeadBucket (BucketName s3.bucket)))
+
+
 send :: (Conduit.MonadResource m, AWS.AWSRequest a) => AWS.Env -> a -> m (AWS.AWSResponse a)
 send env req = AWS.sendEither env req >>= \case
   Right resp -> pure resp

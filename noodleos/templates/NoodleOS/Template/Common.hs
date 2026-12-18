@@ -530,7 +530,8 @@ sideBar targets (TargetView currentTarget _) = do
         (iconName, name, secondLine, dataAttrs) = case (targetDisplay target, targetConfig target) of
           (Just d, Just (kind, _)) ->
             ( d.icon, d.name, lazyUsage
-            , [ term "data-target-type" kind, term "data-target-name" d.name ] )
+            , [ term "data-target-type" kind, term "data-target-name" d.name
+              , term "data-target-id" (Target.toText (Target.getTargetId target)) ] )
           -- Not a backend: Home. Its summary is filled in by the client from the workspace.
           _ ->
             ( "bxs-home", "Home"

@@ -4,6 +4,7 @@ import * as Cookie from './cookie.js';
 import * as DesktopContextmenu from './hdesktop/contextmenu.js';
 import * as DesktopDrag from './hdesktop/drag.js';
 import * as PluginInstall from './hdesktop/pluginInstall.js';
+import * as TargetHealth from './hdesktop/targetHealth.js';
 import * as PluginScripts from './hdesktop/pluginScripts.js';
 import * as ScriptEditor from './hdesktop/scriptEditor.js';
 import * as CodeEditor from './codeEditor.js';
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DesktopSelected.register();
         DesktopDrag.register();
         PluginInstall.register();
+        TargetHealth.init();
         PluginScripts.register();
         ScriptEditor.register();
         DesktopScroll.register();

@@ -22,6 +22,7 @@ module NoodleOS.Storage.WebDAV
   , isDirectory
   , doesExist
   , usage
+  , reachable
     -- * Pure parts (for tests)
   , urlOf
   , pathOf
@@ -29,6 +30,7 @@ module NoodleOS.Storage.WebDAV
   ) where
 
 import NoodleOS.Prelude
+import UnliftIO.Exception (tryAny)
 import Conduit (ConduitT, ResourceT, bracketP, runResourceT, transPipe)
 import Control.Monad.Trans.Resource (getInternalState, runInternalState)
 import Data.ClientPath (AbsPath(..))
@@ -156,6 +158,11 @@ download dav path = do
 
 
 -- | How full the server says the folder is (RFC 4331), when it says.
+-- | Does the server answer for the folder? One request, nothing cached.
+reachable :: MonadStorage m => Target WebDAV -> m Bool
+reachable dav = either (const False) isJust <$> tryAny (propfind dav "0" (AbsPath "/"))
+
+
 usage :: MonadStorage m => Target WebDAV -> m (Maybe DiskUsage)
 usage dav = do
   req  <- request dav "PROPFIND" (AbsPath "/")

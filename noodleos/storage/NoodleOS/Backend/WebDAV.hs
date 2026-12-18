@@ -50,6 +50,7 @@ backend = Backend
       }
   , storage      = storage
   , usage        = DAV.usage
+  , reachable    = fmap Just . DAV.reachable
   -- Real folders; no symlinks.
   , capabilities = Capabilities { symlinks = False, folders = True }
   }

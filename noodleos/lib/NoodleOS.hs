@@ -23,6 +23,8 @@ import NoodleOS.Config.Toml qualified as Config.Toml
 import NoodleOS.State qualified as State
 import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
+import NoodleOS.Targets qualified as Targets
+import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Room qualified as Room
 import NoodleOS.Workspace qualified as Workspace
 import NoodleOS.Avatar qualified as Avatar
@@ -225,6 +227,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       workspaceStates  <- liftIO (Workspace.load (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Workspaces)) >>= newTVarIO
 
       presenceVar      <- newTVarIO map_empty
+      targetHealthVar  <- newTVarIO map_empty
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
       roomOccupantsVar <- liftIO (Room.loadOccupants (store.collection Store.RoomOccupants)) >>= newTVarIO
       avatarsVar       <- liftIO (Avatar.load (store.collection Store.Avatars)) >>= newTVarIO
@@ -279,6 +282,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , pluginJsFiles     = jsFileContents
         , workspaceStates   = workspaceStates
         , presence          = presenceVar
+        , targetHealth      = targetHealthVar
         , rooms             = roomsVar
         , roomOccupants     = roomOccupantsVar
         , avatars           = avatarsVar
@@ -288,6 +292,9 @@ main = Log.withColoredStdoutLogger \logger -> do
 
     -- Sessions that changed go to the state file every few seconds.
     _flush <- GC.start 5 [ Session.flushSessions env.sessionPool, SharedLink.flushSharedLinks env.sharedLinkPool ]
+
+    -- Remote targets are asked, every so often, whether they still answer.
+    _health <- GC.start 15 [ void (runNoodleOS env Targets.checkHealth) ]
 
     _gc <- GC.start 60
       [ Session.sweepPool env.sessionPool env.activeUsers

@@ -55,6 +55,7 @@ defaultEnv = do
   addedTargetsVar  <- newTVarIO []
   wsStatesVar    <- newTVarIO mempty
   presenceVar    <- newTVarIO mempty
+  targetHealthVar <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
   pluginLog      <- Sidecar.Log.new
@@ -100,6 +101,7 @@ defaultEnv = do
           , pluginJsFiles     = []
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
+          , targetHealth      = targetHealthVar
           , rooms             = roomsVar
           , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar

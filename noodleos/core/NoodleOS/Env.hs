@@ -130,6 +130,9 @@ data Env = Env
     -- Who's in each workspace document right now, by tab: when last heard
     -- from, who it is, and where they are (NoodleOS.Server.Presence). In memory only.
   , presence          :: TVar (Map AuthId (Map Text (UTCTime, AuthId, Value)))
+    -- Whether each remote target's files could be got at when last asked
+    -- (NoodleOS.Targets.checkHealth). Targets on this machine aren't here. In memory only.
+  , targetHealth      :: TVar (Map TargetId Bool)
   }
 
 

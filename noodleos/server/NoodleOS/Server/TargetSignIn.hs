@@ -17,11 +17,13 @@ module NoodleOS.Server.TargetSignIn
   ( targetSignIn
   , targetSignedIn
   , signInPath
+  , targetsHealth
   ) where
 
 import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import Data.Aeson (Key, Object, Value, object, (.=), (.:), withObject)
+import Data.Aeson.Key (fromText)
 import Data.Aeson.Types (Parser, parseEither)
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Server.Handler (ConfirmLogin, RequestScheme(..))
@@ -34,6 +36,15 @@ import NoodleOS.Types (Env(..), SessionId)
 import Servant (NoContent, err303, err404, errBody, errHeaders)
 import NoodleOS.Target.Sidecar (Sidecar, Target(..))
 import NoodleOS.Target.Types (TargetId, handleTarget, targetHandler, toText)
+
+
+-- | Whether each remote target's files could be got at when last asked
+-- (NoodleOS.Targets.checkHealth), by target id: the marks in the sidebar.
+targetsHealth :: SessionId -> ConfirmLogin -> NoodleOS Value
+targetsHealth _ _ = do
+  env    <- ask
+  health <- readTVarIO env.targetHealth
+  pure (object [ fromText (toText tid) .= up | (tid, up) <- map_toList health ])
 
 
 -- | Where signing in to a target starts.

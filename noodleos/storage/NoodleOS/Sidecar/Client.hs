@@ -27,6 +27,7 @@ module NoodleOS.Sidecar.Client
   , requestRead
   , requestWrite
   , rememberTarget
+  , answering
   ) where
 
 import NoodleOS.Prelude
@@ -216,6 +217,15 @@ heartbeat plugin = go True
         when (answering && not wasAnswering) (plugin.log [i|plugin "#{nameOf plugin}" answers the heartbeat again|])
         threadDelay heartbeatEvery
         go answering
+
+
+-- | Is the plugin there: running, and heard from at the last heartbeat or the one before?
+answering :: Plugin m -> IO Bool
+answering plugin = do
+  running <- isJust <$> readTVarIO plugin.conn
+  heard   <- readTVarIO plugin.answered
+  now     <- time_now
+  pure (running && maybe False (\at -> now `time_diff` at < 2.5 * fromIntegral (heartbeatEvery `div` 1000000)) heard)
 
 
 stopPlugin :: Plugin m -> IO ()

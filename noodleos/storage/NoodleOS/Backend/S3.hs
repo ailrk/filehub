@@ -34,6 +34,7 @@ backend = Backend
   -- A bucket has no size limit: only what's used, by listing it.
   , usage        = \s3 -> either (const Nothing) (\used -> Just DiskUsage { total = 0, used })
                             <$> tryAny (S3.getBucketSize s3)
+  , reachable    = fmap Just . S3.reachable
   -- Listings are flat with folders implied by keys: no empty folders, no links.
   , capabilities = Capabilities { symlinks = False, folders = False }
   }

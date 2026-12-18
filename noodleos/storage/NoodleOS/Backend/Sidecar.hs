@@ -17,7 +17,7 @@ import Data.File (File(..), FileContent(..), FileType(..))
 import Data.Vector qualified as Vector
 import NoodleOS.Backend.Types
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), request, requestEither, requestRead, requestWrite)
+import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), ManifestField(..), Supports(..), answering, request, requestEither, requestRead, requestWrite)
 import NoodleOS.Sidecar.Protocol (RpcError(..))
 import NoodleOS.Sidecar.Shapes (fileInfoFromJSON)
 import NoodleOS.Storage (MonadStorage, Storage(..), invalidFileName, zipFolder)
@@ -39,6 +39,8 @@ backendFor plugin = Backend
   , display      = \t -> TargetDisplay { icon = plugin.manifest.icon, name = t.name, location = t.location }
   , storage      = storage
   , usage        = usage
+  -- The plugin's heartbeat tells (NoodleOS.Sidecar.Client), and whether it has the target open.
+  , reachable    = \t -> liftIO (Just <$> ((&&) <$> answering plugin <*> Target.isConnected t))
   , capabilities = Capabilities { symlinks = plugin.manifest.supports.symlinks, folders = plugin.manifest.supports.folders }
   }
   where

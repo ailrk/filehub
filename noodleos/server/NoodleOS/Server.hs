@@ -170,6 +170,7 @@ server env = Api
   , pluginScripts             = NoodleOS.Server.Settings.pluginScripts
   , settingsHistory           = NoodleOS.Server.History.settingsHistory
   , targetSignIn              = NoodleOS.Server.TargetSignIn.targetSignIn
+  , targetsHealth             = NoodleOS.Server.TargetSignIn.targetsHealth
   , targetSignedIn            = NoodleOS.Server.TargetSignIn.targetSignedIn
   , settingsJsPluginVersions  = NoodleOS.Server.Settings.settingsJsPluginVersions
   , settingsRestoreJsPlugin   = NoodleOS.Server.Settings.settingsRestoreJsPlugin

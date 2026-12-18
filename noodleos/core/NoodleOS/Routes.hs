@@ -776,6 +776,13 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Delete '[HTML] (Html ())
 
+  -- Whether each remote target answered when last asked: the marks in the sidebar.
+  , targetsHealth         :: mode
+                          :- "targets" :> "health"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
   -- What was done to files: Settings → History.
   , settingsHistory       :: mode
                           :- "settings" :> "history"

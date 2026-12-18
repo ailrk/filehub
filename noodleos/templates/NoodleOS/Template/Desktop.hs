@@ -20,7 +20,6 @@ import Data.ClientPath (ClientPath(..), AbsPath (..))
 import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
 import Data.File (File(..), FileType(..), FileInfo, IsLink (..))
 import Data.File qualified as File
-import Data.String.Interpolate (iii)
 import NoodleOS.Locale (Phrase (..), phrase)
 import NoodleOS.Routes (Api(..))
 import NoodleOS.Session (TargetView(..), Layout(..), Selected(..), selectedElem)
@@ -149,27 +148,19 @@ newBtn = do
       span_ (toHtml control_panel_new)
 
 
+-- | The file picker behind "Upload" (in New's menu, and an empty spot's): it
+-- has no button of its own.
 uploadBtn :: Template (Html ())
-uploadBtn = do
-  Phrase { control_panel_upload } <- phrase <$> asks (.locale)
-  pure do
-    let fileInputId = "file-input"
-    input_ (asHtmx @"upload" hxPost ()
-           [ type_ "file"
-           , name_ "file"
-           , id_ fileInputId
-           , style_ "display:none"
-           , multiple_ ""
-           , hxEncoding "multipart/form-data"
-           , hxTrigger Change
-           ])
-
-    button_ [ class_ "btn btn-control tooltip"
-            , onclick_ [iii|document.querySelector('\##{fileInputId}').click()|]
-            , term "data-tooltip" control_panel_upload
-            ] do
-      span_ [ class_ "field " ] do
-        i_ [ class_ "bx bx-upload" ] mempty
+uploadBtn = pure do
+  input_ (asHtmx @"upload" hxPost ()
+         [ type_ "file"
+         , name_ "file"
+         , id_ "file-input"
+         , style_ "display:none"
+         , multiple_ ""
+         , hxEncoding "multipart/form-data"
+         , hxTrigger Change
+         ])
 
 
 copyBtn :: Template (Html ())

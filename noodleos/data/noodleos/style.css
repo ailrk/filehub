@@ -1101,6 +1101,19 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 .target-tab-icon i { color: inherit; }  /* not .bxs-folder's own color */
+/* Whether a remote target answers (js/hdesktop/targetHealth.ts): a dot on its icon */
+.target-tab-icon { position: relative; }
+.target-health {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--background2);
+  background: #3aa655;
+}
+.target-health[data-up="false"] { background: var(--danger); }
 .target-tab[data-target-type="fs"] .target-tab-icon { --tint: var(--folder); }
 .target-tab.current-target .target-tab-icon { color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
 

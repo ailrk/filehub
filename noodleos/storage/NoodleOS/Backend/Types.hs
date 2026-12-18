@@ -34,6 +34,10 @@ data Backend a = Backend
   , display      :: Target a -> TargetDisplay
   , storage      :: forall m. MonadStorage m => Target a -> Storage m
   , usage        :: forall m. MonadStorage m => Target a -> m (Maybe DiskUsage)   -- ^ how full it is, if that can be known
+  -- | Can its files be got at right now? Asked every so often, for the mark
+  -- beside the target (NoodleOS.Targets.checkHealth). Nothing: they're on
+  -- this machine, there's nothing to ask.
+  , reachable    :: forall m. MonadStorage m => Target a -> m (Maybe Bool)
   , capabilities :: Capabilities
   }
 

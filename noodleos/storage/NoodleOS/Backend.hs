@@ -22,6 +22,7 @@ module NoodleOS.Backend
   , targetCapabilities
   , targetUsage
   , targetStorage
+  , targetReachable
   , targetConfig
   , checkTarget
   , openTarget
@@ -29,6 +30,7 @@ module NoodleOS.Backend
   ) where
 
 import NoodleOS.Prelude
+import UnliftIO.Exception (tryAny)
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage)
 import NoodleOS.Backend.File qualified as File
@@ -83,9 +85,16 @@ targetCapabilities :: AnyTarget -> Maybe Capabilities
 targetCapabilities t = withBackend t \b _ -> b.capabilities
 
 
+-- | How full the target is. One that can't say right now (out of reach) has
+-- no size: that's not an error to show.
 -- (Matched, not b.usage and b.storage: a field polymorphic in m has no HasField.)
 targetUsage :: MonadStorage m => AnyTarget -> m (Maybe DiskUsage)
-targetUsage t = fromMaybe (pure Nothing) (withBackend t \Backend { usage } x -> usage x)
+targetUsage t = fromMaybe (pure Nothing) (withBackend t \Backend { usage } x -> either (const Nothing) id <$> tryAny (usage x))
+
+
+-- | Can the target's files be got at right now? Nothing where there's nothing to ask.
+targetReachable :: MonadStorage m => AnyTarget -> m (Maybe Bool)
+targetReachable t = fromMaybe (pure Nothing) (withBackend t \Backend { reachable } x -> reachable x)
 
 
 targetStorage :: MonadStorage m => AnyTarget -> Maybe (Storage m)
