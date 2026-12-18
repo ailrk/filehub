@@ -19,7 +19,6 @@ import Prelude hiding (id)
 import Control.Monad (mfilter)
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value(..), object, (.=), (.:), (.:?), withObject)
-import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room (removeRoom, roomName, saveRoom)
 import NoodleOS.Room qualified as Room
 import NoodleOS.Room.Types (Room(..))
@@ -132,8 +131,6 @@ adminPutUser sessionId login body = do
     { name, email = maybe email ((.email) . snd) existing
     , provider = maybe provider ((.provider) . snd) existing
     , password, admin = form.admin, isRoot = maybe False ((.isRoot) . snd) existing, grants = form.grants }
-  -- A new password: the old one's sessions end.
-  when (isJust existing && isJust (mfilter (not . txt_null) form.password)) (endSessionsOf aid)
   -- Whoever stepped down has no more to see here.
   stillAdmin <- sessionIsAdmin sessionId
   if stillAdmin then adminState sessionId login else pure Null
@@ -158,9 +155,6 @@ adminDeleteUser key sessionId login = do
   users <- readTVarIO env.users
   either badRequest pure (Users.mayChange users me aid False)
   Users.removeUser aid
-  endSessionsOf aid
-  Room.forget aid
-  Avatar.remove aid
   adminState sessionId login
 
 

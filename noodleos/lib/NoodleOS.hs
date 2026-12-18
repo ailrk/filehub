@@ -24,6 +24,7 @@ import NoodleOS.Config.Options qualified as Config.Options
 import NoodleOS.Config.Toml qualified as Config.Toml
 import NoodleOS.State qualified as State
 import NoodleOS.Users qualified as Users
+import NoodleOS.Setup qualified as Setup
 import NoodleOS.Room qualified as Room
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Store (Store(..), allDocs)
@@ -241,7 +242,9 @@ main = Log.withColoredStdoutLogger \logger -> do
               , targets = [ (txt_show (getTargetId dt), extractTargetConfig dt) | dt <- dts ] <> unopenedTargets
               , jsPlugins = js }
 
-      pure Env
+      -- (It names itself: what follows a change to an account runs in it.)
+      let
+       env = Env
         { port              = port
         , theme             = theme
         , sessionPool       = sessionPool
@@ -282,7 +285,9 @@ main = Log.withColoredStdoutLogger \logger -> do
         , rooms             = roomsVar
         , roomOccupants     = roomOccupantsVar
         , avatars           = avatarsVar
+        , userEvents        = Setup.userEvents env
         }
+      pure env
 
     -- Sessions that changed go to the state file every few seconds.
     _flush <- GC.start 5 [ Session.flushSessions env.sessionPool, SharedLink.flushSharedLinks env.sharedLinkPool ]

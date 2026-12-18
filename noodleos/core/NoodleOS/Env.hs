@@ -17,6 +17,7 @@ import NoodleOS.Store (Store)
 import NoodleOS.Access.Types (Users)
 import NoodleOS.Avatar.Types (Avatar)
 import NoodleOS.Room.Types (Room)
+import NoodleOS.Users.State (UserEvents)
 import NoodleOS.Prelude
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.ActiveUser (HasActiveUsers(..))
@@ -123,6 +124,9 @@ data Env = Env
   , roomOccupants     :: TVar (Map AuthId Text)
     -- The pictures users uploaded of themselves (NoodleOS.Avatar). Kept in the state file.
   , avatars           :: TVar (Map AuthId Avatar)
+    -- What follows when an account is removed, or its password changed
+    -- (NoodleOS.Setup.userEvents: their sessions end, they leave their rooms).
+  , userEvents        :: UserEvents
     -- Who's in each workspace document right now, by tab: when last heard
     -- from, who it is, and where they are (NoodleOS.Server.Presence). In memory only.
   , presence          :: TVar (Map AuthId (Map Text (UTCTime, AuthId, Value)))

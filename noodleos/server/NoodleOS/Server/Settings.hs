@@ -76,6 +76,18 @@ settingsExport sessionId _ = do
   liftIO env.exportSettings
 
 
+-- | Change what Settings keeps (the plugins and targets added here, the
+-- language for new sign-ins), and keep it: the state file is written before
+-- this returns. Every change to them is made through here, so none can be
+-- made and then lost at the next start for want of a save.
+changingSettings :: (Env -> STM a) -> NoodleOS a
+changingSettings change = do
+  env <- ask
+  a   <- atomically (change env)
+  liftIO env.saveSettings
+  pure a
+
+
 ------------------------------------
 -- Plugins added here
 ------------------------------------
@@ -93,7 +105,7 @@ settingsAddJsPlugin sessionId _ form = do
     Just err -> pure $ Template.addPluginForm (Just err) name form.jsSource
     Nothing  -> do
       let plugin = JsPluginSource { name = name, source = form.jsSource }
-      atomically $ modifyTVar env.addedJsPlugins (++ [plugin])
+      changingSettings \e -> modifyTVar e.addedJsPlugins (++ [plugin])
       _ <- Versions.versionsOf plugin
       jsChanged sessionId (Just Template.addPluginClosed)
 
@@ -115,15 +127,13 @@ settingsUpdateJsPlugin name sessionId _ body = do
   added <- readTVarIO env.addedJsPlugins
   for_ (checkJsPlugin added (Just name) name source) (badRequest . txt_unpack)
   setJsPlugin plugin { source }
-  liftIO env.saveSettings
   pure (object [ "hash" .= Versions.hashOf source ])
 
 
 -- | A plugin with new code: in its place, and the code noted among its versions.
 setJsPlugin :: JsPluginSource -> NoodleOS ()
 setJsPlugin plugin = do
-  env <- ask
-  atomically $ modifyTVar env.addedJsPlugins (map \p -> if p.name == plugin.name then plugin else p)
+  changingSettings \env -> modifyTVar env.addedJsPlugins (map \p -> if p.name == plugin.name then plugin else p)
   void (Versions.versionsOf plugin)
 
 
@@ -170,18 +180,16 @@ addedJsPlugin name = do
 settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ())
 settingsDeleteJsPlugin name sessionId _ = do
   requireAdmin sessionId
-  env <- ask
-  atomically $ modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
+  changingSettings \env -> modifyTVar env.addedJsPlugins (filter (\p -> p.name /= name))
   Versions.forget name
   jsChanged sessionId Nothing
 
 
--- | After a change: save, answer with the new list of added plugins (or with
+-- | After a change: answer with the new list of added plugins (or with
 -- `main`, the list then swapped in out of band), and have pages load the new scripts.
 jsChanged :: SessionId -> Maybe (Html ()) -> NoodleOS (Html ())
 jsChanged sessionId main = do
   env <- ask
-  liftIO env.saveSettings
   added    <- readTVarIO env.addedJsPlugins
   targetId <- firstTargetId sessionId
   oob      <- runUIPartialUpdate sessionId targetId [UpdatePlugins]
@@ -238,12 +246,10 @@ settingsAddTarget sessionId _ shown form = do
     throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
 
   let tid = getTargetId tgt
-  atomically do
-    modifyTVar env.targets        ((tid, tgt) :)
-    modifyTVar env.addedTargets (tgt :)
-
+  changingSettings \e -> do
+    modifyTVar e.targets      ((tid, tgt) :)
+    modifyTVar e.addedTargets (tgt :)
   addTargetToAllSessions env tid tgt
-  liftIO env.saveSettings
 
   targetsChanged sessionId shown
 
@@ -252,15 +258,13 @@ settingsDeleteTarget :: TargetId -> SessionId -> ConfirmLogin -> Maybe TargetId 
 settingsDeleteTarget tid sessionId _ shown = do
   requireAdmin sessionId
   env <- ask
-  atomically do
-    modifyTVar env.targets        (filter ((/= tid) . fst))
-    modifyTVar env.addedTargets (filter ((/= tid) . getTargetId))
+  changingSettings \e -> do
+    modifyTVar e.targets      (filter ((/= tid) . fst))
+    modifyTVar e.addedTargets (filter ((/= tid) . getTargetId))
     -- What signing in to it made goes too.
-    for_ env.backendPlugins \p -> modifyTVar' p.credentials (map_delete (toText tid))
+    for_ e.backendPlugins \p -> modifyTVar' p.credentials (map_delete (toText tid))
   liftIO ((env.store.collection TargetCredentials).delete (toText tid))
-
   removeTargetFromAllSessions env tid
-  liftIO env.saveSettings
 
   targetsChanged sessionId shown
 
@@ -303,10 +307,8 @@ settingsSetLanguage sessionId _ mTargetId form = do
 settingsSetDefaultLanguage :: SessionId -> ConfirmLogin -> LanguageForm -> NoodleOS (Html ())
 settingsSetDefaultLanguage sessionId _ form = do
   requireAdmin sessionId
-  env    <- ask
   locale <- chosenLocale form
-  atomically (writeTVar env.locale locale)
-  liftIO env.saveSettings
+  changingSettings \env -> writeTVar env.locale locale
   pure (Template.defaultLanguageSection locale)
 
 

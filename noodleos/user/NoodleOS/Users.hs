@@ -19,7 +19,8 @@ import NoodleOS.Access.Types (User(..), Users)
 import NoodleOS.Auth.Types (AuthId, PasswordHash(..), Provider(..), authIdFromKey, authIdFromText, authIdKey)
 import NoodleOS.Auth.Types qualified as OIDC (User)
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(Users), allDocs, putDoc)
-import NoodleOS.Users.State (MonadUsers(..), UserState(..))
+import NoodleOS.Avatar qualified as Avatar
+import NoodleOS.Users.State (MonadUsers(..), UserEvents(..), UserState(..))
 
 
 loadUsers :: (Text -> IO ()) -> Collection -> IO Users
@@ -37,20 +38,28 @@ oidcUserId email = authIdFromText ("oidc:" <> txt_toLower (txt_strip email))
 
 
 -- | Make or change a user: in memory and in the state file at once.
+-- A password that's no longer what it was is said so (`passwordChanged`):
+-- whoever is signed in with the old one shouldn't stay so.
 putUser :: MonadUsers m => AuthId -> User -> m ()
 putUser aid user = do
-  state <- userState
-  atomically (modifyTVar' state.users (map_insert aid user))
+  state  <- userState
+  before <- atomically do
+    before <- map_lookup aid <$> readTVar state.users
+    modifyTVar' state.users (map_insert aid user)
+    pure before
   liftIO (putDoc (state.store.collection Users) (authIdKey aid) user)
+  when (maybe False (\old -> old.password /= user.password) before) (liftIO (state.events.passwordChanged aid))
 
 
--- | Remove a user. (Whoever is logged in as them stays so until their
--- sessions are ended: that's the sessions' side, NoodleOS.Session.endSessionsOf.)
+-- | Remove a user, with what was theirs here (their picture), and say so
+-- (`removed`): their sessions and their place in rooms go with them.
 removeUser :: MonadUsers m => AuthId -> m ()
 removeUser aid = do
   state <- userState
   atomically (modifyTVar' state.users (map_delete aid))
   liftIO ((state.store.collection Users).delete (authIdKey aid))
+  Avatar.remove aid
+  liftIO (state.events.removed aid)
 
 
 hashPassword :: MonadIO m => Text -> m PasswordHash

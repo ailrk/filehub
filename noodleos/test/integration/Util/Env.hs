@@ -12,6 +12,7 @@ import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Access.Types (User(..))
 import NoodleOS.Auth.Types (OIDCAuthProviders(..))
 import NoodleOS.Users qualified as Users
+import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env (Env(..))
 import NoodleOS.History qualified as History
 import NoodleOS.Locale (Locale(..))
@@ -102,6 +103,7 @@ defaultEnv = do
           , rooms             = roomsVar
           , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar
+          , userEvents        = Setup.userEvents env
           }
   pure env
 

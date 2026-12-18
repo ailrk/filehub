@@ -9,13 +9,17 @@
 module NoodleOS.Setup
   ( needsSetup
   , setUp
+  , userEvents
   ) where
 
 import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import NoodleOS.Access.Types (User(..))
 import NoodleOS.Auth.Types (AuthId)
-import NoodleOS.Monad (NoodleOS)
+import NoodleOS.Monad (NoodleOS, runNoodleOS)
+import NoodleOS.Room qualified as Room
+import NoodleOS.Session (endSessionsOf)
+import NoodleOS.Users.State (UserEvents(..))
 import NoodleOS.Types (Env(..))
 import NoodleOS.Users (oidcUserId, passwordUserId, putUser)
 
@@ -50,3 +54,17 @@ setUp secret user = do
     -- Compared in full whatever differs, so timing doesn't tell how much was right.
     sameSecret a b = txt_length a == txt_length b
                   && sum (zipWith (\x y -> if x == y then 0 else 1 :: Int) (txt_unpack a) (txt_unpack b)) == 0
+
+
+-- | What the rest of noodleOS does when an account changes (the user layer
+-- says when: NoodleOS.Users.State). It's the environment's `userEvents`, so
+-- it holds wherever an account is removed or changed from.
+--
+--   * removed: they're logged out everywhere, and out of every room;
+--   * a new password: they're logged out everywhere.
+userEvents :: Env -> UserEvents
+userEvents env = UserEvents
+  { removed         = \aid -> run (endSessionsOf aid >> Room.forget aid)
+  , passwordChanged = \aid -> run (endSessionsOf aid)
+  }
+  where run act = runNoodleOS env act >>= either throwIO pure

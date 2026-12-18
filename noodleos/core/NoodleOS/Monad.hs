@@ -67,7 +67,7 @@ instance MonadResource NoodleOS where
 -- | What the user layer keeps is the environment's.
 instance MonadUsers NoodleOS where
   userState = asks \env -> UserState
-    { users = env.users, avatars = env.avatars, authPlugins = env.authPlugins, store = env.store }
+    { users = env.users, avatars = env.avatars, authPlugins = env.authPlugins, store = env.store, events = env.userEvents }
   {-# INLINE userState #-}
 
 

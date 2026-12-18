@@ -21,6 +21,8 @@ import NoodleOS.Types (LoginForm(..))
 import NoodleOS.Server.People qualified as People
 import NoodleOS.Server.Profile qualified as Profile
 import NoodleOS.Avatar (Avatar(..))
+import NoodleOS.Avatar qualified as Avatar
+import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Server.Presence qualified as Presence
 import NoodleOS.Server.Workspace qualified as Workspace
 import NoodleOS.Server.History qualified as History
@@ -225,7 +227,7 @@ spec = describe "Access" do
     _ <- sessionOf env "sharer" [("docs", [List, Read, Share])]
     refused link `shouldReturn` False
     -- Its maker removed: gone for good.
-    run env (Users.removeUser maker >> Session.endSessionsOf maker)
+    run env (Users.removeUser maker)
     refused link `shouldReturn` True
     -- A link without a maker (made without logins, or before makers): as before.
     refused link { creator = Nothing } `shouldReturn` False
@@ -564,7 +566,28 @@ spec = describe "Access" do
     sid <- sessionOf env "temp" [("docs", [List])]
     st1 <- storageOf env sid
     deniedIn env (st1.ls (AbsPath (root <> "docs"))) `shouldReturn` False
-    run env (Users.removeUser (Users.passwordUserId "temp") >> Session.endSessionsOf (Users.passwordUserId "temp"))
-    -- Removed: logged out everywhere.
+    -- With a picture, and a place in a room: everything that hangs on an account.
+    let temp = Users.passwordUserId "temp"
+        hasPicture = map_member temp <$> readTVarIO env.avatars
+        inRooms = any (Set.member temp . (.members)) . map_elems <$> readTVarIO env.rooms
+    Right () <- run env (Avatar.set temp (B.pack [0xFF, 0xD8, 0xFF, 0x00]))
+    run env (Room.saveRoom "den" [] >> void (Room.add "den" temp) >> Room.moveTo temp (Just "den"))
+    (,) <$> hasPicture <*> inRooms `shouldReturn` (True, True)
+    -- Removed, in one call: logged out everywhere, out of every room, their picture gone.
+    run env (Users.removeUser temp)
     r <- runNoodleOS env (Session.makeStorageForTargetId sid tid)
     either (const True) (const False) r `shouldBe` True
+    (,) <$> hasPicture <*> inRooms `shouldReturn` (False, False)
+    map_member temp <$> readTVarIO env.roomOccupants `shouldReturn` False
+
+  it "a new password logs out whoever was signed in with the old one, wherever it's set from" do
+    (env, _) <- setup
+    sid <- sessionOf env "temp" [("docs", [List])]
+    let temp = Users.passwordUserId "temp"
+        signedIn = either (const False) (const True) <$> runNoodleOS env (Session.makeStorageForTargetId sid tid)
+    Just user <- map_lookup temp <$> readTVarIO env.users
+    -- Changed, but not the password: still signed in.
+    run env (Users.putUser temp user { grants = [] })
+    signedIn `shouldReturn` True
+    run env (Users.putUser temp user { password = Just (PasswordHash "another") })
+    signedIn `shouldReturn` False
