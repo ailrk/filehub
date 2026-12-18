@@ -12,6 +12,8 @@ module NoodleOS.Template.Mobile
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Location (Location)
+import NoodleOS.Location qualified as Location
 import Data.ClientPath (ClientPath(..), AbsPath (..))
 import Data.File (File(..), FileInfo, IsLink (..))
 import Data.String.Interpolate (iii)
@@ -68,9 +70,10 @@ controlPanelBtn =
     i_ [ class_ "bx bx-plus" ] mempty
 
 
-view :: Html () -> Html ()
-view table' = do
-  div_ [ id_ viewId ] do
+-- | `at`: the folder it shows, for the page to know (js/liveFolder.ts).
+view :: Maybe Location -> Html () -> Html ()
+view at table' = do
+  div_ ([ id_ viewId ] <> [ data_ "at" (Location.toText l) | Just l <- [at] ]) do
     table'
   controlPanelBtn
 

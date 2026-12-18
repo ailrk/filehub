@@ -391,11 +391,11 @@ serve env sessionId _ _ = Tagged $ \req respond -> do
     (root, storage) <- do
       tid <- case mTarget of
         Nothing  -> throwIO (NoodleOSError InvalidPath "no target: give ?target= or X-NoodleOS-TargetId")
-        Just raw -> either (\_ -> throwIO (NoodleOSError InvalidPath "invalid target")) pure
+        Just raw -> either (\_ -> throwIO (NoodleOSError InvalidPath "invalid storage")) pure
                       (parseUrlPiece @TargetId (txt_decode raw))
       targets <- readTVarIO env.targets
       case lookup tid targets of
-        Nothing     -> throwIO (NoodleOSError InvalidPath "unknown target")
+        Nothing     -> throwIO (NoodleOSError InvalidPath "unknown storage")
         Just target -> do
           s <- makeStorageForTarget sessionId target
           pure (targetRoot target, s)

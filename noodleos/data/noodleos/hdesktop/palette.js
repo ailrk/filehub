@@ -1,6 +1,6 @@
 /*
  * Search everywhere: one box (Ctrl+K, or the taskbar's magnifier) that finds
- * tools, Settings tabs, targets, and files by name in every target.
+ * tools, Settings tabs, storage, and files by name in all of it.
  *
  * Tools, tabs and targets are known here and match as you type. Files come
  * from the server's index of names (NoodleOS.FileIndex), asked for a moment
@@ -10,11 +10,12 @@
  */
 import * as Client from '../client.js';
 import * as HomeItems from './homeItems.js';
+import * as Location from '../location.js';
 import * as Plugins from './pluginLaunch.js';
 const SETTINGS_TABS = [
     { tab: 'profile', label: 'Profile', icon: 'bx-user', admin: false },
     { tab: 'plugins', label: 'Plugins', icon: 'bx-plug', admin: true },
-    { tab: 'targets', label: 'Targets', icon: 'bx-data', admin: true },
+    { tab: 'targets', label: 'Storage', icon: 'bx-data', admin: true },
     { tab: 'appearance', label: 'Appearance', icon: 'bx-palette', admin: false },
     { tab: 'history', label: 'History', icon: 'bx-history', admin: false },
     { tab: 'debug', label: 'Debug', icon: 'bx-bug-alt', admin: false },
@@ -136,7 +137,7 @@ function known() {
         group: 'Settings', icon: t.icon, label: t.label, hint: 'Settings', run: () => hooks.openSettings(t.tab),
     }));
     const targets = [...document.querySelectorAll('.target-tab')].map(tab => ({
-        group: 'Targets',
+        group: 'Storage',
         icon: tab.querySelector('.target-tab-icon i')?.className.replace(/^bx\s+/, '') ?? 'bx-folder',
         label: tab.dataset.targetName ?? 'Home',
         run: () => htmx.trigger(tab, 'click'),
@@ -168,18 +169,19 @@ function askForFiles() {
     }, ASK_AFTER_MS);
 }
 function fileItem(f) {
-    const ref = { targetId: f.target, clientPath: f.path, path: f.path, mime: f.mime, label: f.name, icon: f.dir ? 'dir' : '' };
-    // Where it is, said as a way down from the target ("." is the target's own top).
-    const way = decodeURIComponent(f.folder).split('/').filter(part => part !== '' && part !== '.');
-    // The folder it's in, as a place to go to.
-    const within = { ...ref, clientPath: f.folder, path: f.folder, mime: 'inode/directory', icon: 'dir' };
+    const at = Location.parse(f.at);
+    const folder = Location.parent(at);
+    const ref = (where, dir) => ({
+        targetId: where.target, clientPath: Location.clientPath(where), path: where.path,
+        mime: dir ? 'inode/directory' : f.mime, label: f.name, icon: dir ? 'dir' : '',
+    });
     return {
         group: 'Files',
         icon: f.dir ? 'bxs-folder' : 'bx-file',
         label: f.name,
-        hint: [f.targetName, ...way].join(' › '),
-        run: () => HomeItems.openLink(ref),
-        alt: () => HomeItems.goToSource(within),
+        hint: [f.in, ...Location.way(folder)].join(' › '),
+        run: () => HomeItems.openLink(ref(at, f.dir)),
+        alt: () => HomeItems.goToSource(ref(folder, true)),
     };
 }
 function draw() {

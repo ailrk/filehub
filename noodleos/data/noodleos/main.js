@@ -546,7 +546,7 @@ function startListenSSE() {
     });
     // The folder on screen isn't what it was (see liveFolder.ts).
     evtSource.addEventListener('FolderChanged', e => {
-        LiveFolder.changed(JSON.parse(e.data).target);
+        LiveFolder.changed(JSON.parse(e.data).at);
     });
     // Someone else in the workspace moved (see hdesktop/presence.ts).
     evtSource.addEventListener('PresenceChanged', e => {

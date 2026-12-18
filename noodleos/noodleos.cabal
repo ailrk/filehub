@@ -217,6 +217,7 @@ library noodleos-storage
                           NoodleOS.Sidecar.Log
                           NoodleOS.Sidecar.Shapes
                           NoodleOS.Storage
+                          NoodleOS.Location
                           NoodleOS.Storage.CacheKey
                           NoodleOS.Storage.Changes
                           NoodleOS.Storage.Follow

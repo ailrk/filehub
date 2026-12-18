@@ -40,4 +40,5 @@ main = hspecWith
     Test.Sidecar.spec
     Test.State.spec
     Test.FileIndex.spec
+    Test.FileIndex.locations
     Test.Access.spec

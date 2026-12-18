@@ -1,3 +1,4 @@
+{-# LANGUAGE NamedFieldPuns #-}
 -- | Keeping what noodleOS knows of its targets fresh. Others write to a
 -- bucket or a drive too, so every target is followed
 -- (NoodleOS.Storage.Follow: however the target can tell of changes, or by
@@ -27,21 +28,23 @@ import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session.Types (Pool(..), Session(..), TargetSessionData(..))
 import NoodleOS.Storage.Follow (Follower(..))
 import NoodleOS.Storage.Follow qualified as Follow
-import NoodleOS.Target.Types (TargetId)
+import NoodleOS.Target.Types (AnyTarget, getTargetId)
+import NoodleOS.Location (Location)
+import NoodleOS.Location qualified as Location
 
 
 -- | What a folder holds now. If that's not what it held, every session
 -- that's in the folder is told to show it again. (The page that was just
 -- shown it, having listed it, takes no notice: see js/liveFolder.ts.)
-noted :: Env -> TargetId -> AbsPath -> [FileInfo] -> IO ()
-noted env tid dir files = do
-  changed <- FileIndex.replaceFolder env.fileIndex tid dir files
+noted :: Env -> Location -> [FileInfo] -> IO ()
+noted env at files = do
+  changed <- FileIndex.replaceFolder env.fileIndex at files
   when changed do
     sessions <- readTVarIO env.sessionPool.pool
-    for_ sessions \s -> for_ (map_lookup tid s.targets) \td -> atomically do
-      at <- readTVar td.currentDir
-      when (plain at == plain dir) $
-        Notifier.notify s.notifications FolderChanged { target = tid }
+    for_ sessions \s -> for_ (map_lookup (Location.targetOf at) s.targets) \td -> atomically do
+      there <- readTVar td.currentDir
+      when (plain there == plain (Location.pathOf at)) $
+        Notifier.notify s.notifications FolderChanged { at }
   where
     plain (AbsPath p) = reverse (dropWhile (== '/') (reverse p))
 
@@ -63,7 +66,7 @@ followTargets = do
   for_ targets \(tid, target) -> do
     followed <- map_member tid <$> readTVarIO env.followers
     unless followed do
-      following <- async (liftIO (Follow.follow (run env) (follower env tid) target))
+      following <- async (liftIO (Follow.follow (run env) (follower env target) target))
       -- (If two of these ran at once: the one that got there first follows.)
       mine <- atomically do
         taken <- map_member tid <$> readTVar env.followers
@@ -76,9 +79,9 @@ followTargets = do
 
 -- | What following a target does with what it finds: every folder is noted,
 -- and the index says whether the target has been walked whole yet.
-follower :: Env -> TargetId -> Follower NoodleOS
-follower env tid = Follower
-  { listed = \dir files -> liftIO (noted env tid dir files)
+follower :: Env -> AnyTarget -> Follower NoodleOS
+follower env target = Follower
+  { listed = \dir files -> liftIO (for_ (Location.inside target dir) \at -> noted env at files)
   , around = \walk -> do
       status \s -> Status { walking = True, finished = s >>= (.finished) }
       (walk >> liftIO time_now >>= \now -> status \_ -> Status { walking = False, finished = Just now })
@@ -86,4 +89,4 @@ follower env tid = Follower
   }
   where
     status :: (Maybe Status -> Status) -> NoodleOS ()
-    status f = atomically (modifyTVar' env.fileIndex.status (map_alter (Just . f) tid))
+    status f = atomically (modifyTVar' env.fileIndex.status (map_alter (Just . f) (getTargetId target)))

@@ -90,7 +90,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
       tab "profile"    "bx-user"    "Profile"    True
       when admin do
         tab "plugins"    "bx-plug"    "Plugins"    False
-        tab "targets"    "bx-data"    "Targets"    False
+        tab "targets"    "bx-data"    "Storage"    False
       tab "appearance" "bx-palette" "Appearance" False
       tab "history"    "bx-history" "History"    False
       tab "debug"      "bx-bug-alt" "Debug"      False
@@ -383,7 +383,7 @@ targetRow staticTids (tid, t) =
                    , term "hx-delete" (settingsDeleteTargetUrl tid)
                    , term "hx-target" ("#" <> targetsListId)
                    , term "hx-swap" "outerHTML"
-                   , term "hx-confirm" "Remove this target?"
+                   , term "hx-confirm" "Remove this storage?"
                    ] (i_ [class_ "bx bx-trash"] mempty)
   where
     -- "fs: projects": the backend, then the short name for configured
@@ -414,7 +414,7 @@ addTargetForm backends =
           input_ ([ class_ "form-control", name_ f.key, placeholder_ f.placeholder, title_ f.label ]
                   <> [ required_ "" | f.required ])
     button_ [type_ "submit", class_ "btn btn-accent"] do
-      i_ [class_ "bx bx-plus"] mempty; " Add Target"
+      i_ [class_ "bx bx-plus"] mempty; " Add storage"
 
 
 ------------------------------------

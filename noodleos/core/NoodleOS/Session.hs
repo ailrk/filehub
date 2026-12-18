@@ -91,6 +91,7 @@ module NoodleOS.Session
 
 import NoodleOS.Prelude
 import NoodleOS.Freshness qualified as Freshness
+import NoodleOS.Location qualified as Location
 import UnliftIO.Exception (tryAny)
 import Control.Concurrent.STM (throwSTM)
 import Control.Monad ((>=>))
@@ -536,20 +537,20 @@ firstTargetId sessionId = do
 makeStorageHome :: Storage NoodleOS
 makeStorageHome =
   Storage
-    { get         = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , readStream  = \_ _ _ -> throwIO (NoodleOSError TargetError "Home target is read-only")
+    { get         = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , readStream  = \_ _ _ -> throwIO (NoodleOSError TargetError "Home is read-only")
     , ls          = \_ -> pure []
     , isDirectory = \_ -> pure False
     , resolve     = pure
     , doesExist   = \_ -> pure False
-    , write       = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , mv          = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , copyLink    = \_ _ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , rename      = \_ _ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , delete      = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , new         = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , newFolder   = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
-    , download    = \_ -> throwIO (NoodleOSError TargetError "Home target is read-only")
+    , write       = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , mv          = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , copyLink    = \_ _ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , rename      = \_ _ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , delete      = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , new         = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , newFolder   = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
+    , download    = \_ -> throwIO (NoodleOSError TargetError "Home is read-only")
     }
 
 
@@ -561,7 +562,7 @@ targetStorageOf target =
     Just storage -> pure storage
     Nothing
       | isJust (handleTarget target [ targetHandler @Home \_ -> () ]) -> pure makeStorageHome
-      | otherwise -> throwIO (NoodleOSError TargetError "Invalid target")
+      | otherwise -> throwIO (NoodleOSError TargetError "Invalid storage")
 
 
 -- | A target's storage as a session may use it: only what its user's grants
@@ -576,7 +577,7 @@ makeStorage (TargetView target td) = do
         | isHome target = storage
         | otherwise     = storage { ls = \dir -> do
             files <- storage.ls dir
-            void (liftIO (tryAny (Freshness.noted env (getTargetId target) dir files)))
+            for_ (Location.inside target dir) \at -> liftIO (tryAny (Freshness.noted env at files))
             pure files }
   guardStorage td.access . noting <$> targetStorageOf target
 

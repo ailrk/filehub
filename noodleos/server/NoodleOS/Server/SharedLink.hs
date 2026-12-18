@@ -85,7 +85,7 @@ renderShared link mClientPath = do
   env <- ask
   targets <- atomically (readTVar env.targets)
   case lookup link.targetId targets of
-    Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
+    Nothing -> throwIO (HTTPError err404 { errBody = "Storage not found" })
     Just target -> do
       let root       = targetRoot target
           sharedRoot = link.file.path
@@ -127,7 +127,7 @@ sharedFile sessionId mClientPermit _ hash inline mClientPath = do
             Just cp -> pure cp
           targets <- atomically (readTVar env.targets)
           case lookup link.targetId targets of
-            Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
+            Nothing -> throwIO (HTTPError err404 { errBody = "Storage not found" })
             Just target -> do
               let root       = targetRoot target
                   sharedRoot = link.file.path
@@ -167,7 +167,7 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
             Just cp -> pure cp
           targets <- atomically (readTVar env.targets)
           case lookup link.targetId targets of
-            Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
+            Nothing -> throwIO (HTTPError err404 { errBody = "Storage not found" })
             Just target -> do
               let root       = targetRoot target
                   sharedRoot = link.file.path
@@ -305,7 +305,7 @@ share sessionId _ mTargetId req = do
   targets <- atomically (readTVar env.targets)
 
   case lookup targetId targets of
-    Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
+    Nothing -> throwIO (HTTPError err404 { errBody = "Storage not found" })
     Just target -> do
       let root = targetRoot target
       absPath <- fromClientPathChecked root req.file
@@ -365,7 +365,7 @@ shareAuto sessionId confirmLogin mTargetId mClientPath = do
       targetId <- withQueryParam mTargetId
       targets <- atomically (readTVar env.targets)
       case lookup targetId targets of
-        Nothing -> throwIO (HTTPError err404 { errBody = "Target not found" })
+        Nothing -> throwIO (HTTPError err404 { errBody = "Storage not found" })
         Just target -> do
           let root = targetRoot target
           absPath <- fromClientPathChecked root clientPath

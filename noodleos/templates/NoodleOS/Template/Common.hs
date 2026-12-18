@@ -516,7 +516,7 @@ sideBar admin targets (TargetView currentTarget _) = do
           button_ [ class_ "sidebar-add-target", type_ "button"
                   , data_ "action" "settings-window", data_ "at" "targets" ] do
             span_ [ class_ "target-tab-icon" ] (i_ [ class_ "bx bx-plus" ] mempty)
-            span_ "Add target"
+            span_ "Add storage"
   where
     targetTab :: (AnyTarget, Int) -> Html ()
     targetTab (target, selectedCount) = do

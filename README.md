@@ -145,7 +145,7 @@ line, put the username in the URL:
 NOODLEOS_WEBDAV_PASSWORD=... noodleos --port 8080 --webdav https://alice@cloud.example.com/remote.php/dav/files/alice
 ```
 
-Settings → Targets asks for the URL, the username and the name of the password
+Settings → Storage asks for the URL, the username and the name of the password
 variable. A target is checked when you add it, so a wrong login, URL or bucket name is
 reported right away. Usage shows in the sidebar if the server reports a quota.
 

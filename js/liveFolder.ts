@@ -9,8 +9,6 @@
  * or just went there) has what the notice is about.
  */
 
-import * as Client from './client.js';
-
 declare const htmx: any;
 
 /** Changes close together are shown once. */
@@ -34,9 +32,9 @@ export function init(): void {
   document.body.addEventListener('htmx:oobAfterSwap', drawn);
 }
 
-/** The folder this page shows on `targetId` changed. */
-export function changed(targetId: string): void {
-  if (targetId !== Client.getCurrentTargetId()) return;
+/** The folder at this location changed: is it the one on screen? */
+export function changed(at: string): void {
+  if (at !== document.getElementById('view')?.dataset.at) return;
   if (Date.now() - shownAt < JUST_SHOWN_MS) return;
   window.clearTimeout(timer);
   timer = window.setTimeout(show, SETTLE_MS);

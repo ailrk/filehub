@@ -9,6 +9,7 @@ module NoodleOS.Server.UI.Platform.Desktop
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Location qualified as Location
 import NoodleOS.Locale (Phrase(..), phrase)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile(..))
@@ -149,12 +150,12 @@ view :: SessionId -> TargetId -> NoodleOS (Html ())
 view sessionId targetId = do
   ctx@TemplateContext { sortedBy = order, currentTarget = TargetView (AnyTarget tgt) _ } <- makeTemplateContext sessionId targetId
   case handleTarget (AnyTarget tgt) [ targetHandler @Home \_ -> homeCanvas ] of
-    Just canvas -> pure $ Template.Desktop.view canvas
+    Just canvas -> pure $ Template.Desktop.view Nothing canvas
     Nothing -> do
       table <- do
         files <- sortFiles order <$> lsCurrentDir ctx.currentTarget
         pure $ runTemplate ctx (Template.Desktop.table files)
-      pure $ Template.Desktop.view table
+      pure $ Template.Desktop.view (Location.inside (AnyTarget tgt) ctx.currentDir) table
   where
     homeCanvas :: Html ()
     homeCanvas = div_ [ id_ "home-canvas", class_ "home-canvas" ] mempty

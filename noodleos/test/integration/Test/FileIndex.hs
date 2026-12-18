@@ -1,34 +1,42 @@
 -- | The index of file names (NoodleOS.FileIndex): what a folder holds is
 -- kept, searched by name, and gone when the folder no longer holds it.
-module Test.FileIndex (spec) where
+module Test.FileIndex (spec, locations) where
 
 import NoodleOS.Prelude
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo, FileType(..), defaultFileInfo)
 import NoodleOS.FileIndex (Entry(..))
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Location (Location)
+import NoodleOS.Location qualified as Location
+import Data.Maybe (fromJust)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
+import NoodleOS.Target.Types qualified as Target
 import System.Directory (createDirectoryIfMissing, removePathForcibly)
 import Test.Hspec
 import UnliftIO.Async (cancel)
 import UnliftIO.Concurrent (threadDelay)
-import Util.Env (defaultEnv, root, tid)
+import Util.Env (defaultEnv, root, target, tid)
 
 
+-- | Paths are from the test target's root.
 file, folder :: FilePath -> FileInfo
-file p   = defaultFileInfo { path = AbsPath p, size = Just 3 }
-folder p = defaultFileInfo { path = AbsPath p, content = Dir }
+file p   = defaultFileInfo { path = AbsPath (root <> p), size = Just 3 }
+folder p = defaultFileInfo { path = AbsPath (root <> p), content = Dir }
+
+at :: FilePath -> Location
+at p = fromJust (Location.inside target (AbsPath (root <> p)))
 
 
 spec :: Spec
 spec = describe "the index of file names" do
   let filled = do
         idx <- FileIndex.open ":memory:"
-        FileIndex.replaceFolder idx tid (AbsPath "/r") [folder "/r/Docs", file "/r/Report 2026.pdf", file "/r/100%_done.txt"]
-        FileIndex.replaceFolder idx tid (AbsPath "/r/Docs") [file "/r/Docs/report-old.PDF", file "/r/Docs/my report.md", folder "/r/Docs/Deep"]
-        FileIndex.replaceFolder idx tid (AbsPath "/r/Docs/Deep") [file "/r/Docs/Deep/notes.md"]
+        _ <- FileIndex.replaceFolder idx (at "") [folder "Docs", file "Report 2026.pdf", file "100%_done.txt"]
+        _ <- FileIndex.replaceFolder idx (at "Docs") [file "Docs/report-old.PDF", file "Docs/my report.md", folder "Docs/Deep"]
+        _ <- FileIndex.replaceFolder idx (at "Docs/Deep") [file "Docs/Deep/notes.md"]
         pure idx
       names idx ws = map (.name) <$> FileIndex.search idx [tid] ws 10
 
@@ -49,7 +57,8 @@ spec = describe "the index of file names" do
 
   it "forgets what a folder no longer holds, and everything under it" do
     idx <- filled
-    FileIndex.replaceFolder idx tid (AbsPath "/r") [file "/r/Report 2026.pdf"]
+    FileIndex.replaceFolder idx (at "") [file "Report 2026.pdf"] `shouldReturn` True
+    FileIndex.replaceFolder idx (at "") [file "Report 2026.pdf"] `shouldReturn` False
     names idx ["report"] `shouldReturn` ["Report 2026.pdf"]
     names idx ["notes"]  `shouldReturn` []
     names idx ["docs"]   `shouldReturn` []
@@ -77,3 +86,24 @@ spec = describe "the index of file names" do
     removePathForcibly (dir <> "made-outside.txt")
     eventually []
     readTVarIO env.followers >>= traverse_ cancel
+
+
+-- | NoodleOS.Location: a place in a target, which can't be outside it.
+locations :: Spec
+locations = describe "a location" do
+  let among t = if t == tid then Just target else Nothing
+  it "is its target and the path from the target's root, as text and back" do
+    Location.toText (at "Docs/a b.txt") `shouldBe` (Target.toText tid <> "/Docs/a b.txt")
+    Location.toText (at "")             `shouldBe` (Target.toText tid <> "/")
+    Location.fromText among (Location.toText (at "Docs/a b.txt")) `shouldBe` Just (at "Docs/a b.txt")
+    Location.fromText among (Target.toText tid <> "/")            `shouldBe` Just (at "")
+
+  it "can't be outside its target, or in a target that isn't there" do
+    Location.inside target (AbsPath "/etc/passwd")                           `shouldBe` Nothing
+    Location.fromText among (Target.toText tid <> "/../../etc/passwd")       `shouldBe` Nothing
+    Location.fromText (const Nothing) (Location.toText (at "Docs"))          `shouldBe` Nothing
+
+  it "has the folder it's in, up to the target's top" do
+    Location.parent (at "Docs/Deep") `shouldBe` Just (at "Docs")
+    Location.parent (at "Docs")      `shouldBe` Just (at "")
+    Location.parent (at "")          `shouldBe` Nothing

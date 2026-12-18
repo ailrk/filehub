@@ -70,7 +70,7 @@ spec = with (NoodleOS.application <$> patchedEnv) $ do
       cookie <- login
       missing <- send cookie methodPost "/settings/targets" "type=fs&root=%2Ftmp%2Fnoodleos-no-such-folder"
       liftIO $ simpleStatus missing `shouldBe` toEnum 400
-      liftIO $ ("Can't reach that target" `B.isInfixOf` LB.toStrict (simpleBody missing)) `shouldBe` True
+      liftIO $ ("Can't reach that storage" `B.isInfixOf` LB.toStrict (simpleBody missing)) `shouldBe` True
   where
     patchedEnv = defaultEnv >>= withAdmins [("paul", "123")]
 

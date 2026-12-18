@@ -26,6 +26,8 @@ import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import Database.SQLite.Simple (Connection, Only(..), Query(..), SQLData(..))
 import Database.SQLite.Simple qualified as Sqlite
 import NoodleOS.Target.Types (TargetId, toText)
+import NoodleOS.Location (Location)
+import NoodleOS.Location qualified as Location
 import System.FilePath (takeFileName)
 import System.Posix.Files (ownerReadMode, ownerWriteMode, setFileMode, unionFileModes)
 import UnliftIO.Directory (createDirectoryIfMissing)
@@ -91,8 +93,8 @@ open file = do
 -- | What a folder holds now. What it held and no longer does goes, with
 -- everything that was under it; what's the same isn't written again.
 -- True: it wasn't what the index had.
-replaceFolder :: FileIndex -> TargetId -> AbsPath -> [FileInfo] -> IO Bool
-replaceFolder idx tid dir files = withMVar idx.conn \c -> Sqlite.withTransaction c do
+replaceFolder :: FileIndex -> Location -> [FileInfo] -> IO Bool
+replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
   held <- Sqlite.query c "SELECT path, dir, size, modified FROM files WHERE target = ? AND parent = ?" (t, parent)
   let was = map_fromList [ (p, (d, s, m)) | (p, d, s, m) <- held ] :: Map Text (Bool, Maybe Int, Maybe Int)
       now = map_fromList [ (plain f.path, f) | f <- files, plain f.path /= parent ]
@@ -112,8 +114,8 @@ replaceFolder idx tid dir files = withMVar idx.conn \c -> Sqlite.withTransaction
       (t, p, parent, name, txt_toLower name, isDir, txt_decode f.mimetype, size, mtime)
   pure (not (null fresh) || any (`map_notMember` now) (map_keys was))
   where
-    t      = toText tid
-    parent = plain dir
+    t      = toText (Location.targetOf at)
+    parent = plain (Location.pathOf at)
     -- A path as it's kept: no slash at its end (the root, "/", is "").
     plain (AbsPath p) = txt_pack (reverse (dropWhile (== '/') (reverse p)))
     posix = truncate . utcTimeToPOSIXSeconds :: UTCTime -> Int

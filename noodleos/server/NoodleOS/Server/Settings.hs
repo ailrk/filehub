@@ -208,7 +208,7 @@ settingsAddTarget sessionId _ shown form = do
         Just (NoodleOSError SignInNeeded _) -> True
         _                                   -> False
   tgt <- case lookupBackend env.backendPlugins typ of
-    Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown target type: #{typ}|] }))
+    Nothing -> throwIO (HTTPError (err400 { errBody = [i|Unknown kind of storage: #{typ}|] }))
     -- One whose files are behind a sign-in is added signed out: clicking it
     -- signs in (NoodleOS.Server.TargetSignIn).
     Just _  -> tryAny (open openTarget) >>= \case
@@ -221,11 +221,11 @@ settingsAddTarget sessionId _ shown form = do
     storage <- targetStorageOf tgt
     storage.ls (coerce (targetRoot tgt))
   for_ (either Just (const Nothing) reachable) \e -> unless (signedOut e) do
-    throwIO (HTTPError (err400 { errBody = [i|Can't reach that target: #{problem e}|] }))
+    throwIO (HTTPError (err400 { errBody = [i|Can't reach that storage: #{problem e}|] }))
 
   added <- Targets.add tgt
   unless added do
-    throwIO (HTTPError (err409 { errBody = "That target is already here." }))
+    throwIO (HTTPError (err409 { errBody = "That storage is already here." }))
   targetsChanged sessionId shown
 
 

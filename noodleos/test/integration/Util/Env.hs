@@ -40,14 +40,7 @@ defaultEnv = do
   httpManager    <- newTlsManager
   cache          <- Cache.makeInMemoryCache <$> Cache.InMemory.new 1000
   lockManager    <- LockManager.makeLocalLockManager <$> LockManager.Local.new
-  targets        <- newTVarIO [ ( tid
-                                , AnyTarget FileBackend
-                                  { targetId   = tid
-                                  , targetName = Nothing
-                                  , root       = Root (AbsPath root)
-                                  }
-                                )
-                              ]
+  targets        <- newTVarIO [ (tid, target) ]
   sharedLinkPool <- SharedLink.newShareLinkPool (\_ -> pure ()) (store.collection SharedLinks)
   rateLimiters   <- RateLimit.newRateLimiters
   history        <- History.newHistory store.history
@@ -119,6 +112,11 @@ nullLogger :: IO Logger
 nullLogger = mkLogger "" $ \msg -> do
   putStrLn (txt_unpack $ "    " <> msg.lmMessage)
   pure ()
+
+
+-- | The one target of the test Env: the folder `root`.
+target :: AnyTarget
+target = AnyTarget FileBackend { targetId = tid, targetName = Nothing, root = Root (AbsPath root) }
 
 
 root :: FilePath

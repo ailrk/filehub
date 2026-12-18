@@ -84,7 +84,7 @@ signInTarget tid = do
   targets <- readTVarIO env.targets
   case lookup tid targets >>= \t -> handleTarget t [ targetHandler @Sidecar id ] of
     Just t | t.plugin.manifest.supports.signIn -> pure t
-    _ -> throwIO (HTTPError err404 { errBody = "That isn't a target to sign in to" })
+    _ -> throwIO (HTTPError err404 { errBody = "That isn't a storage to sign in to" })
 
 
 -- | Ask the target's plugin, about the target, and take one thing from its answer.

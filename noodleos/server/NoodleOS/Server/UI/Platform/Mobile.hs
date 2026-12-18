@@ -9,11 +9,12 @@ module NoodleOS.Server.UI.Platform.Mobile
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Location qualified as Location
 import Data.ClientPath (AbsPath(..))
 import NoodleOS.Server.UI.Platform.Common (sideBar)
 import NoodleOS.Server.Util (withQueryParam)
 import NoodleOS.Template (makeTemplateContext, runTemplate, TemplateContext(..))
-import NoodleOS.Session (SessionId, Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
+import NoodleOS.Session (SessionId, TargetView(..), Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
 import NoodleOS.Storage (readAll)
 import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Sort (sortFiles)
@@ -79,8 +80,8 @@ editorModal sessionId mTargetId mClientPath mFileTargetId = do
 
 view :: SessionId -> TargetId -> NoodleOS (Html ())
 view sessionId targetId = do
-  ctx@TemplateContext{ sortedBy = order } <- makeTemplateContext sessionId targetId
+  ctx@TemplateContext{ sortedBy = order, currentTarget = TargetView target _ } <- makeTemplateContext sessionId targetId
   table <- do
     files   <- sortFiles order <$> lsCurrentDir ctx.currentTarget
     pure $ runTemplate ctx (Template.Mobile.table files)
-  pure $ Template.Mobile.view table
+  pure $ Template.Mobile.view (Location.inside target ctx.currentDir) table

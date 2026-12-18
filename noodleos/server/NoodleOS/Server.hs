@@ -252,7 +252,7 @@ changeTarget sessionId _ mTargetId = do
           admin <- sessionIsAdmin sessionId
           throwIO $ HTTPError if admin
             then err403 { errHeaders = [ ("HX-Redirect", txt_encode (signInPath targetId)) ] }
-            else err403 { errBody = lBS_fromStrict (txt_encode (txt_pack why <> ": an admin has to, before this target can be used")) }
+            else err403 { errBody = lBS_fromStrict (txt_encode (txt_pack why <> ": an admin has to, before this storage can be used")) }
         _ -> do
           logAttention "[5ngtzx] Change target failed" (show e)
           throwIO (HTTPError (err500 { errBody = [i|Invalid target|]}))

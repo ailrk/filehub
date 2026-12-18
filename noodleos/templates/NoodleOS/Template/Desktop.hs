@@ -15,6 +15,8 @@ module NoodleOS.Template.Desktop
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Location (Location)
+import NoodleOS.Location qualified as Location
 import Control.Monad.Reader (asks, MonadReader (..))
 import Data.ClientPath (ClientPath(..), AbsPath (..))
 import Data.ClientPath (ClientPathView(..), AsClientPathView (..))
@@ -83,9 +85,10 @@ index i18nScript sideBar' view' toolBar' controlPanel' = do
          else []
 
 
-view :: Html () -> Html ()
-view table' = do
-  div_ [ id_ viewId ] do
+-- | `at`: the folder it shows (none on Home), for the page to know (js/liveFolder.ts).
+view :: Maybe Location -> Html () -> Html ()
+view at table' = do
+  div_ ([ id_ viewId ] <> [ data_ "at" (Location.toText l) | Just l <- [at] ]) do
     table'
 
 

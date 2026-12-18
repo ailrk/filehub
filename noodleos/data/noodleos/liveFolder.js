@@ -8,7 +8,6 @@
  * page that was shown the folder a moment ago (it made the change itself,
  * or just went there) has what the notice is about.
  */
-import * as Client from './client.js';
 /** Changes close together are shown once. */
 const SETTLE_MS = 300;
 /** How long before looking again whether the person is done. */
@@ -27,9 +26,9 @@ export function init() {
     document.body.addEventListener('htmx:afterSwap', drawn);
     document.body.addEventListener('htmx:oobAfterSwap', drawn);
 }
-/** The folder this page shows on `targetId` changed. */
-export function changed(targetId) {
-    if (targetId !== Client.getCurrentTargetId())
+/** The folder at this location changed: is it the one on screen? */
+export function changed(at) {
+    if (at !== document.getElementById('view')?.dataset.at)
         return;
     if (Date.now() - shownAt < JUST_SHOWN_MS)
         return;
