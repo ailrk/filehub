@@ -16,6 +16,8 @@ export interface I18n {
   readOnly: boolean;
   /** No login configured: nobody to log out. */
   noLogin: boolean;
+  /** This person is an admin: they have the tabs of Settings only an admin has. */
+  admin: boolean;
   confirm_logout: string;
   /** Which workspace document this page is on (see workspace/browser.ts); '' without a login. */
   workspaceDoc: string;
@@ -67,6 +69,7 @@ export const defaultI18n: I18n = {
   confirmDelete1: 'Delete {}?', confirmDeleteLocal: 'Delete {} items?',
   readOnly: false,
   noLogin: false,
+  admin: false,
   confirm_logout: 'Log out?',
   workspaceDoc: '',
   room: null,

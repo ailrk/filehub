@@ -139,8 +139,11 @@ function titleOf(item: Item): string {
 // Opening
 // ---------------------------------------------------------------------------
 
+/** A file somewhere: a link on Home is one, and so is what a search found. */
+export type FileRef = Pick<HLink, 'targetId' | 'path' | 'clientPath' | 'mime' | 'icon' | 'label'>;
+
 /** A link opens as its file does in storage. */
-export function openLink(lnk: HLink): void {
+export function openLink(lnk: FileRef): void {
   if (isFolder(lnk)) { goToSource(lnk); return; }
 
   if (lnk.mime.startsWith('image/') || lnk.mime.startsWith('video/') || lnk.mime.startsWith('audio/')) {
@@ -157,7 +160,7 @@ export function openLink(lnk: HLink): void {
 }
 
 /** Go to where the file is, in its storage (no viewer). */
-export function goToSource(lnk: HLink): void {
+export function goToSource(lnk: FileRef): void {
   const tab = findTargetTab(lnk.targetId);
   if (!tab) return;
 
@@ -167,7 +170,9 @@ export function goToSource(lnk: HLink): void {
   if (tab.classList.contains('current-target')) {
     doCD();
   } else {
-    document.body.addEventListener('htmx:afterSettle', doCD, { once: true });
+    // Once the page is on that target (client.ts has noted it by then): any
+    // other swap settling first would send the cd to the target being left.
+    document.body.addEventListener('noodleos:targetChanged', doCD, { once: true });
     htmx.trigger(tab, 'click');
   }
 }
@@ -202,7 +207,7 @@ function dirPath(clientPath: string): string {
 }
 
 /** A link's `icon` is the file type it was pinned with ('dir' for a folder; see HLinkFields). */
-function isFolder(lnk: HLink): boolean {
+function isFolder(lnk: FileRef): boolean {
   return lnk.icon === 'dir' || lnk.icon.includes('folder') || lnk.mime === 'inode/directory';
 }
 

@@ -372,6 +372,16 @@ data Api mode = Api
                           :> Post '[HTML] (Html ())
 
 
+  -- Files by name, in every target the session may see (NoodleOS.FileIndex): the search palette.
+  , searchEverywhere      :: mode
+                          :- "search" :> "everywhere"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> AuthProtect "rate-limit-search"
+                          :> QueryParam "q" Text
+                          :> Get '[JSON] Aeson.Value
+
+
   , sortTable             :: mode
                           :- "table" :> "sort"
                           :> AuthProtect "session"

@@ -5,6 +5,7 @@ export const defaultI18n = {
     confirmDelete1: 'Delete {}?', confirmDeleteLocal: 'Delete {} items?',
     readOnly: false,
     noLogin: false,
+    admin: false,
     confirm_logout: 'Log out?',
     workspaceDoc: '',
     room: null,

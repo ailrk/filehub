@@ -1012,6 +1012,14 @@ function makeTaskbarPanel(): HTMLElement {
 
   const lockOverlay = makeWorkspaceLockOverlay();
 
+  // Search everywhere (palette.ts): files, tools, Settings.
+  const searchBtn = document.createElement('button');
+  searchBtn.className = 'noodleos-taskbar-panel-btn tooltip';
+  searchBtn.setAttribute('data-tooltip', 'Search everywhere (Ctrl+K)');
+  searchBtn.setAttribute('data-action', 'search-everywhere');
+  searchBtn.innerHTML = '<i class="bx bx-search"></i>';
+  panel.appendChild(searchBtn);
+
   const minAllBtn = document.createElement('button');
   minAllBtn.className = 'noodleos-taskbar-panel-btn tooltip';
   minAllBtn.setAttribute('data-tooltip', 'Minimize all windows');

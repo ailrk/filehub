@@ -38,6 +38,7 @@ import NoodleOS.History (History, HasHistory(..))
 import NoodleOS.Plugin (PluginJsFile, JsPluginSource, addedJsFile)
 import NoodleOS.Sidecar.Log (PluginLog)
 import NoodleOS.RateLimit (RateLimiters)
+import NoodleOS.FileIndex (FileIndex)
 
 
 data Env = Env
@@ -133,6 +134,8 @@ data Env = Env
     -- Whether each remote target's files could be got at when last asked
     -- (NoodleOS.Targets.checkHealth). Targets on this machine aren't here. In memory only.
   , targetHealth      :: TVar (Map TargetId Bool)
+    -- Every file's name, for searching everywhere: a copy, filled by walking the targets.
+  , fileIndex         :: FileIndex
   }
 
 

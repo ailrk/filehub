@@ -114,9 +114,6 @@ function titleOf(item) {
         }
     }
 }
-// ---------------------------------------------------------------------------
-// Opening
-// ---------------------------------------------------------------------------
 /** A link opens as its file does in storage. */
 export function openLink(lnk) {
     if (isFolder(lnk)) {
@@ -144,7 +141,9 @@ export function goToSource(lnk) {
         doCD();
     }
     else {
-        document.body.addEventListener('htmx:afterSettle', doCD, { once: true });
+        // Once the page is on that target (client.ts has noted it by then): any
+        // other swap settling first would send the cd to the target being left.
+        document.body.addEventListener('noodleos:targetChanged', doCD, { once: true });
         htmx.trigger(tab, 'click');
     }
 }

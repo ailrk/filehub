@@ -15,6 +15,7 @@ import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env (Env(..))
 import NoodleOS.History qualified as History
+import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.RateLimit qualified as RateLimit
 import NoodleOS.Sidecar.Log qualified as Sidecar.Log
@@ -56,6 +57,7 @@ defaultEnv = do
   wsStatesVar    <- newTVarIO mempty
   presenceVar    <- newTVarIO mempty
   targetHealthVar <- newTVarIO mempty
+  fileIndex      <- FileIndex.open ":memory:"
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
   pluginLog      <- Sidecar.Log.new
@@ -102,6 +104,7 @@ defaultEnv = do
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
           , targetHealth      = targetHealthVar
+          , fileIndex         = fileIndex
           , rooms             = roomsVar
           , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar

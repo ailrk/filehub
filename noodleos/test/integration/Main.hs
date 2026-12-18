@@ -15,6 +15,7 @@ import Test.RateLimit qualified
 import Test.SharedLink qualified
 import Test.Sidecar qualified
 import Test.State qualified
+import Test.FileIndex qualified
 import Test.Access qualified
 
 
@@ -38,4 +39,5 @@ main = hspecWith
     Test.RateLimit.spec
     Test.Sidecar.spec
     Test.State.spec
+    Test.FileIndex.spec
     Test.Access.spec

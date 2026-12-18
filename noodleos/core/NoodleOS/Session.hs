@@ -90,6 +90,7 @@ module NoodleOS.Session
   where
 
 import NoodleOS.Prelude
+import NoodleOS.FileIndex qualified as FileIndex
 import Control.Concurrent.STM (throwSTM)
 import Control.Monad ((>=>))
 import Control.Monad.Reader (MonadReader(..), asks)
@@ -565,7 +566,11 @@ targetStorageOf target =
 -- | A target's storage as a session may use it: only what its user's grants
 -- allow gets through (NoodleOS.Access).
 makeStorage :: TargetView -> NoodleOS (Storage NoodleOS)
-makeStorage (TargetView target td) = guardStorage td.access <$> targetStorageOf target
+makeStorage (TargetView target td) = do
+  env <- ask
+  -- What's listed is noted in the index of names, before any of it is held back from this session.
+  let noted = if isHome target then id else FileIndex.watching env.fileIndex (getTargetId target)
+  guardStorage td.access . noted <$> targetStorageOf target
 
 
 makeStorageForTarget :: SessionId -> AnyTarget -> NoodleOS (Storage NoodleOS)

@@ -316,6 +316,8 @@ library noodleos-core
                           NoodleOS.Plugin.Added
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
+                          NoodleOS.FileIndex
+                          NoodleOS.FileIndex.Crawl
                           NoodleOS.Display
                           NoodleOS.Env
                           NoodleOS.Routes.Guard
@@ -465,6 +467,7 @@ test-suite noodleos_test_integration
                           Test.Api.Storage
                           Test.Sidecar
                           Test.State
+                          Test.FileIndex
                           Test.Access
                           Util.Env
   build-depends:          lucid

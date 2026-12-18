@@ -14,7 +14,7 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile(..))
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
-import NoodleOS.Session (lsCurrentDir, withSession, Session(..))
+import NoodleOS.Session (lsCurrentDir, sessionIsAdmin, withSession, Session(..))
 import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Workspace (documentFor)
 import NoodleOS.Server.UI.Platform.Common (sideBar)
@@ -42,13 +42,14 @@ index sessionId targetId = do
   -- The room they're in, to say so on the taskbar: none is their own.
   env      <- ask
   room     <- maybe (pure Nothing) (\aid -> map_lookup aid <$> readTVarIO env.roomOccupants) authId
+  admin    <- sessionIsAdmin sessionId
   let i18nScript = script_ [type_ "text/javascript"] $
-        i18nPayload ctx.readOnly ctx.noLogin document room (phrase ctx.locale)
+        i18nPayload ctx.readOnly ctx.noLogin admin document room (phrase ctx.locale)
   pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
 
 
-i18nPayload :: Bool -> Bool -> Text -> Maybe Text -> Phrase -> Text
-i18nPayload readOnly noLogin document room p = "window.noodleosI18n=" <> obj <> ";"
+i18nPayload :: Bool -> Bool -> Bool -> Text -> Maybe Text -> Phrase -> Text
+i18nPayload readOnly noLogin admin document room p = "window.noodleosI18n=" <> obj <> ";"
   where
     obj = "{" <> txt_intercalate ","
       [ kv "delete"              p.contextmenu_delete
@@ -99,6 +100,7 @@ i18nPayload readOnly noLogin document room p = "window.noodleosI18n=" <> obj <> 
       , kv "confirm_logout"        p.confirm_logout
       , "\"readOnly\":" <> if readOnly then "true" else "false"
       , "\"noLogin\":" <> if noLogin then "true" else "false"
+      , "\"admin\":" <> if admin then "true" else "false"
       , kv "workspaceDoc"          document
       , maybe "\"room\":null" (kv "room") room
       ] <> "}"
