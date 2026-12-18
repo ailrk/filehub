@@ -74,6 +74,8 @@ library
   build-depends:          noodleos:noodleos-core,
                           noodleos:noodleos-storage,
                           noodleos:noodleos-prelude,
+                          timers,
+                          suspend,
                           log-base,
                           optparse-applicative,
                           split,
@@ -88,6 +90,8 @@ library
                           unliftio
   exposed-modules:        NoodleOS
                           NoodleOS.Config
+                          NoodleOS.GC
+                          NoodleOS.Log
                           NoodleOS.Config.Options
                           NoodleOS.Config.Toml
                           NoodleOS.State
@@ -205,6 +209,7 @@ library noodleos-storage
                           NoodleOS.Backend.Types
                           NoodleOS.Backend.WebDAV
                           NoodleOS.Sidecar.Client
+                          NoodleOS.Sidecar.Log
                           NoodleOS.Sidecar.Shapes
                           NoodleOS.Storage
                           NoodleOS.Storage.CacheKey
@@ -243,7 +248,6 @@ library noodleos-core
                           lucid,
                           servant,
                           network-uri,
-                          template-haskell,
                           cryptohash-sha256,
                           vector,
                           filepath,
@@ -252,7 +256,6 @@ library noodleos-core
                           servant-conduit,
                           jwt,
                           amazonka-core,
-                          timers,
                           http-client,
                           stm,
                           cookie,
@@ -261,17 +264,12 @@ library noodleos-core
                           transformers-base,
                           conduit,
                           servant-multipart,
-                          suspend,
-                          wai,
-                          transformers,
-                          http-types,
                           bcrypt,
                           cryptonite,
                           base64-bytestring,
                           servant-client,
                           servant-lucid,
-                          random,
-                          scientific
+                          random
   exposed-modules:
                           NoodleOS.ActiveUser
                           NoodleOS.Auth.Method
@@ -290,22 +288,17 @@ library noodleos-core
                           NoodleOS.Users
                           NoodleOS.UsersPlugin
                           NoodleOS.Store.SQLite
-                          NoodleOS.Sidecar.Log
-                          NoodleOS.Cookie
                           NoodleOS.Display
                           NoodleOS.Env
                           NoodleOS.Routes.Guard
                           NoodleOS.History
                           NoodleOS.Locale
-                          NoodleOS.Log
                           NoodleOS.Monad
                           NoodleOS.Notification.Notifier
                           NoodleOS.Notification.Types
                           NoodleOS.Plugin
                           NoodleOS.RateLimit
-                          NoodleOS.QQ
                           NoodleOS.Routes
-                          NoodleOS.GC
                           NoodleOS.Session
                           NoodleOS.Session.Types
                           NoodleOS.Session.Persist
@@ -313,7 +306,6 @@ library noodleos-core
                           NoodleOS.Sort
                           NoodleOS.Theme
                           NoodleOS.Types
-                          NoodleOS.WorkspaceDoc
                           Paths_noodleos
 
 library noodleos-server
@@ -325,6 +317,9 @@ library noodleos-server
                           noodleos:noodleos-core,
                           noodleos:noodleos-storage,
                           transformers,
+                          template-haskell,
+                          scientific,
+                          vector,
                           noodleos:noodleos-templates,
                           log-base,
                           lucid,
@@ -377,6 +372,9 @@ library noodleos-server
                           NoodleOS.Server.Admin
                           NoodleOS.Server.People
                           NoodleOS.Server.Handler
+                          NoodleOS.Server.Cookie
+                          NoodleOS.Server.QQ
+                          NoodleOS.Server.WorkspaceDoc
                           NoodleOS.Server.TargetSignIn
 
 
@@ -493,6 +491,7 @@ test-suite noodleos_test_unit
                         , uri-encode
                         , noodleos:noodleos-core
                         , noodleos:noodleos-storage
+                        , noodleos:noodleos-server
                         , noodleos:noodleos-prelude
 
 

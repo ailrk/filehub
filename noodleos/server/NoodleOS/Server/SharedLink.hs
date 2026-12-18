@@ -23,7 +23,7 @@ import Data.Text.Encoding qualified as T
 import Data.Text.Encoding.Error (lenientDecode)
 import Network.Mime.Extended (isMime)
 import Data.UUID qualified as UUID
-import NoodleOS.Cookie qualified as Cookies
+import NoodleOS.Server.Cookie qualified as Cookies
 import Conduit (ConduitT, ResourceT)
 import Data.File (File(..), FileType(..))
 import System.FilePath (takeFileName)

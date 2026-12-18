@@ -2,7 +2,7 @@ module WorkspaceDocSpec (spec) where
 
 import NoodleOS.Prelude
 import Data.Aeson (Value (..), FromJSON (..), withObject, (.:), object, (.=), eitherDecodeFileStrict)
-import NoodleOS.WorkspaceDoc (mergeStored, mergeDocs, isDoc, compareJson)
+import NoodleOS.Server.WorkspaceDoc (mergeStored, mergeDocs, isDoc, compareJson)
 import Test.Hspec
 
 

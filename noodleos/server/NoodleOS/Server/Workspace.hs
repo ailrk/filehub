@@ -12,7 +12,7 @@ import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session (SessionId, Session(..), withSession)
-import NoodleOS.WorkspaceDoc (mergeStored)
+import NoodleOS.Server.WorkspaceDoc (mergeStored)
 import Control.Monad.Reader (ask, asks)
 import NoodleOS.Room (documentFor, sessionsOn)
 import Servant (err403, err409, errBody)
@@ -35,7 +35,7 @@ getWorkspaceState sessionId _ = do
         Just (ver, body) -> Aeson.object ["doc" .= authIdKey document, "serverVersion" .= ver,        "state" .= body]
 
 
--- | Merge the pushed doc into the stored one (see "NoodleOS.WorkspaceDoc"),
+-- | Merge the pushed doc into the stored one (see "NoodleOS.Server.WorkspaceDoc"),
 -- send the result to everyone else who has the document open, and answer
 -- with it, so the sender also learns anything it was missing.
 --

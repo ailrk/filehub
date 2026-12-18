@@ -10,7 +10,7 @@ import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Auth.OIDC qualified as Auth.OIDC
 import NoodleOS.Auth.Simple qualified as Auth.Simple
 import NoodleOS.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
-import NoodleOS.Cookie qualified as Cookies
+import NoodleOS.Server.Cookie qualified as Cookies
 import NoodleOS.Error ( NoodleOSError(..) )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
 import NoodleOS.Monad

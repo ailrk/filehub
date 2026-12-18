@@ -514,7 +514,7 @@ live only: nothing about it is stored.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/workspace/` and `noodleos/core/NoodleOS/WorkspaceDoc.hs`, if you're curious.
+is in `js/workspace/` and `noodleos/server/NoodleOS/Server/WorkspaceDoc.hs`, if you're curious.
 
 ## Plugins
 

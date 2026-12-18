@@ -38,20 +38,20 @@ import NoodleOS.RateLimit qualified as RateLimit
 import NoodleOS.RateLimit (RateLimiter)
 import Servant.Server.Experimental.Auth (AuthHandler, mkAuthHandler)
 import NoodleOS.Types (SessionId, Display(..))
-import NoodleOS.Cookie qualified as Cookie
+import NoodleOS.Server.Cookie qualified as Cookie
 import NoodleOS.Env (Env(..))
 import NoodleOS.Env qualified as Env
 import NoodleOS.Error (toServerError)
 import Network.Wai
 import Prelude hiding (readFile)
 import Servant
-import NoodleOS.Cookie qualified as Cookies
+import NoodleOS.Server.Cookie qualified as Cookies
 import NoodleOS.Monad (runNoodleOS, NoodleOS)
 import Data.ByteString.Lazy qualified as LBS
 import Control.Monad.Trans.Except (ExceptT(..), withExceptT)
 import Network.HTTP.Types.Header (hLocation)
 import Control.Monad.Trans.Maybe (MaybeT(..))
-import NoodleOS.Cookie (FromCookies(..))
+import NoodleOS.Server.Cookie (FromCookies(..))
 import NoodleOS.SharedLink (SharedLinkPermit)
 import NoodleOS.Session qualified as Session
 import NoodleOS.Session (withSession, getDisplay, getSession)

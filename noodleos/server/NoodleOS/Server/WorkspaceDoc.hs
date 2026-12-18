@@ -20,7 +20,7 @@
 -- @"version": 2@ whose other fields are tables; a table maps ids to entries;
 -- an entry maps fields to registers @{ value, stamp }@. Everything merges key
 -- by key, and two registers merge by keeping the larger stamp.
-module NoodleOS.WorkspaceDoc
+module NoodleOS.Server.WorkspaceDoc
   ( mergeStored
   , mergeDocs
   , isDoc

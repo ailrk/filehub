@@ -5,7 +5,7 @@
 --
 -- Some convenient templates
 
-module NoodleOS.QQ
+module NoodleOS.Server.QQ
   (getGitRev)
   where
 

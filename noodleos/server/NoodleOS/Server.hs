@@ -27,13 +27,13 @@ import Data.ByteString.Char8 qualified as BC
 import Data.Char qualified as Char
 import Data.FileEmbed qualified as FileEmbed
 import Data.UUID qualified as UUID
-import NoodleOS.Cookie qualified as Cookies
+import NoodleOS.Server.Cookie qualified as Cookies
 import NoodleOS.Env (Env (..))
 import NoodleOS.Error ( NoodleOSError(..), Error' (..) )
 import NoodleOS.Server.Handler (ConfirmLogin, RequestScheme(..), clientIP, requestScheme)
 import NoodleOS.Server.Handler qualified
 import NoodleOS.Monad
-import NoodleOS.QQ qualified
+import NoodleOS.Server.QQ qualified
 import NoodleOS.Routes (Api (..))
 import NoodleOS.Routes qualified as Routes
 import NoodleOS.Server.Admin qualified
@@ -182,7 +182,7 @@ server env = Api
 healthz :: SessionId -> NoodleOS Text
 healthz _ = do
   let gitRev = txt_dropAround Char.isSpace
-             $ txt_decode $(NoodleOS.QQ.getGitRev)
+             $ txt_decode $(NoodleOS.Server.QQ.getGitRev)
   pure $ txt_concat [ gitRev, ", ok." ]
 
 

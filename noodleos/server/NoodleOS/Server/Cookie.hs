@@ -1,4 +1,4 @@
-module NoodleOS.Cookie
+module NoodleOS.Server.Cookie
   ( Cookies'(..)
   , SetCookie(..)
   , FromCookies(..)
