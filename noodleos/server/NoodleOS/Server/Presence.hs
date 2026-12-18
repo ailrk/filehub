@@ -14,7 +14,7 @@ import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Avatar qualified as Avatar
-import NoodleOS.Room (documentFor, sessionsOn)
+import NoodleOS.Workspace (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Server.Handler (ConfirmLogin)

@@ -19,6 +19,7 @@ import NoodleOS.Server.Handler (ConfirmLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room qualified as Room
+import NoodleOS.Workspace qualified as Workspace
 import NoodleOS.Server.Presence qualified as Presence
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Session (requireUser)
@@ -39,7 +40,7 @@ peopleState sessionId _ = do
   (users, rooms, occupants, sessions) <- atomically $ (,,,)
     <$> readTVar env.users <*> readTVar env.rooms <*> readTVar env.roomOccupants <*> readTVar env.sessionPool.pool
   avatars <- readTVarIO env.avatars
-  inside <- map_traverseWithKey (\name _ -> Presence.whoIsOn (Room.roomDocument name)) rooms
+  inside <- map_traverseWithKey (\name _ -> Presence.whoIsOn (Workspace.roomDocument name)) rooms
   let admin  = isAdmin (hasNoLogin env) users (Just me)
       keys   = map authIdKey . set_toList
       online = [ aid | s <- map_elems sessions, s.expireDate > now, Just aid <- [s.authId] ]

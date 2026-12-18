@@ -331,6 +331,7 @@ library noodleos-core
                           NoodleOS.Setup
                           NoodleOS.Settings
                           NoodleOS.Targets
+                          NoodleOS.Workspace
                           NoodleOS.Session.Types
                           NoodleOS.Session.Persist
                           NoodleOS.SharedLink

@@ -16,7 +16,6 @@ module NoodleOS.Routes.Guard
   , RequestScheme(..)
   ) where
 
-import NoodleOS.Prelude
 
 
 data ConfirmReadOnly    = ConfirmReadOnly

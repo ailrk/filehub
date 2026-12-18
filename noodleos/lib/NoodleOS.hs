@@ -10,8 +10,6 @@
 module NoodleOS (main , mainDev)
   where
 
-import Data.Aeson qualified as Aeson
-import NoodleOS.Auth.Types (authIdFromKey)
 import NoodleOS.Prelude
 import Cache.InMemory
 import NoodleOS.ActiveUser qualified as ActiveUser
@@ -26,8 +24,9 @@ import NoodleOS.State qualified as State
 import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Room qualified as Room
+import NoodleOS.Workspace qualified as Workspace
 import NoodleOS.Avatar qualified as Avatar
-import NoodleOS.Store (Store(..), allDocs)
+import NoodleOS.Store (Store(..))
 import NoodleOS.Store qualified as Store
 import NoodleOS.Store.SQLite qualified as Store.SQLite
 import NoodleOS.Env (Env(..))
@@ -223,9 +222,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       history          <- History.newHistory store.history
       rateLimiters     <- RateLimit.newRateLimiters
       -- Workspace state per user, as the state file kept it.
-      storedWorkspaces <- allDocs (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Workspaces)
-      workspaceStates  <- newTVarIO $ map_fromList
-        [ (aid, (ver, st)) | (k, StoredWorkspace ver st) <- storedWorkspaces, Just aid <- [authIdFromKey k] ]
+      workspaceStates  <- liftIO (Workspace.load (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Workspaces)) >>= newTVarIO
 
       presenceVar      <- newTVarIO map_empty
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
@@ -331,10 +328,3 @@ mainDev args = do
   hSetBuffering stdout NoBuffering
   hSetBuffering stderr NoBuffering
   withArgs (words args) main
-
-
--- | A user's workspace state in the state file: { version, state }.
-data StoredWorkspace = StoredWorkspace Int Aeson.Value
-
-instance Aeson.FromJSON StoredWorkspace where
-  parseJSON = Aeson.withObject "workspace" \o -> StoredWorkspace <$> o Aeson..: "version" <*> o Aeson..: "state"

@@ -9,7 +9,7 @@
 -- what it grants besides what they may do anyway. Admins go where they like.
 --
 -- The rooms, and where everyone is, are kept in the state file. A room's
--- document is kept where personal ones are, under an id made from its name.
+-- document is kept where personal ones are (NoodleOS.Workspace).
 module NoodleOS.Room
   ( loadRooms
   , loadOccupants
@@ -21,10 +21,6 @@ module NoodleOS.Room
   , forget
   , moveTo
   , accessOf
-  , documentOf
-  , roomDocument
-  , documentFor
-  , sessionsOn
   ) where
 
 import NoodleOS.Prelude
@@ -33,15 +29,16 @@ import Data.Aeson (Value(..), object, (.=), (.:), (.:?), withObject)
 import Data.Aeson.Types (parseMaybe)
 import Data.ClientPath (Root)
 import NoodleOS.Access (Access, Grant, accessFor)
-import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdFromText, authIdKey)
+import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import NoodleOS.Env (hasNoLogin)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Session.Types (Pool(..), Session(..))
-import NoodleOS.Store (Collection(..), Store(..), CollectionName(Rooms, RoomOccupants, Workspaces))
+import NoodleOS.Store (Collection(..), Store(..), CollectionName(Rooms, RoomOccupants))
 import NoodleOS.Types (Env(..))
+import NoodleOS.Workspace qualified as Workspace
 import NoodleOS.Target.Types (TargetId)
 
 
@@ -98,12 +95,10 @@ removeRoom name = do
   env <- ask
   inside <- atomically do
     modifyTVar' env.rooms (map_delete name)
-    modifyTVar' env.workspaceStates (map_delete (roomDocument name))
     map_keys . map_filter (== name) <$> readTVar env.roomOccupants
   for_ inside (`moveTo` Nothing)
-  liftIO do
-    (env.store.collection Rooms).delete name
-    (env.store.collection Workspaces).delete (authIdKey (roomDocument name))
+  liftIO ((env.store.collection Rooms).delete name)
+  Workspace.delete (Workspace.roomDocument name)
 
 
 -- | Add someone to a room: they may go there now. False: there's no such room.
@@ -156,29 +151,3 @@ accessOf env mAuth tid root = do
   occupants <- readTVar env.roomOccupants
   let shared = maybe [] (.grants) (mAuth >>= (`map_lookup` occupants) >>= (`map_lookup` rooms))
   pure (accessFor (hasNoLogin env) users shared mAuth tid root)
-
-
--- | Whose workspace document a user has: that of the room they're in, or their own.
-documentOf :: Map AuthId Text -> AuthId -> AuthId
-documentOf occupants aid = maybe aid roomDocument (map_lookup aid occupants)
-
-
--- | A room's workspace document. The prefix is from when rooms were called
--- shared desktops: it stays, or the rooms there are would lose their documents.
-roomDocument :: Text -> AuthId
-roomDocument name = authIdFromText ("desktop:" <> name)
-
-
-documentFor :: AuthId -> NoodleOS AuthId
-documentFor aid = do
-  env <- ask
-  (`documentOf` aid) <$> readTVarIO env.roomOccupants
-
-
--- | The sessions open on a document: of everyone who has it.
-sessionsOn :: AuthId -> NoodleOS [Session]
-sessionsOn document = do
-  env       <- ask
-  occupants <- readTVarIO env.roomOccupants
-  sessions  <- readTVarIO env.sessionPool.pool
-  pure [ s | s <- map_elems sessions, Just aid <- [s.authId], documentOf occupants aid == document ]
