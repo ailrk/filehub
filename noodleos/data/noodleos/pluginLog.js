@@ -10,9 +10,12 @@
  *             later in its own callbacks. Plugin files are loaded with a
  *             `//# sourceURL=noodleos-plugin/<file>`, so an uncaught error or
  *             rejection whose stack names such a file is the plugin's.
+ *   said      the plugin dealt with it and told the user (ui.notify(…, 'error')).
+ *   request   a request it made through ui.fetch failed, or was refused.
  *
- * Each problem goes to the console, to a balloon, and to the log the Debug
- * window shows (Plugins tab).
+ * Each problem goes to the console and to the log in Settings → Debug
+ * (Plugins tab). The first three also get a balloon; the last two don't:
+ * the plugin has them in hand, and says what it wants to.
  */
 import { pushBalloon } from './widget.js';
 const SOURCE_PREFIX = 'noodleos-plugin/';
@@ -24,7 +27,12 @@ export function onProblem(cb) {
     listeners.add(cb);
     return () => { listeners.delete(cb); };
 }
+/** A problem nobody dealt with: logged, and the user is told. */
 export function report(r) {
+    notify(note(r), r.phase);
+}
+/** Something that went wrong in a plugin: logged, and no more. */
+export function note(r) {
     const p = { at: Date.now(), ...r };
     problems.push(p);
     if (problems.length > 200)
@@ -32,7 +40,7 @@ export function report(r) {
     console.error(`[plugin ${p.phase}] ${who(p)}: ${p.message}`, p.stack ?? '');
     for (const cb of listeners)
         cb(p);
-    notify(p);
+    return p;
 }
 /** Run plugin code; report and swallow what it throws. */
 export function guard(plugin, f) {
@@ -79,7 +87,7 @@ export function checkDef(def) {
 export function install() {
     const fh = window.noodleos;
     if (fh) {
-        fh._reportPlugin = (e) => report(e);
+        fh._reportPlugin = e => report(e);
         for (const e of fh._pluginErrors?.splice(0) ?? [])
             report(e);
     }
@@ -113,10 +121,10 @@ function who(p) {
 }
 const VERB = { load: "didn't load", register: "couldn't register", run: 'failed' };
 /** A balloon per problem, but not the same one over and over (e.g. an error every frame). */
-function notify(p) {
-    const key = p.phase + who(p) + p.message;
+function notify(p, phase) {
+    const key = phase + who(p) + p.message;
     if (key === lastBalloon.key && p.at - lastBalloon.at < 10_000)
         return;
     lastBalloon = { key, at: p.at };
-    pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[p.phase]}: ${p.message} (details in Settings → Debug)`, duration: 8000 });
+    pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[phase]}: ${p.message} (details in Settings → Debug)`, duration: 8000 });
 }

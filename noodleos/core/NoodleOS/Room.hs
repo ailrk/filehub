@@ -69,30 +69,27 @@ roomName :: Text -> Maybe Text
 roomName raw = let name = txt_strip raw in if txt_null name || txt_length name > 64 then Nothing else Just name
 
 
--- | Change a room that's there, and keep it. False: there's no such room.
-change :: Text -> (Room -> Room) -> NoodleOS Bool
-change name f = do
+-- | Make or change a room, in memory and in the state file. Nothing: there
+-- was none, and `f` made none.
+alter :: Text -> (Maybe Room -> Maybe Room) -> NoodleOS (Maybe Room)
+alter name f = do
   env  <- ask
   room <- atomically do
-    modifyTVar' env.rooms (map_adjust f name)
+    modifyTVar' env.rooms (map_alter f name)
     map_lookup name <$> readTVar env.rooms
-  for_ room (keep env name)
-  pure (isJust room)
+  for_ room \r -> liftIO $ (env.store.collection Rooms).put name
+    (object [ "grants" .= r.grants, "members" .= map authIdKey (set_toList r.members) ])
+  pure room
 
 
-keep :: Env -> Text -> Room -> NoodleOS ()
-keep env name room = liftIO $ (env.store.collection Rooms).put name
-  (object [ "grants" .= room.grants, "members" .= map authIdKey (set_toList room.members) ])
+-- | Change a room that's there. False: there's no such room.
+change :: Text -> (Room -> Room) -> NoodleOS Bool
+change name f = isJust <$> alter name (fmap f)
 
 
 -- | Make a room, or change what one grants. Those in it have the new grants at once.
 saveRoom :: Text -> [Grant] -> NoodleOS ()
-saveRoom name grants = do
-  env  <- ask
-  room <- atomically do
-    modifyTVar' env.rooms (map_alter (Just . maybe Room { grants, members = set_empty } (\r -> r { grants })) name)
-    map_lookup name <$> readTVar env.rooms
-  for_ room (keep env name)
+saveRoom name grants = void (alter name (Just . maybe Room { grants, members = set_empty } (\r -> r { grants })))
 
 
 -- | A room goes with what was on it. Everyone in it is back in their own.
@@ -129,7 +126,7 @@ forget :: AuthId -> NoodleOS ()
 forget aid = do
   env   <- ask
   rooms <- readTVarIO env.rooms
-  for_ (map_keys rooms) (without aid)
+  for_ (map_keys (map_filter (set_member aid . (.members)) rooms)) (without aid)
   moveTo aid Nothing
 
 

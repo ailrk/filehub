@@ -4,7 +4,7 @@
 module Test.Sidecar (spec) where
 
 import NoodleOS.Prelude
-import Conduit (runConduitRes, sinkLazy, yieldMany, (.|))
+import Conduit (headC, runConduitRes, sinkLazy, yieldMany, (.|))
 import Data.ByteString qualified as BS
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileContent(..), FileType(..), defaultFileWithContent)
@@ -19,6 +19,7 @@ import System.Directory (createDirectoryIfMissing, doesFileExist, getTemporaryDi
 import System.Environment (setEnv)
 import System.FilePath ((</>))
 import Control.Concurrent (threadDelay)
+import System.Timeout (timeout)
 import Text.Toml (TomlValue(..))
 import Target.Types (AnyTarget)
 import Test.Hspec
@@ -192,6 +193,26 @@ spec = describe "Backend plugins" do
     named  <- seenWith ["NOODLEOS_TEST_ALLOWED"]
     filter (`elem` ["NOODLEOS_TEST_ALLOWED", "NOODLEOS_TEST_SECRET"]) bare `shouldBe` []
     filter (`notElem` bare) named `shouldBe` ["NOODLEOS_TEST_ALLOWED"]
+
+  it "a download given up on doesn't hold up the plugin's other answers" do
+    env <- defaultEnv
+    withPlugin examplePlugin [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      Just st <- pure (targetStorage t)
+      -- More frames than noodleOS keeps waiting for a reader.
+      BS.writeFile (dir </> "big.bin") (BS.replicate (24 * 1024 * 1024) 7)
+      info <- run env (st.get (AbsPath "/big.bin"))
+      -- Read the start, wait while more piles up behind it, then walk away:
+      -- as a browser does with a thumbnail scrolled out of view.
+      start <- run env (st.readStream info Nothing Nothing >>= liftIO . runConduitRes . (.| (headC <* liftIO (threadDelay 1000000))))
+      fmap (BS.take 1) start `shouldBe` Just "\7"
+      listed <- timeout 10000000 (run env (map (.path) <$> st.ls (AbsPath "/")))
+      listed `shouldBe` Just [AbsPath "/big.bin"]
+
+  it "a running plugin answers the heartbeat" do
+    withPlugin examplePlugin [] \p -> do
+      threadDelay 1000000
+      readTVarIO p.answered >>= (`shouldSatisfy` isJust)
 
   it "a plugin that crashes is started again, its targets reopened" do
     env <- defaultEnv

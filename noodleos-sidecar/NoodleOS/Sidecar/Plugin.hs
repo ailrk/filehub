@@ -113,8 +113,13 @@ runPluginWith input output plugin = do
               , receive = next
               }
             limited = if incoming then id else bracket_ (waitQSem slots) (signalQSem slots)
+            answer = case method of
+              "initialize" -> pure plugin.manifest
+              -- noodleOS asking whether the plugin is there: answered at once, however busy.
+              "ping"       -> pure Null
+              _            -> limited (plugin.handle call)
         void $ forkIO do
-          r <- try (limited (if method == "initialize" then pure plugin.manifest else plugin.handle call))
+          r <- try answer
           -- The rest of the file still arrives after a failed write: take it, so
           -- noodleOS isn't left blocked sending it.
           drain `finally` mapM_ (\s -> atomically (modifyTVar' streams (Map.delete s))) (if incoming then stream else Nothing)

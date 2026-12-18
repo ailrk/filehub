@@ -42,6 +42,7 @@
 import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
+import * as PluginLog from '../pluginLog.js';
 /**
  * `windowDefaults` override what the plugin asks for; used to reopen a synced
  * window with its saved id, title and geometry.
@@ -56,14 +57,27 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
             });
         },
         notify(msg, kind = 'info') {
+            if (kind === 'error')
+                PluginLog.note({ phase: 'said', plugin: pluginName, message: msg });
             Balloon.pushBalloon({
                 kind: kind === 'error' ? 'ErrorMsg' : 'InfoMsg',
                 msg,
                 duration: 3000,
             });
         },
-        fetch(path, opts = {}) {
-            return Client.noodleosFetch(path, opts);
+        // What comes back is the plugin's to deal with; a request that failed is noted too.
+        async fetch(path, opts = {}) {
+            const asked = `${opts.method ?? 'GET'} ${path}`;
+            try {
+                const res = await Client.noodleosFetch(path, opts);
+                if (!res.ok)
+                    PluginLog.note({ phase: 'request', plugin: pluginName, message: `${asked} answered ${res.status}` });
+                return res;
+            }
+            catch (e) {
+                PluginLog.note({ phase: 'request', plugin: pluginName, message: `${asked} didn't go through: ${e instanceof Error ? e.message : String(e)}` });
+                throw e;
+            }
         },
         selectedFiles() {
             return Array.from(document.querySelectorAll('#table .table-item.selected[data-path]')).map(el => el.dataset.path);

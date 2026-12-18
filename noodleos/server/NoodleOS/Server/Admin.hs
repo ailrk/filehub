@@ -206,15 +206,19 @@ inRoom change name key sessionId login = do
 
 
 -- | The programs noodleOS runs (backend and auth plugins): whether each is
--- running now, and what they last said (Settings → Debug).
+-- running now, how long ago it answered the heartbeat (a running program can
+-- be stuck), and what they last said (Settings → Debug).
 adminPlugins :: SessionId -> ConfirmLogin -> NoodleOS Value
 adminPlugins sessionId _ = do
   requireAdmin sessionId
   env <- ask
+  now <- liftIO time_now
   let shown :: Text -> Text -> Plugin m -> NoodleOS Value
       shown kind label p = do
-        running <- isJust <$> readTVarIO p.conn
-        pure (object [ "name" .= p.config.typeName, "kind" .= kind, "label" .= label, "running" .= running ])
+        running  <- isJust <$> readTVarIO p.conn
+        answered <- readTVarIO p.answered
+        pure (object [ "name" .= p.config.typeName, "kind" .= kind, "label" .= label, "running" .= running
+                     , "answered" .= fmap (\t -> round (now `time_diff` t) :: Int) answered ])
   backends <- for env.backendPlugins \p -> shown "backend" p.manifest.label p
   auths    <- for env.authPlugins \p -> shown "auth" p.manifest.label p
   said     <- liftIO (Sidecar.Log.recent env.pluginLog)

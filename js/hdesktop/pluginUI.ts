@@ -43,6 +43,7 @@
 import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
+import * as PluginLog from '../pluginLog.js';
 import type { WindowHandle, WindowOptions } from '../widget.js';
 export type { WindowHandle } from '../widget.js';
 export type { SharedValue, SharedText } from './workspace.js';
@@ -79,6 +80,7 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
     },
 
     notify(msg, kind = 'info') {
+      if (kind === 'error') PluginLog.note({ phase: 'said', plugin: pluginName, message: msg });
       Balloon.pushBalloon({
         kind: kind === 'error' ? 'ErrorMsg' : 'InfoMsg',
         msg,
@@ -86,8 +88,17 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
       });
     },
 
-    fetch(path, opts = {}) {
-      return Client.noodleosFetch(path, opts);
+    // What comes back is the plugin's to deal with; a request that failed is noted too.
+    async fetch(path, opts = {}) {
+      const asked = `${opts.method ?? 'GET'} ${path}`;
+      try {
+        const res = await Client.noodleosFetch(path, opts);
+        if (!res.ok) PluginLog.note({ phase: 'request', plugin: pluginName, message: `${asked} answered ${res.status}` });
+        return res;
+      } catch (e) {
+        PluginLog.note({ phase: 'request', plugin: pluginName, message: `${asked} didn't go through: ${e instanceof Error ? e.message : String(e)}` });
+        throw e;
+      }
     },
 
     selectedFiles() {

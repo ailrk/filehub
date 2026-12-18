@@ -210,12 +210,17 @@ plugin may answer in any order, or one at a time.
 | `zip`       | `path`, `stream`              | a folder as a zip (if `zip`; otherwise noodleOS zips it) |
 | `usage`     |                               | `{used, total?}` (if `usage`)   |
 
-Every request but `initialize` has `target`. A file is
+Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
 Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
 `denied`, `unsupported` or `internal`; their message is shown to the user. The only
 message a plugin may send unasked is a `log` notification. A plugin exits when its stdin
 closes.
+
+Every 10 seconds noodleOS sends `ping`, with no params, to see that the plugin still
+answers; a running program can be stuck. Any answer counts, an error for an unknown method
+too, but answer it at once, not behind other work. Settings → Debug → Plugins shows whether
+each plugin is running and how long ago it answered.
 
 noodleOS checks every answer: a path outside the folder asked about, a name that isn't
 valid, oversized frames and requests that take too long are refused, so a plugin can't

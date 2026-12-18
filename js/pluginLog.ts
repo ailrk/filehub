@@ -10,14 +10,17 @@
  *             later in its own callbacks. Plugin files are loaded with a
  *             `//# sourceURL=noodleos-plugin/<file>`, so an uncaught error or
  *             rejection whose stack names such a file is the plugin's.
+ *   said      the plugin dealt with it and told the user (ui.notify(…, 'error')).
+ *   request   a request it made through ui.fetch failed, or was refused.
  *
- * Each problem goes to the console, to a balloon, and to the log the Debug
- * window shows (Plugins tab).
+ * Each problem goes to the console and to the log in Settings → Debug
+ * (Plugins tab). The first three also get a balloon; the last two don't:
+ * the plugin has them in hand, and says what it wants to.
  */
 
 import { pushBalloon } from './widget.js';
 
-export type PluginPhase = 'load' | 'register' | 'run';
+export type PluginPhase = 'load' | 'register' | 'run' | 'said' | 'request';
 
 export interface PluginProblem {
   at: number;
@@ -42,13 +45,19 @@ export function onProblem(cb: (p: PluginProblem) => void): () => void {
   return () => { listeners.delete(cb); };
 }
 
-export function report(r: Report): void {
+/** A problem nobody dealt with: logged, and the user is told. */
+export function report(r: Report & { phase: 'load' | 'register' | 'run' }): void {
+  notify(note(r), r.phase);
+}
+
+/** Something that went wrong in a plugin: logged, and no more. */
+export function note(r: Report): PluginProblem {
   const p: PluginProblem = { at: Date.now(), ...r };
   problems.push(p);
   if (problems.length > 200) problems.shift();
   console.error(`[plugin ${p.phase}] ${who(p)}: ${p.message}`, p.stack ?? '');
   for (const cb of listeners) cb(p);
-  notify(p);
+  return p;
 }
 
 /** Run plugin code; report and swallow what it throws. */
@@ -87,7 +96,7 @@ export function checkDef(def: unknown): string | null {
 export function install(): void {
   const fh = window.noodleos;
   if (fh) {
-    fh._reportPlugin = (e: Report) => report(e);
+    fh._reportPlugin = e => report(e);
     for (const e of fh._pluginErrors?.splice(0) ?? []) report(e);
   }
   window.addEventListener('error', ev => {
@@ -118,12 +127,12 @@ function who(p: PluginProblem): string {
   return p.file ? `file ${p.file}` : 'code';
 }
 
-const VERB: Record<PluginPhase, string> = { load: "didn't load", register: "couldn't register", run: 'failed' };
+const VERB = { load: "didn't load", register: "couldn't register", run: 'failed' };
 
 /** A balloon per problem, but not the same one over and over (e.g. an error every frame). */
-function notify(p: PluginProblem): void {
-  const key = p.phase + who(p) + p.message;
+function notify(p: PluginProblem, phase: keyof typeof VERB): void {
+  const key = phase + who(p) + p.message;
   if (key === lastBalloon.key && p.at - lastBalloon.at < 10_000) return;
   lastBalloon = { key, at: p.at };
-  pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[p.phase]}: ${p.message} (details in Settings → Debug)`, duration: 8000 });
+  pushBalloon({ kind: 'ErrorMsg', msg: `Plugin ${who(p)} ${VERB[phase]}: ${p.message} (details in Settings → Debug)`, duration: 8000 });
 }

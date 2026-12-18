@@ -104,7 +104,10 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
         Right (Right a) -> pure a
         Right (Left (401, _)) | not refreshed -> api.forget >> go attempt True
         Right (Left (code, bytes))
-          | retryable code bytes && attempt + 1 < tries -> backoff attempt >> go (attempt + 1) refreshed
+          | retryable code bytes && attempt + 1 < tries -> do
+              -- Said in the log: this is why a call can take long.
+              hPutStrLn stderr ("Google said to wait (" <> show code <> "): trying " <> show method <> " again in " <> show (2 ^ attempt :: Int) <> " s")
+              backoff attempt >> go (attempt + 1) refreshed
           | otherwise -> throwIO (driveError code bytes)
         Left (e :: HttpException) -> do
           wasStarted <- readIORef started

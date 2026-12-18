@@ -215,6 +215,7 @@ METHODS = {
     "initialize": initialize, "target/open": open_target, "target/close": close_target,
     "stat": stat, "list": list_, "read": read, "write": write, "move": move, "rename": rename,
     "delete": delete, "newFile": new_file, "newFolder": new_folder, "usage": usage,
+    "ping": lambda params: None,   # noodleOS asking, now and then, whether we're still here
 }
 
 ERRORS = {FileNotFoundError: "not_found", FileExistsError: "exists", PermissionError: "denied",

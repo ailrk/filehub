@@ -1,8 +1,8 @@
 /*
  * Settings → Debug: what this browser keeps and a way to clear it, the
- * workspace sync log, and the plugins: the JavaScript ones this page loaded
- * with their problems, and for an admin the programs the server runs
- * (backend and auth plugins) with what they last said.
+ * workspace sync log, the JavaScript plugins this page loaded with their
+ * problems, and for an admin the programs the server runs (backend and auth
+ * plugins): whether each still answers, and what they last said.
  */
 
 import * as Client from '../client.js';
@@ -19,12 +19,14 @@ export interface Deps {
 export function mount(host: HTMLElement, deps: Deps): () => void {
   const sync = syncLogTab();
   const plugins = pluginsTab();
+  const backends = backendPluginsTab();
   host.replaceChildren(makeTabs([
     { label: 'State', content: stateTab(deps) },
     { label: 'Workspace sync log', content: sync.el },
     { label: 'Plugins', content: plugins.el },
+    { label: 'Backend plugins', content: backends.el },
   ]));
-  return () => { sync.stop(); plugins.stop(); };
+  return () => { sync.stop(); plugins.stop(); backends.stop(); };
 }
 
 const clock = (at: number | string) => new Date(at).toISOString().slice(11, 23);
@@ -141,7 +143,7 @@ function syncLogTab(): { el: HTMLElement; stop(): void } {
 }
 
 // ---------------------------------------------------------------------------
-// Plugins
+// Plugins: the JavaScript this page loaded
 // ---------------------------------------------------------------------------
 
 function pluginsTab(): { el: HTMLElement; stop(): void } {
@@ -153,8 +155,6 @@ function pluginsTab(): { el: HTMLElement; stop(): void } {
   const label = document.createElement('div');
   label.className = 'debug-window-section-label';
   label.textContent = 'JavaScript plugin problems (newest last; click one for the stack)';
-  const programs = document.createElement('div');
-  programs.className = 'debug-window-section';
 
   const drawLoaded = () => {
     const js = window.noodleos?._jsPlugins ?? [];
@@ -177,8 +177,7 @@ function pluginsTab(): { el: HTMLElement; stop(): void } {
   if (all.length) problems.append(...all.map(problem));
   else problems.innerHTML = '<div class="debug-sync-log-empty">No JavaScript plugin problems.</div>';
   drawLoaded();
-  void drawPrograms(programs);
-  el.append(programs, loaded, label, problems);
+  el.append(loaded, label, problems);
 
   const stop = PluginLog.onProblem(p => {
     problems.querySelector('.debug-sync-log-empty')?.remove();
@@ -188,25 +187,53 @@ function pluginsTab(): { el: HTMLElement; stop(): void } {
   return { el, stop };
 }
 
+// ---------------------------------------------------------------------------
+// Backend plugins: the programs the server runs
+// ---------------------------------------------------------------------------
+
+interface Program {
+  name: string; kind: 'backend' | 'auth'; label: string; running: boolean;
+  /** Seconds since it last answered the server's heartbeat (asked every 10 s); null: not yet. */
+  answered: number | null;
+}
+
 interface Programs {
-  plugins: { name: string; kind: 'backend' | 'auth'; label: string; running: boolean }[];
+  plugins: Program[];
   log: { at: string; line: string }[];
 }
 
+/** Two heartbeats missed: it's running, but busy with something long, or stuck. */
+const STUCK_AFTER_S = 25;
+
+function health(p: Program): string {
+  if (!p.running) return 'not running: it stopped, or is starting again';
+  if (p.answered === null) return 'running · no heartbeat answered yet';
+  return p.answered <= STUCK_AFTER_S ? `alive · answered ${p.answered} s ago`
+    : `running, but not answering (busy, or stuck): last heartbeat answered ${p.answered} s ago`;
+}
+
 /**
- * The programs the server runs. They fail on the server, not in this page, so
- * what went wrong is in their log there. Only an admin is told: for anyone
- * else the section stays empty.
+ * They fail on the server, not in this page, so what went wrong is in their
+ * log there. Only an admin is told.
  */
-async function drawPrograms(el: HTMLElement): Promise<void> {
-  const res = await Client.noodleosFetch('/admin/plugins').catch(() => null);
-  if (!res?.ok) return;
-  const { plugins, log } = await res.json() as Programs;
-  const status = plugins.map(p =>
-    row(`${p.name} (${p.kind} plugin)`, `${p.label} · ${p.running ? 'running' : 'not running: it stopped, or is starting again'}`));
-  const said = log.map(l =>
-    `<div class="debug-sync-row"><span class="debug-sync-time">${esc(clock(l.at))}</span><span class="debug-sync-detail">${esc(l.line)}</span></div>`);
-  el.innerHTML = block(`programs the server runs: backend and auth plugins (${plugins.length})`, status)
-    + '<div class="debug-window-section-label">what they last said (newest last)</div>'
-    + `<div class="debug-sync-log">${said.join('') || '<div class="debug-sync-log-empty">Nothing yet.</div>'}</div>`;
+function backendPluginsTab(): { el: HTMLElement; stop(): void } {
+  const el = panel();
+  const draw = async () => {
+    const res = await Client.noodleosFetch('/admin/plugins').catch(() => null);
+    if (!res?.ok) {
+      el.innerHTML = '<div class="debug-sync-log-empty">Only an admin sees the programs the server runs.</div>';
+      return;
+    }
+    const { plugins, log } = await res.json() as Programs;
+    const said = log.map(l =>
+      `<div class="debug-sync-row"><span class="debug-sync-time">${esc(clock(l.at))}</span><span class="debug-sync-detail">${esc(l.line)}</span></div>`);
+    el.innerHTML = block(`backend and auth plugins (${plugins.length})`,
+        plugins.map(p => row(`${p.name} (${p.kind} plugin)`, `${p.label} · ${health(p)}`)))
+      + '<div class="debug-window-section-label">what they last said (newest last)</div>'
+      + `<div class="debug-sync-log">${said.join('') || '<div class="debug-sync-log-empty">Nothing yet.</div>'}</div>`;
+  };
+  void draw();
+  // The server asks each one every 10 s whether it's there: look again as often.
+  const again = setInterval(() => void draw(), 10_000);
+  return { el, stop: () => clearInterval(again) };
 }

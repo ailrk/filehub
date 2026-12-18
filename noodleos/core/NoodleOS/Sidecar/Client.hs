@@ -85,6 +85,7 @@ data Plugin m = Plugin
   , opened   :: TVar (Map Text Value)      -- ^ its targets (id → config), reopened after a restart
   , log      :: Text -> IO ()
   , stopping :: TVar Bool
+  , answered :: TVar (Maybe UTCTime)       -- ^ when it last answered the heartbeat
   }
 
 
@@ -113,10 +114,11 @@ errorMessage :: RpcError -> Text
 errorMessage e = e.message
 
 
-requestTimeout, streamIdleTimeout, startTimeout :: Int
+requestTimeout, streamIdleTimeout, startTimeout, heartbeatEvery :: Int
 requestTimeout    = 60 * 1000000
 streamIdleTimeout = 60 * 1000000
 startTimeout      = 15 * 1000000
+heartbeatEvery    = 10 * 1000000
 
 
 ------------------------------------------------------------
@@ -140,8 +142,11 @@ startPlugin manifestP logLine0 cfg = do
         Right manifest -> do
           connVar   <- newTVarIO (Just c)
           openedVar <- newTVarIO mempty
-          let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, log = logLine, stopping = stopVar }
+          answeredVar <- newTVarIO Nothing
+          let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, log = logLine
+                              , stopping = stopVar, answered = answeredVar }
           _ <- forkIO (supervise plugin c)
+          _ <- forkIO (heartbeat plugin)
           pure (Right plugin)
 
 
@@ -182,6 +187,32 @@ supervise plugin c = do
               Just (Left e)  -> plugin.log [i|plugin "#{nameOf plugin}": reopening a target failed: #{errorMessage e}|]
               Nothing        -> plugin.log [i|plugin "#{nameOf plugin}": reopening a target timed out|]
           pure (Right c')
+
+
+-- | Ask the plugin, every so often, whether it's there, and note when it
+-- answers: a process can be running and stuck. Any answer will do, an error
+-- too (a plugin needn't know `ping`): it read the question and wrote back.
+--
+-- Its log says when it goes quiet and when it's back: a stuck plugin says
+-- nothing itself. (One that answers a request at a time is quiet while busy
+-- with a long one, too.)
+heartbeat :: Plugin m -> IO ()
+heartbeat plugin = go True
+  where
+    go wasAnswering = do
+      stop <- readTVarIO plugin.stopping
+      unless stop do
+        answering <- readTVarIO plugin.conn >>= \case
+          Nothing -> pure wasAnswering   -- down: `supervise` says so, and starts it again
+          Just c  -> do
+            r <- timeout heartbeatEvery (rawRequest c "ping" Null)
+            when (isJust r) (time_now >>= atomically . writeTVar plugin.answered . Just)
+            pure (isJust r)
+        when (wasAnswering && not answering) do
+          plugin.log [i|plugin "#{nameOf plugin}" is running but didn't answer the heartbeat within #{heartbeatEvery `div` 1000000} s: busy, or stuck|]
+        when (answering && not wasAnswering) (plugin.log [i|plugin "#{nameOf plugin}" answers the heartbeat again|])
+        threadDelay heartbeatEvery
+        go answering
 
 
 stopPlugin :: Plugin m -> IO ()
@@ -259,9 +290,12 @@ readLoop logLine cfg c hout = go ""
       Right (Just (frame, rest)) -> route frame >> drain rest
     route = \case
       DataFrame stream bytes -> do
-        mq <- Map.lookup stream <$> readTVarIO c.streams
-        -- Blocks while the reader of that stream is behind: the pipe pushes back.
-        for_ mq \q -> atomically (writeTBQueue q (if BS.null bytes then Nothing else Just bytes))
+        -- Blocks while the reader of that stream is behind: the pipe pushes
+        -- back. Looked up in the same transaction, so a reader that goes away
+        -- (a cancelled download) lets go of this at once: its bytes are dropped.
+        atomically do
+          mq <- Map.lookup stream <$> readTVar c.streams
+          for_ mq \q -> writeTBQueue q (if BS.null bytes then Nothing else Just bytes)
       JsonFrame body -> case messageFromJSON body of
         Left e -> logLine [i|plugin "#{configName cfg}" sent bad JSON: #{e}|]
         Right (Response rid r) -> atomically do
@@ -316,14 +350,15 @@ send :: Connection -> Frame -> IO ()
 send c frame = withMVar c.writeLock \_ -> BS.hPut c.stdinH (encodeFrame frame) >> hFlush c.stdinH
 
 
--- | A request and its answer, on a connection (no timeout: the caller's).
+-- | A request and its answer, on a connection (no timeout: the caller's,
+-- and then the answer is no longer waited for).
 rawRequest :: Connection -> Text -> Value -> IO (Either RpcError Value)
 rawRequest c method params = do
   (rid, v) <- register c
-  r <- tryAny (send c (JsonFrame (encodeMessage (Request rid method params))))
-  case r of
-    Left _  -> pure (Left unavailable)
-    Right _ -> atomically (readTMVar v)
+  let answer = tryAny (send c (JsonFrame (encodeMessage (Request rid method params)))) >>= \case
+        Left _  -> pure (Left unavailable)
+        Right _ -> atomically (readTMVar v)
+  answer `finally` atomically (modifyTVar' c.pending (Map.delete rid))
 
 
 register :: Connection -> IO (Int, TMVar (Either RpcError Value))
@@ -337,6 +372,30 @@ register c = do
   pure (rid, v)
 
 
+-- | The plugin is running, and was asked, and said nothing in time. Noted in
+-- its log, where a stuck plugin leaves nothing itself.
+noAnswer :: Plugin m -> Text -> IO a
+noAnswer plugin method = do
+  plugin.log [i|plugin "#{nameOf plugin}" didn't answer "#{method}" within #{seconds} s|]
+  throwIO $ NoodleOSError TargetError
+    [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) didn't answer "#{method}" within #{seconds} s: it's stuck, or what it talks to is. Whether it's still answering, and its log, are in Settings, under Debug.|]
+  where seconds = requestTimeout `div` 1000000
+
+
+-- | The plugin answered with an error. What a file operation ran into is the
+-- user's to see; anything else is the plugin's trouble, and goes in its log too.
+failed :: Plugin m -> Text -> RpcError -> IO a
+failed plugin method e = do
+  unless (aboutTheFile e) (plugin.log [i|plugin "#{nameOf plugin}": "#{method}" failed: #{txt_take 500 (errorMessage e)}|])
+  throwIO (toNoodleOSError plugin e)
+
+
+-- | An error about what was asked for (no such file, a name that's taken),
+-- not about the plugin.
+aboutTheFile :: RpcError -> Bool
+aboutTheFile e = e.kind `elem` map Just ["not_found", "exists", "invalid_path"]
+
+
 connection :: Plugin m -> IO Connection
 connection plugin = readTVarIO plugin.conn >>= maybe (throwIO (toNoodleOSError plugin unavailable)) pure
 
@@ -347,8 +406,8 @@ request plugin method params = do
   c <- connection plugin
   r <- timeout requestTimeout (rawRequest c method params)
   case r of
-    Nothing         -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't answer #{method}|])
-    Just (Left e)   -> throwIO (toNoodleOSError plugin e)
+    Nothing         -> noAnswer plugin method
+    Just (Left e)   -> failed plugin method e
     Just (Right v)  -> pure v
 
 
@@ -373,10 +432,10 @@ requestRead plugin method params =
     let loop = do
           next <- liftIO (timeout streamIdleTimeout (atomically ((Left <$> readTBQueue q) `orElse` (Right <$> readTMVar v))))
           case next of
-            Nothing              -> liftIO (throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" stopped sending data|]))
+            Nothing              -> liftIO (noAnswer plugin method)
             Just (Left (Just b)) -> yield b >> loop
             Just (Left Nothing)  -> liftIO (answer v)
-            Just (Right r)       -> either (liftIO . throwIO . toNoodleOSError plugin) (const (pure ())) r
+            Just (Right r)       -> either (liftIO . failed plugin method) (const (pure ())) r
     loop
   where
     -- The stream is numbered by the request's id: unique on the connection.
@@ -392,8 +451,8 @@ requestRead plugin method params =
     answer v = do
       r <- timeout requestTimeout (atomically (readTMVar v))
       case r of
-        Nothing        -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't finish #{method}|])
-        Just (Left e)  -> throwIO (toNoodleOSError plugin e)
+        Nothing        -> noAnswer plugin method
+        Just (Left e)  -> failed plugin method e
         Just (Right _) -> pure ()
 
 
@@ -426,8 +485,8 @@ requestWrite plugin method params source = do
     Right () -> do
       r <- timeout requestTimeout (atomically (readTMVar v))
       case r of
-        Nothing         -> throwIO (NoodleOSError TargetError [i|plugin "#{nameOf plugin}" didn't answer #{method}|])
-        Just (Left e)   -> throwIO (toNoodleOSError plugin e)
+        Nothing         -> noAnswer plugin method
+        Just (Left e)   -> failed plugin method e
         Just (Right x)  -> pure x
   where
     -- At most 1 MiB per frame; an empty chunk would end the stream early.
@@ -441,17 +500,18 @@ rememberTarget :: Plugin m -> Text -> Value -> IO ()
 rememberTarget plugin tid cfg = atomically (modifyTVar' plugin.opened (Map.insert tid cfg))
 
 
--- | A plugin's error, in noodleOS's terms. What a file operation ran into
--- (no such file, a name that's taken) is shown as the plugin says it. Anything
--- else names the plugin, so it's plain where the trouble is.
+-- | A plugin's error, in noodleOS's terms. What a file operation ran into is
+-- shown as the plugin says it. Anything else names the plugin, so it's plain
+-- where the trouble is.
 toNoodleOSError :: Plugin m -> RpcError -> NoodleOSError
 toNoodleOSError plugin e = NoodleOSError kind' (txt_unpack message)
   where
     said = txt_take 500 e.message
-    message = case e.kind of
-      Just "unavailable"                                   -> [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) isn't running: it stopped, or is starting again. Its log is in Settings, under Debug.|]
-      Just k | k `elem` ["not_found", "exists", "invalid_path"] -> said
-      _                                                    -> [i|The plugin "#{nameOf plugin}" says: #{said}|]
+    message
+      -- noodleOS's own: there's no plugin to ask. (A plugin says "unavailable" of what it talks to.)
+      | e.code == unavailable.code = [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) isn't running: it stopped, or is starting again. Its log is in Settings, under Debug.|]
+      | aboutTheFile e = said
+      | otherwise = [i|The plugin "#{nameOf plugin}" says: #{said}|]
     kind' = case e.kind of
       Just "not_found"    -> InvalidPath
       Just "exists"       -> FileExists
