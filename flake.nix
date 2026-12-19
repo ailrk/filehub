@@ -24,6 +24,9 @@
               # where there is one; it needs `ssh` on its PATH when it runs.
               noodleos-sftp = hfinal.callPackage ./plugins/sftp/default.nix {};
 
+              # WebDAV as a backend plugin.
+              noodleos-webdav = hfinal.callPackage ./plugins/webdav/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -64,6 +67,9 @@
 
         noodleos-sftp =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-sftp;
+
+        noodleos-webdav =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-webdav;
         };
 
       perSystem = system:
@@ -94,6 +100,7 @@
             noodleos = pkgs.noodleos;
             noodleos-gdrive = pkgs.noodleos-gdrive;
             noodleos-sftp = pkgs.noodleos-sftp;
+            noodleos-webdav = pkgs.noodleos-webdav;
           };
         };
     in

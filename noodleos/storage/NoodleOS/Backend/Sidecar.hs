@@ -108,7 +108,8 @@ storage t = Storage
         FileContentDir _          -> throwIO (NoodleOSError WriteError "a folder isn't written as a file")
       open
       void $ liftIO $ requestWrite plugin "write"
-        (\s -> object [ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ]) source
+        -- (Its size, when that's known: some services want it before the first byte.)
+        (\s -> object ([ "target" .= tid, "path" .= file.path.unAbsPath, "stream" .= s ] <> [ "size" .= n | Just n <- [file.size] ])) source
   , mv          = \moves -> void $ call "move" (object [ "target" .= tid, "moves" .= [ [a.unAbsPath, b.unAbsPath] | (a, b) <- moves ] ])
   , copyLink    = \from to ->
       if supports.symlinks

@@ -216,7 +216,7 @@ plugin may answer in any order, or one at a time.
 | `stat`      | `path`                        | a file                          |
 | `list`      | `path`                        | the files in a folder           |
 | `read`      | `path`, `offset?`, `length?`, `stream` | data frames of `stream`, an empty one, then the answer |
-| `write`     | `path`, `stream`              | noodleOS sends the data frames right after the request, then an empty one |
+| `write`     | `path`, `stream`, `size`?     | noodleOS sends the data frames right after the request, then an empty one (`size`: how many bytes, when it knows) |
 | `move`      | `moves: [[from, to]]`         |                                 |
 | `rename`    | `path`, `name`                |                                 |
 | `delete`    | `path`                        |                                 |

@@ -1,0 +1,71 @@
+cabal-version:            3.0
+name:                     noodleos-webdav
+version:                  0.1.0.0
+synopsis:                 WebDAV for noodleOS, as a backend plugin
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.WebDAV.Dav
+                          NoodleOS.WebDAV.Plugin
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , bytestring
+                        , containers
+                        , http-client
+                        , http-client-tls
+                        , http-types
+                        , mime-types
+                        , noodleos-sidecar
+                        , stm
+                        , text
+                        , time
+                        , xml-conduit
+
+
+executable noodleos-webdav
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded -rtsopts
+  build-depends:          base
+                        , noodleos-webdav
+                        , noodleos-sidecar
+
+
+test-suite noodleos-webdav-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  other-modules:          FakeDav
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , bytestring
+                        , containers
+                        , hspec
+                        , http-client
+                        , http-types
+                        , noodleos-webdav
+                        , noodleos-sidecar
+                        , stm
+                        , text
+                        , wai
+                        , warp

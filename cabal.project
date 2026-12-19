@@ -3,3 +3,4 @@ packages: noodleos
           noodleos-sidecar
           plugins/gdrive
           plugins/sftp
+          plugins/webdav
