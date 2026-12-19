@@ -1,4 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE LambdaCase #-}
 -- | Every file's name, by target: what searching everywhere looks in
 -- (NoodleOS.Server.Search), so a search asks no storage anything.
 --
@@ -10,6 +11,12 @@
 --
 -- A search reads the names in order (an index on them alone): tens of
 -- milliseconds for a million files.
+--
+-- What's written goes through one connection, a call at a time. What's only
+-- read (a search, a thumbnail) has connections of its own, a few, so many
+-- people looking at once don't wait for each other, nor for a folder being
+-- written: the file is in WAL mode, where readers and the writer don't
+-- block one another.
 module NoodleOS.FileIndex
   ( FileIndex(..)
   , Status(..)
@@ -27,6 +34,8 @@ module NoodleOS.FileIndex
 
 import NoodleOS.Prelude
 import GHC.Conc (getNumProcessors)
+import Control.Monad (replicateM)
+import UnliftIO.STM (retrySTM)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (QSem, newQSem)
 import Data.ClientPath (AbsPath(..))
@@ -45,7 +54,10 @@ import Web.HttpApiData (parseUrlPiece)
 
 
 data FileIndex = FileIndex
-  { conn   :: MVar Connection   -- ^ one connection, used one call at a time
+  { conn    :: MVar Connection   -- ^ what's written: one connection, used one call at a time
+    -- | Connections to read with, those not in use. None for an index in
+    -- memory, which only its one connection sees: it's read through that.
+  , readers :: Maybe (TVar [Connection])
     -- | Thumbnails being made at once: as many as there are cores, up to
     -- eight (each holds an image whole in memory).
   , making :: QSem
@@ -82,13 +94,10 @@ shape = 3
 open :: FilePath -> IO FileIndex
 open file = do
   when (file /= ":memory:") (createDirectoryIfMissing True (takeDirectory file))
-  conn <- Sqlite.open file
+  conn <- connect
   -- Names of files tell a lot: only noodleOS's user may read them.
   when (file /= ":memory:") $
     setFileMode file (ownerReadMode `unionFileModes` ownerWriteMode)
-  Sqlite.execute_ conn "PRAGMA journal_mode = WAL"
-  Sqlite.execute_ conn "PRAGMA synchronous = NORMAL"
-  Sqlite.execute_ conn "PRAGMA busy_timeout = 5000"
   [Only has] <- Sqlite.query_ conn "PRAGMA user_version" :: IO [Only Int]
   when (has /= shape) $ Sqlite.withTransaction conn do
     Sqlite.execute_ conn "DROP TABLE IF EXISTS files"
@@ -103,14 +112,40 @@ open file = do
     Sqlite.execute_ conn "DROP TABLE IF EXISTS targets"
     Sqlite.execute_ conn "CREATE TABLE targets (target TEXT PRIMARY KEY, walked INTEGER, cursor TEXT)"
     Sqlite.execute_ conn (Query ("PRAGMA user_version = " <> txt_pack (show shape)))
-  lock   <- newMVar conn
+  lock    <- newMVar conn
+  readers <- if file == ":memory:" then pure Nothing else do
+    made <- replicateM readersAtOnce (connect >>= \c -> c <$ Sqlite.execute_ c "PRAGMA query_only = ON")
+    Just <$> newTVarIO made
   was    <- Sqlite.query_ conn "SELECT target, walked FROM targets WHERE walked IS NOT NULL"
   status <- newTVarIO $ map_fromList
     [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
   -- One to a core (they're made in C, each on a thread of its own), up to eight.
   making <- newQSem . max 2 . min 8 =<< getNumProcessors
-  pure FileIndex { conn = lock, making, status }
+  pure FileIndex { conn = lock, readers, making, status }
+  where
+    connect = do
+      c <- Sqlite.open file
+      Sqlite.execute_ c "PRAGMA journal_mode = WAL"
+      Sqlite.execute_ c "PRAGMA synchronous = NORMAL"
+      Sqlite.execute_ c "PRAGMA busy_timeout = 5000"
+      pure c
+
+
+-- | How many read at the same time: more than that wait their turn.
+readersAtOnce :: Int
+readersAtOnce = 4
+
+
+-- | Read the index: with a connection of the readers' where there are any,
+-- which doesn't wait for what's being written.
+reading :: FileIndex -> (Connection -> IO a) -> IO a
+reading idx act = case idx.readers of
+  Nothing   -> withMVar idx.conn act
+  Just free -> bracket
+    (atomically (readTVar free >>= \case { [] -> retrySTM; c : rest -> c <$ writeTVar free rest }))
+    (\c -> atomically (modifyTVar' free (c :)))
+    act
 
 
 -- | What a folder holds now. What it held and no longer does goes, with
@@ -161,7 +196,7 @@ walked idx tid = do
 
 -- | Where the target's change feed was read to: what's here has every change before it.
 cursorOf :: FileIndex -> TargetId -> IO (Maybe Text)
-cursorOf idx tid = withMVar idx.conn \c -> do
+cursorOf idx tid = reading idx \c -> do
   rows <- Sqlite.query c "SELECT cursor FROM targets WHERE target = ?" (Only (toText tid))
   pure (listToMaybe [ cursor | Only (Just cursor) <- rows ])
 
@@ -188,7 +223,7 @@ keepOnly idx tids = withMVar idx.conn \c -> do
 search :: FileIndex -> [TargetId] -> [Text] -> Int -> IO [Entry]
 search _ [] _ _ = pure []
 search _ _ [] _ = pure []
-search idx tids ws@(first : _) limit = withMVar idx.conn \c -> do
+search idx tids ws@(first : _) limit = reading idx \c -> do
   rows <- Sqlite.query c (Query sql) params
   pure [ Entry { target, path = AbsPath (txt_unpack p), name, isDir, mime
                , size = fromIntegral <$> (size :: Maybe Int)
@@ -214,7 +249,7 @@ thumbnailsAtMost = 200000
 -- | The thumbnail kept of a file, if it's of this version of it: its type
 -- and bytes (no bytes: one can't be made of this file).
 thumbnailOf :: FileIndex -> Location -> Text -> IO (Maybe (Text, ByteString))
-thumbnailOf idx at version = withMVar idx.conn \c -> do
+thumbnailOf idx at version = reading idx \c -> do
   rows <- Sqlite.query c "SELECT mime, bytes FROM thumbnails WHERE target = ? AND path = ? AND version = ?"
             (toText (Location.targetOf at), plainPath (Location.pathOf at), version)
   pure (listToMaybe rows)

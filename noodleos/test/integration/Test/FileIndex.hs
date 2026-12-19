@@ -15,7 +15,9 @@ import NoodleOS.Env (Env(..))
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Target.Types qualified as Target
-import System.Directory (createDirectoryIfMissing, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory, removePathForcibly)
+import Control.Concurrent.MVar (withMVar)
+import System.Timeout (timeout)
 import Codec.Picture (DynamicImage(..), Image(..), PixelRGB8(..), PixelRGBA8(..), PixelYCbCr8, decodeImage, dynamicMap, encodePng, generateImage)
 import Codec.Picture.Jpg (encodeJpegAtQualityWithMetadata)
 import Codec.Picture.Metadata qualified as Metadata
@@ -24,7 +26,7 @@ import Codec.Picture.Types (convertImage)
 import NoodleOS.Thumbnail (Thumbnail(..))
 import NoodleOS.Thumbnail qualified as Thumbnail
 import Test.Hspec
-import UnliftIO.Concurrent (threadDelay)
+import UnliftIO.Concurrent (forkIO, threadDelay)
 import Util.Env (defaultEnv, root, target, tid)
 
 
@@ -123,6 +125,19 @@ thumbnails = describe "a thumbnail" do
       jpeg about w h = lBS_toStrict (encodeJpegAtQualityWithMetadata 90 about (convertImage (photo w h) :: Image PixelYCbCr8))
       plain = jpeg mempty
       sizeOf t = either (const (0, 0)) (dynamicMap (\i -> (imageWidth i, imageHeight i))) (decodeImage t.bytes)
+
+
+  it "reads an index kept in a file while it's being written, and sees what was written" do
+    dir <- (<> "/noodleos-index-test") <$> getTemporaryDirectory
+    removePathForcibly dir
+    idx <- FileIndex.open (dir <> "/index")
+    FileIndex.keepThumbnail idx (at "a.png") "v1" "image/jpeg" "small"
+    FileIndex.thumbnailOf idx (at "a.png") "v1" `shouldReturn` Just ("image/jpeg", "small")
+    -- Someone is writing (has the one connection that writes), for a second: reading doesn't wait.
+    _ <- forkIO (withMVar idx.conn \_ -> threadDelay 1000000)
+    threadDelay 50000
+    timeout 300000 (FileIndex.thumbnailOf idx (at "a.png") "v1") `shouldReturn` Just (Just ("image/jpeg", "small"))
+    removePathForcibly dir
 
   it "is the picture, no larger than a thumbnail on its longer side" do
     Just t <- pure (Thumbnail.make (plain 2000 1000))
