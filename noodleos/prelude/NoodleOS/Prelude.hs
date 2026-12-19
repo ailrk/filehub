@@ -84,6 +84,8 @@ module NoodleOS.Prelude
     ------------------------------------------------------------
   , ByteString
   , bs_pack
+  , bs_unsafeUseAsCStringLen
+  , bs_unsafePackMallocCStringLen
   , bs_unpack
   , bs_packChars
   , bs_unpackChars
@@ -387,6 +389,8 @@ import Data.Text.Encoding.Error (lenientDecode, UnicodeException)
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.ByteString.Unsafe qualified as BSU
+import Foreign.C.String (CStringLen)
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LBS
 import Data.ByteString.Base64 qualified as B64
@@ -657,6 +661,14 @@ lTxt_appendFile = LTIO.appendFile
 
 bs_pack :: [Word8] -> ByteString
 bs_pack = BS.pack
+
+-- | The bytes where they are, for a foreign call that only reads them.
+bs_unsafeUseAsCStringLen :: ByteString -> (CStringLen -> IO a) -> IO a
+bs_unsafeUseAsCStringLen = BSU.unsafeUseAsCStringLen
+
+-- | Bytes a foreign call made with malloc, as they are: freed when let go of.
+bs_unsafePackMallocCStringLen :: CStringLen -> IO ByteString
+bs_unsafePackMallocCStringLen = BSU.unsafePackMallocCStringLen
 
 bs_unpack :: ByteString -> [Word8]
 bs_unpack = BS.unpack

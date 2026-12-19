@@ -255,10 +255,13 @@ library noodleos-user
 library noodleos-core
   import:                 shared
   hs-source-dirs:         core
+  -- Thumbnails are made in C, with stb_image (headers only: built in).
+  c-sources:              cbits/thumbnail.c
+  cc-options:             -O2
+  pkgconfig-depends:      stb
   build-depends:          noodleos:noodleos-prelude,
                           unix,
                           sqlite-simple,
-                          JuicyPixels,
                           uuid,
                           hashable,
                           unliftio,

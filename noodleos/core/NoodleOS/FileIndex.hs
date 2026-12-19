@@ -106,7 +106,7 @@ open file = do
   status <- newTVarIO $ map_fromList
     [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
-  making <- newQSem 2
+  making <- newQSem 4
   pure FileIndex { conn = lock, making, status }
 
 

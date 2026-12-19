@@ -1,4 +1,4 @@
-{ mkDerivation, aeson, base, JuicyPixels
+{ mkDerivation, aeson, base, JuicyPixels, stb
 , base64-bytestring, bcrypt, binary, breakpoint, bytestring
 , case-insensitive, conduit, conduit-extra, containers, cookie
 , criterion, cryptohash-sha256, cryptonite, deepseq, directory
@@ -20,8 +20,9 @@ mkDerivation {
   isLibrary = true;
   isExecutable = true;
   enableSeparateDataOutput = true;
+  libraryPkgconfigDepends = [ stb ];
   libraryHaskellDepends = [
-    aeson base JuicyPixels
+    aeson base
     base64-bytestring
     bcrypt binary breakpoint bytestring case-insensitive conduit
     conduit-extra containers cookie cryptohash-sha256 cryptonite
