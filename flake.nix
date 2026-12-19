@@ -27,6 +27,9 @@
               # WebDAV as a backend plugin.
               noodleos-webdav = hfinal.callPackage ./plugins/webdav/default.nix {};
 
+              # S3 buckets as a backend plugin.
+              noodleos-s3 = hfinal.callPackage ./plugins/s3/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -70,6 +73,9 @@
 
         noodleos-webdav =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-webdav;
+
+        noodleos-s3 =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-s3;
         };
 
       perSystem = system:
@@ -101,6 +107,7 @@
             noodleos-gdrive = pkgs.noodleos-gdrive;
             noodleos-sftp = pkgs.noodleos-sftp;
             noodleos-webdav = pkgs.noodleos-webdav;
+            noodleos-s3 = pkgs.noodleos-s3;
           };
         };
     in

@@ -8,6 +8,7 @@ build:
     cd plugins/gdrive && cabal2nix . > default.nix
     cd plugins/sftp && cabal2nix . > default.nix
     cd plugins/webdav && cabal2nix . > default.nix
+    cd plugins/s3 && cabal2nix . > default.nix
     nix build
 
 

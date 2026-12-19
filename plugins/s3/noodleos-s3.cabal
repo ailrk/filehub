@@ -1,0 +1,79 @@
+cabal-version:            3.0
+name:                     noodleos-s3
+version:                  0.1.0.0
+synopsis:                 S3 buckets for noodleOS, as a backend plugin
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.S3.Bucket
+                          NoodleOS.S3.Events
+                          NoodleOS.S3.Optics
+                          NoodleOS.S3.Plugin
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , amazonka
+                        , amazonka-s3
+                        , amazonka-sqs
+                        , async
+                        , bytestring
+                        , conduit
+                        , containers
+                        , http-types
+                        , mime-types
+                        , network-uri
+                        , noodleos-sidecar
+                        , resourcet
+                        , stm
+                        , text
+                        , time
+                        , uri-encode
+
+
+executable noodleos-s3
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded -rtsopts
+  build-depends:          base
+                        , noodleos-s3
+                        , noodleos-sidecar
+
+
+test-suite noodleos-s3-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  other-modules:          FakeS3
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , amazonka
+                        , bytestring
+                        , containers
+                        , hspec
+                        , http-types
+                        , network-uri
+                        , noodleos-s3
+                        , noodleos-sidecar
+                        , stm
+                        , text
+                        , wai
+                        , warp

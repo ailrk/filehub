@@ -4,3 +4,4 @@ packages: noodleos
           plugins/gdrive
           plugins/sftp
           plugins/webdav
+          plugins/s3
