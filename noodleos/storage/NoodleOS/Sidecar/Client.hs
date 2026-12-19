@@ -75,6 +75,7 @@ data Supports = Supports
   { folders, symlinks, usage, zip :: Bool
   , concurrent :: Bool   -- ^ it reads frames of several requests mixed: an upload needn't hold the others up
   , signIn     :: Bool   -- ^ its targets can be signed in to from noodleOS (`auth/begin`, `auth/finish`)
+  , changes    :: Bool   -- ^ it can say what changed in a target since it was last asked (`changes/since`)
   }
 
 
@@ -278,9 +279,9 @@ backendManifest o = do
   icon     <- fromMaybe "bx-plug" <$> o .:? "icon"
   fields   <- fromMaybe [] <$> (o .:? "fields" >>= traverse (traverse fieldP))
   supports <- (o .:? "supports") >>= \case
-    Nothing -> pure (Supports False False False False False False)
+    Nothing -> pure (Supports False False False False False False False)
     Just s  -> flip (withObject "supports") s \so ->
-      Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent" <*> flag so "signIn"
+      Supports <$> flag so "folders" <*> flag so "symlinks" <*> flag so "usage" <*> flag so "zip" <*> flag so "concurrent" <*> flag so "signIn" <*> flag so "changes"
   pure Manifest { label, icon, fields, supports }
   where
     flag so k = fromMaybe False <$> so .:? k

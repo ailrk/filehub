@@ -7,7 +7,7 @@
 module NoodleOS.Backend.Sidecar (backendFor) where
 
 import NoodleOS.Prelude
-import NoodleOS.Storage.Changes (ChangeSource(..))
+import NoodleOS.Storage.Changes (Change(..), ChangeSource(..))
 import Conduit (yield)
 import Control.Monad ((>=>))
 import Data.Aeson ((.:), (.:?), (.=), Value(..), object)
@@ -42,12 +42,29 @@ backendFor plugin = Backend
   , usage        = usage
   -- The plugin's heartbeat tells (NoodleOS.Sidecar.Client), and whether it has the target open.
   , reachable    = \t -> liftIO (Just <$> ((&&) <$> answering plugin <*> Target.isConnected t))
-  -- (The plugin protocol has no way to ask a plugin what changed, yet.)
-  , changes      = \_ -> NoSignal
+  -- A plugin that can say what changed is asked (`changes/since`); another is walked.
+  , changes      = \t -> if supports.changes then Since (changesSince t) else NoSignal
   , capabilities = Capabilities { symlinks = plugin.manifest.supports.symlinks, folders = plugin.manifest.supports.folders }
   }
   where
     supports = plugin.manifest.supports
+
+    -- `changes/since {target, cursor}` answers `{cursor, changes: [{path, below?}]}`:
+    -- the folders that aren't what they were since the cursor (`below`: nor
+    -- anything under it), and the cursor for next time. With no cursor: the
+    -- cursor for now.
+    changesSince :: MonadStorage m => Target Sidecar -> Maybe Text -> m (Text, [Change])
+    changesSince t cursor = do
+      connected <- liftIO (Target.isConnected t)
+      unless connected (throwIO (NoodleOSError TargetError "the target isn't open"))
+      v <- liftIO (request plugin "changes/since" (object [ "target" .= toText t.targetId, "cursor" .= cursor ]))
+      let change = withObject "change" \c -> do
+            path  <- AbsPath <$> c .: "path"
+            whole <- fromMaybe False <$> c .:? "below"
+            pure (if whole then Below path else Dirty path)
+      case parseEither (withObject "changes" \o -> (,) <$> o .: "cursor" <*> (o .: "changes" >>= traverse change)) v of
+        Right answer -> pure answer
+        Left why     -> throwIO (NoodleOSError TargetError ("the backend plugin " <> txt_unpack plugin.config.typeName <> " gave a bad answer to changes/since: " <> why))
 
     usage t
       | not supports.usage = pure Nothing

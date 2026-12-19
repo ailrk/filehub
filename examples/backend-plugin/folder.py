@@ -20,6 +20,7 @@ import mimetypes
 import os
 import shutil
 import sys
+import time
 from datetime import datetime, timezone
 
 IN, OUT = sys.stdin.buffer, sys.stdout.buffer
@@ -189,6 +190,27 @@ def usage(p):
     return {"used": used, "total": total}
 
 
+def changes_since(p):
+    """The folders that changed since the cursor we gave last time (ours is a time).
+
+    A plugin for a service asks the service's own feed of changes; a folder on a
+    disk has none, so this looks at every folder's time of last change, and at
+    the files': a folder's own time doesn't move when a file in it is written.
+    """
+    root = roots[p["target"]]
+    now = str(time.time_ns())
+    if p.get("cursor") is None:
+        return {"cursor": now, "changes": []}
+    since = int(p["cursor"])
+    changed = set()
+    for folder, _, files in os.walk(root):
+        rel = "/" + os.path.relpath(folder, root).replace(os.sep, "/") if folder != root else "/"
+        times = [os.lstat(folder).st_mtime_ns] + [os.lstat(os.path.join(folder, f)).st_mtime_ns for f in files]
+        if max(times) >= since:
+            changed.add(rel)
+    return {"cursor": now, "changes": [{"path": path} for path in sorted(changed)]}
+
+
 def open_target(p):
     root = os.path.realpath(p["config"].get("root", ""))
     if not os.path.isdir(root):
@@ -207,7 +229,7 @@ def initialize(p):
         "label": "Folder (example plugin)",
         "icon": "bx-folder",
         "fields": [{"key": "root", "label": "Folder", "placeholder": "/path/to/folder", "required": True}],
-        "supports": {"folders": True, "symlinks": False, "usage": True, "zip": False},
+        "supports": {"folders": True, "symlinks": False, "usage": True, "zip": False, "changes": True},
     }
 
 
@@ -215,6 +237,7 @@ METHODS = {
     "initialize": initialize, "target/open": open_target, "target/close": close_target,
     "stat": stat, "list": list_, "read": read, "write": write, "move": move, "rename": rename,
     "delete": delete, "newFile": new_file, "newFolder": new_folder, "usage": usage,
+    "changes/since": changes_since,
     "ping": lambda params: None,   # noodleOS asking, now and then, whether we're still here
 }
 

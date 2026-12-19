@@ -9,7 +9,8 @@ import Data.ByteString qualified as BS
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileContent(..), FileType(..), defaultFileWithContent)
 import Data.DiskUsage (DiskUsage(..))
-import NoodleOS.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, openTargetAtStartup, targetDisplay, targetStorage, targetUsage, TargetDisplay(..))
+import NoodleOS.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, openTargetAtStartup, targetDisplay, targetChanges, targetStorage, targetUsage, TargetDisplay(..))
+import NoodleOS.Storage.Changes (Change(..), ChangeSource(..))
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), Supports(..), backendManifest, startPlugin, stopPlugin)
 import NoodleOS.Storage (Storage(..))
@@ -299,6 +300,35 @@ spec = describe "Backend plugins" do
       threadDelay 2500000   -- restarted after 1 s
       r <- runNoodleOS env (st.ls (AbsPath "/"))
       either show (const "listed") r `shouldBe` "listed"
+
+  it "a plugin that can is asked what changed since last time; one that can't is walked" do
+    withPlugin examplePlugin [] \p -> withFolder \dir -> do
+      env <- defaultEnv
+      createDirectoryIfMissing True (dir </> "sub")
+      Right t <- open env p dir
+      Since ask <- pure (targetChanges t :: ChangeSource NoodleOS)
+      (start, none) <- run env (ask Nothing)
+      none `shouldBe` []
+      threadDelay 20000
+      writeFile (dir </> "sub" </> "new.txt") "x"
+      (next, found) <- run env (ask (Just start))
+      found `shouldBe` [Dirty (AbsPath "/sub")]
+      -- From there on: nothing more.
+      threadDelay 20000
+      (_, later) <- run env (ask (Just next))
+      later `shouldBe` []
+    cmd <- patched $ unlines
+      [ "plain_init = folder.METHODS['initialize']"
+      , "def init(p):"
+      , "    m = plain_init(p); m['supports']['changes'] = False; return m"
+      , "folder.METHODS.update({'initialize': init})"
+      ]
+    withPlugin cmd [] \p -> withFolder \dir -> do
+      env <- defaultEnv
+      Right t <- open env p dir
+      case targetChanges t :: ChangeSource NoodleOS of
+        NoSignal -> pure ()
+        _        -> expectationFailure "a plugin that doesn't say it can was asked for changes"
   where
     both' (a, b) = [a, b]
     xs ^.. f = f xs

@@ -209,6 +209,7 @@ plugin may answer in any order, or one at a time.
 | `copyLink`  | `from`, `to`                  | (if `symlinks`)                 |
 | `zip`       | `path`, `stream`              | a folder as a zip (if `zip`; otherwise noodleOS zips it) |
 | `usage`     |                               | `{used, total?}` (if `usage`)   |
+| `changes/since` | `cursor`                  | `{cursor, changes: [{path, below?}]}` (if `changes`) |
 
 Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
@@ -225,6 +226,15 @@ service must send it back. What comes back (`code`, `state`, `error`) is given t
 `auth/finish {target, config, query}`, which answers `{credential}`: anything the plugin
 needs to open the target later. noodleOS keeps it in the state file and sends it as
 `credential` with every `target/open`; the plugin keeps nothing itself.
+
+Others write to the same storage, so noodleOS keeps up with it: what it knows of a folder
+(what a search finds, what a page shows) is put right when the folder changes. A plugin
+that says `"changes": true` in `supports` is asked `changes/since {target, cursor}` every
+minute: it answers the folders that aren't what they were since `cursor` (`below: true`:
+nor is anything under it), and the cursor for next time. Asked with no cursor, it answers
+the cursor for now and no changes. A plugin that can't go on from a cursor (too old) says
+everything changed: `{path: "/", below: true}`. noodleOS keeps the cursor across restarts.
+A plugin that doesn't say so is walked whole every six hours instead.
 
 Every 10 seconds noodleOS sends `ping`, with no params, to see that the plugin still
 answers; a running program can be stuck. Any answer counts, an error for an unknown method
