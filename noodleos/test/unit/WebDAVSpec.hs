@@ -3,7 +3,7 @@ module WebDAVSpec (spec) where
 import NoodleOS.Prelude
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileType(..))
-import NoodleOS.Storage.WebDAV (urlOf, pathOf, parseMultistatus)
+import NoodleOS.Storage.WebDAV (urlOf, pathOf, parseMultistatus, parseValidator)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -38,6 +38,20 @@ spec = describe "NoodleOS.Storage.WebDAV" do
       , (AbsPath "/Photos/a b.jpg", (Regular, Just 1234))
       ]
     fmap (.mtime) (listToMaybe (drop 1 files)) `shouldSatisfy` maybe False isJust
+
+  it "takes a folder's ETag for a validator only from a server that has its own file ids (Nextcloud, ownCloud)" do
+    let answer props missing = lBS_fromStrict . txt_encode $ txt_unlines
+          [ "<?xml version=\"1.0\"?>"
+          , "<d:multistatus xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">"
+          , " <d:response><d:href>/remote.php/dav/files/me/</d:href>"
+          , "  <d:propstat><d:prop>" <> props <> "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>"
+          , "  <d:propstat><d:prop>" <> missing <> "</d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>"
+          , " </d:response></d:multistatus>"
+          ]
+    parseValidator (answer "<d:getetag>\"65f0a1\"</d:getetag><oc:fileid>42</oc:fileid>" "") `shouldBe` Just "\"65f0a1\""
+    parseValidator (answer "<d:getetag>\"abc\"</d:getetag>" "<oc:fileid/>")                 `shouldBe` Nothing
+    parseValidator (answer "" "<d:getetag/><oc:fileid/>")                                    `shouldBe` Nothing
+    parseValidator "not xml"                                                                 `shouldBe` Nothing
   where
     multistatus = lBS_fromStrict . txt_encode $ txt_unlines
       [ "<?xml version=\"1.0\"?>"

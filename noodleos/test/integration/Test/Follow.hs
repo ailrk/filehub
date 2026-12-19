@@ -136,3 +136,13 @@ spec = describe "following a target" do
       modifyIORef' stamps (map_insert "/b" "b2" . map_insert "/" "r2")
       threadDelay 350000
       handedOn w `shouldReturn` ["/", "/b"]
+
+  it "walks a target with no validators as one that tells nothing: listing, not asking each folder" do
+    w     <- newWorld
+    asked <- newIORef (0 :: Int)
+    let source = Probe \_ -> Nothing <$ modifyIORef' asked (+ 1)
+    following w source do
+      moment
+      handedOn w `shouldReturn` ["/", "/a", "/b"]
+      -- Only its top was asked.
+      readIORef asked `shouldReturn` 1

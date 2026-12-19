@@ -122,19 +122,18 @@ followWith run pace to followed = do
                  when whole (for_ now \v -> modifyIORef' validators (map_insert dir v))
                  pure whole
 
-      probing = case followed.changes of
-        Probe probe -> probe
-        _           -> \_ -> pure Nothing
-
       heed :: Change -> m ()
       heed = \case
         Dirty dir -> tryAny (followed.ls dir) >>= traverse_ (to.listed dir)
         Below dir -> newIORef 0 >>= \seen -> void (below (\_ -> pure Nothing) seen dir)
 
-      wholeWalk :: IO ()
-      wholeWalk = do
+      walkWith :: (AbsPath -> m (Maybe Text)) -> IO ()
+      walkWith probe = do
         untilM ((/= Just False) . either (const (Just False)) id <$> tryAny (run followed.reach)) (sleep pace.retryEvery)
-        void (tryAny (run (to.around (newIORef 0 >>= \seen -> void (below probing seen followed.root)))))
+        void (tryAny (run (to.around (newIORef 0 >>= \seen -> void (below probe seen followed.root)))))
+
+      wholeWalk :: IO ()
+      wholeWalk = walkWith (\_ -> pure Nothing)
 
       -- `steps` times: wait, then `step`; then the whole target again. For ever.
       rounds :: Double -> Int -> IO () -> IO ()
@@ -150,12 +149,16 @@ followWith run pace to followed = do
   case followed.changes of
     NoSignal -> walking
 
-    Probe _ -> do
-      wholeWalk
-      -- Now and then the validators are let go of: a walk that looks at everything.
-      forever do
-        replicateM_ (every pace.walkAnyway pace.probeEvery) (sleep pace.probeEvery >> wholeWalk)
-        writeIORef validators map_empty
+    Probe probe -> forever do
+      -- Has the target validators at all (its top says)? Then it's walked
+      -- often, passing over what hasn't moved; now and then they're let go
+      -- of, for a walk that looks at everything. If not, it tells nothing.
+      has <- either (const False) isJust <$> tryAny (run (probe followed.root))
+      if has
+        then do
+          replicateM_ (every pace.walkAnyway pace.probeEvery) (walkWith probe >> sleep pace.probeEvery)
+          writeIORef validators map_empty
+        else wholeWalk >> sleep pace.walkEvery
 
     Since ask -> do
       -- Where the feed is, before the first walk: nothing between the two is

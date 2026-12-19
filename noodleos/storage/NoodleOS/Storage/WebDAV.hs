@@ -27,6 +27,8 @@ module NoodleOS.Storage.WebDAV
   , urlOf
   , pathOf
   , parseMultistatus
+  , validator
+  , parseValidator
   ) where
 
 import NoodleOS.Prelude
@@ -251,6 +253,34 @@ propfind dav depth path = do
   where
     propBody = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>\
                \<d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"
+
+
+-- | A folder's validator (NoodleOS.Storage.Changes): its ETag, on a server
+-- where a folder's ETag moves whenever anything under it does. Nextcloud and
+-- ownCloud promise that, and are known by having their own `fileid`; on any
+-- other server a folder's ETag says nothing of what's deeper, so there's no
+-- validator and the folder is listed. One request, nothing cached.
+validator :: MonadStorage m => Target WebDAV -> AbsPath -> m (Maybe Text)
+validator dav path = do
+  req  <- request dav "PROPFIND" path
+  resp <- liftIO $ httpLbs req { requestHeaders = [("Depth", "0"), ("Content-Type", "application/xml")] <> requestHeaders req
+                               , requestBody = RequestBodyLBS body } dav.manager
+  pure case statusCode (responseStatus resp) of
+    207 -> parseValidator (responseBody resp)
+    _   -> Nothing
+  where
+    body = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\"><d:prop>\
+           \<d:getetag/><oc:fileid/></d:prop></d:propfind>"
+
+
+-- | The ETag in an answer that also has a `fileid` (a property the server
+-- doesn't have comes back empty, under a 404).
+parseValidator :: LByteString -> Maybe Text
+parseValidator body = do
+  doc <- either (const Nothing) Just (parseLBS def body)
+  let text n = listToMaybe (filter (not . txt_null) (fromDocument doc $// laxElement n &/ content))
+  _ <- text "fileid"
+  text "getetag"
 
 
 -- | A PROPFIND answer (a multistatus), as files; hrefs under the target's URL.

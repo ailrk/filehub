@@ -52,7 +52,8 @@ backend = Backend
   , storage      = storage
   , usage        = DAV.usage
   , reachable    = fmap Just . DAV.reachable
-  , changes      = \_ -> NoSignal
+  -- Where a folder's ETag tells of everything under it, a walk skips what hasn't changed.
+  , changes      = Probe . DAV.validator
   -- Real folders; no symlinks.
   , capabilities = Capabilities { symlinks = False, folders = True }
   }
