@@ -27,6 +27,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Time.Clock (NominalDiffTime)
 import NoodleOS.GDrive.Auth
+import NoodleOS.GDrive.Changes (changesSince)
 import NoodleOS.GDrive.Files
 import Prelude hiding (id)
 import NoodleOS.GDrive.Http
@@ -74,7 +75,7 @@ manifest = object
       , field "shared_drive" "Shared drive"     "a shared drive's link or id" False
       , field "subject"      "Act as"           "service accounts: the user to act as" False
       ]
-  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False, "concurrent" .= True, "signIn" .= True ]
+  , "supports" .= object [ "folders" .= True, "symlinks" .= True, "usage" .= True, "zip" .= False, "concurrent" .= True, "signIn" .= True, "changes" .= True ]
   ]
   where
     field :: Text -> Text -> Text -> Bool -> Value
@@ -111,6 +112,8 @@ handle env c = case c.method of
     exchange env.manager (snd env.signInAt) client redirect signIn sent >>= \case
       Left why         -> failWith "denied" (T.pack why)
       Right credential -> pure (object [ "credential" .= credential ])
+  -- What changed since noodleOS last asked, from Drive's feed (NoodleOS.GDrive.Changes).
+  "changes/since" -> withTarget \t -> optional "cursor" >>= changesSince t
   "stat"      -> withTarget \t -> do
     path <- param "path"
     l <- splitPath path >>= resolveOr "no such file" t
@@ -338,7 +341,8 @@ openTarget env params = do
         parseMaybe (withObject "about" \o -> o .: "user" >>= withObject "user" (.: "emailAddress")) about
   root <- maybe (failWith "internal" "the folder can't be shown") pure (entryOf rootObj)
   listings <- newTVarIO Map.empty
-  let target = Target { api, root = named "" root, drive, trash = settings.trash, chunkSize = env.chunkSize, account, cacheFor = env.cacheFor, listings }
+  places   <- newTVarIO Map.empty
+  let target = Target { api, root = named "" root, drive, trash = settings.trash, chunkSize = env.chunkSize, account, cacheFor = env.cacheFor, listings, places }
   atomically (modifyTVar' env.targets (Map.insert tid target))
   pure (object [ "name" .= rootObj.name, "location" .= ("gdrive://" <> account <> "/" <> rootObj.name) ])
   where

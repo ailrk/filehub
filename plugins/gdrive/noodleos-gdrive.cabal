@@ -23,6 +23,7 @@ library
   import:                 shared
   hs-source-dirs:         src
   exposed-modules:        NoodleOS.GDrive.Auth
+                          NoodleOS.GDrive.Changes
                           NoodleOS.GDrive.Files
                           NoodleOS.GDrive.Http
                           NoodleOS.GDrive.Login

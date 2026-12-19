@@ -7,6 +7,9 @@ module FakeDrive
   , app
   , seed
   , fileNamed
+  , elsewhere
+  , epoch
+  , folder
   ) where
 
 import Control.Concurrent.STM
@@ -28,6 +31,7 @@ import Data.Time.Clock (UTCTime, addUTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Network.HTTP.Types
 import Network.Wai
+import Text.Read (readMaybe)
 
 
 data FFile = FFile
@@ -55,12 +59,21 @@ data Fake = Fake
   , issued      :: TVar Int
   , assertions  :: TVar [Text]           -- ^ service account JWTs received
   , port        :: TVar Int
+  , changed     :: TVar [Text]           -- ^ the feed of changes: the ids of what changed, oldest first
   }
 
 
 newFake :: IO Fake
 newFake = Fake <$> newTVarIO Map.empty <*> newTVarIO Map.empty <*> newTVarIO 0 <*> newTVarIO [] <*> newTVarIO 0
-               <*> newTVarIO [] <*> newTVarIO 0 <*> newTVarIO [] <*> newTVarIO 0
+               <*> newTVarIO [] <*> newTVarIO 0 <*> newTVarIO [] <*> newTVarIO 0 <*> newTVarIO []
+
+
+-- | Something done to the Drive from elsewhere: the files as they are after,
+-- and the ids of what changed, for the feed.
+elsewhere :: Fake -> [Text] -> (Map Text FFile -> Map Text FFile) -> IO ()
+elsewhere f ids change = atomically do
+  modifyTVar' f.files change
+  modifyTVar' f.changed (<> ids)
 
 
 epoch :: UTCTime
@@ -156,6 +169,22 @@ app f req respond = do
         [ "storageQuota" .= object [ "usage" .= ("1234" :: Text), "limit" .= ("10000" :: Text) ]
         , "user" .= object [ "emailAddress" .= ("me@example.com" :: Text) ] ])
       ("GET", ["drive", "v3", "drives", d]) -> pure (json status200 (object [ "id" .= d, "name" .= ("Team" :: Text) ]))
+      ("GET", ["drive", "v3", "changes", "startPageToken"]) -> do
+        n <- length <$> readTVarIO f.changed
+        pure (json status200 (object [ "startPageToken" .= show n ]))
+      -- Two changes a page; a token from further on than the feed goes is refused, as one too old is.
+      ("GET", ["drive", "v3", "changes"]) -> do
+        feed <- readTVarIO f.changed
+        all' <- readTVarIO f.files
+        let change i = object $ [ "fileId" .= i, "removed" .= Map.notMember i all' ]
+              <> [ "file" .= object [ "parents" .= x.parents, "mimeType" .= x.mime, "trashed" .= x.trashed ] | Just x <- [Map.lookup i all'] ]
+        pure case q "pageToken" >>= readMaybe . BC.unpack of
+          Just from | from <= length feed ->
+            json status200 (object ([ "changes" .= map change (take 2 (drop from feed)) ]
+              <> if from + 2 < length feed then [ "nextPageToken" .= show (from + 2) ] else [ "newStartPageToken" .= show (length feed) ]))
+          _ -> driveErr 400 "invalid" "Invalid Value"
+      ("GET", ["drive", "v3", "files", i]) | q "fields" == Just "parents" -> withFile i \x _ ->
+        pure (json status200 (object [ "parents" .= x.parents ]))
       ("GET", ["drive", "v3", "files"]) -> do
         all' <- readTVarIO f.files
         let qtext = maybe "" TE.decodeUtf8 (q "q")

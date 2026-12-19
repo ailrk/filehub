@@ -350,6 +350,73 @@ tests = hspec do
         Right opened <- fst <$> request w "target/open" [ "config" .= settings, "credential" .= credential ] []
         field "name" opened `shouldBe` Just (String "My Drive")
 
+    -- What others do to the Drive (NoodleOS.GDrive.Changes): Drive's feed names files; noodleOS is told folders.
+    describe "says what changed since it was last asked" do
+      let paths v = case field "changes" v of
+            Just (Array xs) -> [ (p, field "below" c == Just (Bool True)) | c <- foldr (:) [] xs, Just (String p) <- [field "path" c] ]
+            _               -> []
+          cursorOf v = case field "cursor" v of { Just (String c) -> c; _ -> "" }
+          since w cursor = ok w "changes/since" [ "cursor" .= cursor ]
+          start w = cursorOf <$> ok w "changes/since" []
+          file i name ps = FFile i name "text/plain" ps "x" epoch False Nothing
+
+      it "nothing, from where it starts" do
+        withWorld \w -> do
+          _ <- open w
+          v <- ok w "changes/since" []
+          paths v `shouldBe` []
+          since w (cursorOf v) >>= (`shouldBe` []) . paths
+
+      it "the folder a new file is in; and no more the next time" do
+        withWorld \w -> do
+          _ <- open w
+          _ <- ok w "list" [ "path" .= ("/" :: Text) ]
+          from <- start w
+          elsewhere w.fake ["n1"] (Map.insert "n1" (file "n1" "new.txt" ["docsid"]))
+          v <- since w from
+          paths v `shouldBe` [("/docs", False)]
+          since w (cursorOf v) >>= (`shouldBe` []) . paths
+          -- And the listing it kept of that folder is let go of.
+          names <$> ok w "list" [ "path" .= ("/docs" :: Text) ] >>= (`shouldMatchList` ["inner.txt", "new.txt"])
+
+      it "both folders of a file that moved, and the folder of one that's gone" do
+        withWorld \w -> do
+          _ <- open w
+          _ <- ok w "list" [ "path" .= ("/" :: Text) ]
+          _ <- ok w "list" [ "path" .= ("/docs" :: Text) ]
+          from <- start w
+          elsewhere w.fake ["innerid"] (Map.adjust (\x -> x { parents = ["rootid"] }) "innerid")
+          v <- since w from
+          paths v `shouldMatchList` [("/docs", False), ("/", False)]
+          elsewhere w.fake ["innerid"] (Map.delete "innerid")
+          since w (cursorOf v) >>= (`shouldBe` [("/", False)]) . paths
+
+      it "everything under a folder that appeared, and many changes over several pages" do
+        withWorld \w -> do
+          _ <- open w
+          from <- start w
+          elsewhere w.fake ["f1", "f2", "f3", "f4", "f5"] \m -> foldr (\x -> Map.insert x.fid x) m
+            [ FFile "f1" "moved-in" folder ["rootid"] "" epoch False Nothing
+            , file "f2" "a.txt" ["f1"], file "f3" "b.txt" ["f1"], file "f4" "c.txt" ["docsid"], file "f5" "d.txt" ["docsid"] ]
+          v <- since w from
+          paths v `shouldMatchList` [("/", False), ("/moved-in", False), ("/docs", False), ("/moved-in", True)]
+
+      it "a folder it never listed, by asking where it is; nothing for what's outside the target" do
+        withWorld \w -> do
+          Right _ <- openWith w [ "credentials" .= w.creds, "folder" .= ("docsid" :: Text) ]
+          from <- start w
+          elsewhere w.fake ["deepid", "d1", "o1"] \m -> foldr (\x -> Map.insert x.fid x) m
+            [ FFile "deepid" "deep" folder ["docsid"] "" epoch False Nothing, file "d1" "in-deep.txt" ["deepid"], file "o1" "outside.txt" ["rootid"] ]
+          v <- since w from
+          paths v `shouldMatchList` [("/", False), ("/deep", False), ("/deep", True)]
+
+      it "everything, when Drive won't go on from the cursor" do
+        withWorld \w -> do
+          _ <- open w
+          v <- since w ("9999" :: Text)
+          paths v `shouldBe` [("/", True)]
+          since w (cursorOf v) >>= (`shouldBe` []) . paths
+
     it "speaks the protocol on stdin and stdout" do
       -- cabal puts it on PATH; Setup (Nix) leaves it where it was built.
       onPath <- findExecutable "noodleos-gdrive"

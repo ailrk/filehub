@@ -3,6 +3,7 @@
 module NoodleOS.GDrive.Target
   ( Target(..)
   , Located(..)
+  , Place(..)
   , getObject
   , listing
   , forgetListings
@@ -35,7 +36,14 @@ data Target = Target
   , account   :: Text
   , cacheFor  :: NominalDiffTime
   , listings  :: TVar (Map Text (UTCTime, [Entry]))   -- ^ by folder id
+  , places    :: TVar (Map Text Place)                -- ^ where each file was when it was last listed, by id
   }
+
+
+-- | Where a file is, for finding a folder's path from its id (NoodleOS.GDrive.Changes).
+data Place
+  = Listed Text Text   -- ^ in this folder (its id), under this name
+  | Elsewhere          -- ^ not in the target
 
 
 -- | An entry at a path, and the folder it's in (Nothing for the root).
@@ -63,8 +71,10 @@ listing t folder = do
     Just (at, es) | addUTCTime t.cacheFor at > now -> pure es
     _ -> do
       es <- entries <$> pages Nothing
-      atomically $ modifyTVar' t.listings \m ->
-        Map.insert folder (now, es) (Map.filter (\(at, _) -> addUTCTime t.cacheFor at > now) m)
+      atomically do
+        modifyTVar' t.listings \m ->
+          Map.insert folder (now, es) (Map.filter (\(at, _) -> addUTCTime t.cacheFor at > now) m)
+        modifyTVar' t.places \m -> foldr (\e -> Map.insert e.object.id (Listed folder e.name)) m es
       pure es
   where
     pages token = do
