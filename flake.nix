@@ -20,8 +20,8 @@
               noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
                 (hfinal.callPackage ./plugins/gdrive/default.nix {});
 
-              # Optional: SFTP as a backend plugin. Its tests run OpenSSH's sftp-server,
-              # where there is one; it needs `ssh` on its PATH when it runs.
+              # SFTP as a backend plugin. Its tests run OpenSSH's sftp-server, where
+              # there is one; the package below brings the `ssh` it runs.
               noodleos-sftp = hfinal.callPackage ./plugins/sftp/default.nix {};
 
               # WebDAV as a backend plugin.
@@ -68,8 +68,16 @@
         noodleos-gdrive =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gdrive;
 
+        # It runs `ssh` for each target: the package brings one, ahead of
+        # whatever is on the PATH it's started with.
         noodleos-sftp =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-sftp;
+          let program = final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-sftp;
+          in final.runCommand "noodleos-sftp-${program.version}"
+               { nativeBuildInputs = [ final.makeWrapper ]; meta.mainProgram = "noodleos-sftp"; }
+               ''
+                 mkdir -p $out/bin
+                 makeWrapper ${program}/bin/noodleos-sftp $out/bin/noodleos-sftp --prefix PATH : ${final.openssh}/bin
+               '';
 
         noodleos-webdav =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-webdav;

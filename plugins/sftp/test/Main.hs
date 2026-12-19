@@ -171,6 +171,18 @@ spec server = describe "The SFTP plugin" do
     disconnect session
     alive session `shouldReturn` False
 
+  it "takes a port as text (what Settings sends) or as a number (what a config file may have)" do
+    tmp  <- getTemporaryDirectory
+    env0 <- newEnv
+    let p = plugin env0 { command = const (server, []) }
+        open port = p.handle Call
+          { method = "target/open", send = \_ -> pure (), receive = pure Nothing
+          , params = object [ "target" .= ("ported" :: Text), "config" .= object [ "host" .= ("example" :: Text), "folder" .= tmp, "port" .= (port :: Value) ] ] }
+    refusedAs (open (Number 2222))   `shouldReturn` "done"
+    refusedAs (open (String "2222")) `shouldReturn` "done"
+    refusedAs (open (String "ssh"))  `shouldNotReturn` "done"
+    refusedAs (open (Bool True))     `shouldNotReturn` "done"
+
   it "asks ssh for the SFTP subsystem, never for a password" do
     let settings = Settings { host = "files.example", user = Just "ann", port = Just 2222, folder = Nothing, identity = Just "/keys/id" }
     sshCommand settings `shouldBe` ("ssh", [ "-oBatchMode=yes", "-p", "2222", "-i", "/keys/id", "-s", "--", "ann@files.example", "sftp" ])

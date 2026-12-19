@@ -722,8 +722,9 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 
   outputs = { nixpkgs, noodleos, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
       modules = [
-        noodleos.nixosModules.default
+        noodleos.nixosModules.x86_64-linux.default
         {
           services.noodleos.home = {
             enable      = true;
@@ -731,16 +732,19 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
             fs          = [ "/srv/files" ];
             theme       = "dark";
             readonly    = false;
-            environment = "/run/secrets/noodleos.env";   # AWS keys, AWS_ENDPOINT_URL, ...
-            configFile  = ./noodleos.toml;               # optional: its [[target]]s, a bucket's among them
-            # Storage that isn't a folder on this machine: its plugin, and the
-            # variables of `environment` it's given.
-            backendPlugins = [
-              { type    = "s3";
-                command = [ "${noodleos.packages.x86_64-linux.noodleos-s3}/bin/noodleos-s3" ];
-                env     = [ "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_ENDPOINT_URL" "AWS_REGION" ];
-              }
-            ];
+            environment = "/run/secrets/noodleos.env";   # AWS keys, AWS_ENDPOINT_URL, passwords, tokens
+            configFile  = ./noodleos.toml;               # optional
+
+            # Storage that isn't a folder on this machine: each kind is a
+            # plugin, enabled the same way, with its targets beside it.
+            s3.enable      = true;
+            s3.targets     = [ { bucket = "photos"; } ];
+            webdav.enable  = true;
+            webdav.targets = [ { url = "https://cloud.example.com/remote.php/dav/files/alice"; username = "alice"; passwordEnv = "DAV_PASS"; } ];
+            sftp.enable    = true;
+            sftp.targets   = [ { host = "files.example.com"; folder = "/srv/files"; } ];
+            gdrive.enable  = true;
+            gdrive.targets = [ { credentials = "/var/lib/noodleos/gdrive.json"; } ];
           };
         }
       ];
@@ -749,11 +753,17 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 }
 ```
 
+The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
+`noodleos-webdav`, `noodleos-sftp` and `noodleos-gdrive` (`nix build .#noodleos-s3`, and
+so on). The module's `<plugin>.enable` starts the plugin with the server, and
+`<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
+spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
+plugin is given only the variables of `environment` it needs: those its targets name, and
+for S3 the AWS ones; `<plugin>.env` adds to them. The SFTP package brings its own `ssh`.
+
 `extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
-`backendPlugins` declares [backend plugins](#backend-plugins): S3 and WebDAV are two
-(`noodleos-s3`, `noodleos-webdav`), with their targets in the config file. `gdrive.enable`
-with `gdrive.targets` adds [Google Drive](#google-drive). Each plugin builds on its own
-(`nix build .#noodleos-s3`, `.#noodleos-webdav`, `.#noodleos-gdrive`, `.#noodleos-sftp`).
+`backendPlugins` declares any other [backend plugin](#backend-plugins), whose targets go
+in a config file.
 
 ## Development
 

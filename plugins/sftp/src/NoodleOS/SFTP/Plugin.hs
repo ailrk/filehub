@@ -263,7 +263,13 @@ openTarget env params = do
     settingsParser = withObject "settings" \o -> do
       host     <- T.strip <$> o .: "host"
       user     <- blank <$> o .:? "user"
-      portText <- blank <$> o .:? "port"
+      -- As text (what Settings sends) or as a number (what a config file may well have).
+      portText <- o .:? "port" >>= \case
+        Just (Number n) -> pure (Just (T.pack (show (truncate n :: Int))))
+        Just (String t) -> pure (blank (Just t))
+        Nothing         -> pure Nothing
+        Just Null       -> pure Nothing
+        Just _          -> fail "port: not a port number"
       folder   <- blank <$> o .:? "folder"
       identity <- blank <$> o .:? "identity"
       port <- forM portText \p -> case reads (T.unpack p) of
