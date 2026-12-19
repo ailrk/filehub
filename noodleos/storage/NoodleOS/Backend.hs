@@ -36,8 +36,6 @@ import UnliftIO.Exception (tryAny)
 import Data.ClientPath (AbsPath(..), Root(..))
 import Data.DiskUsage (DiskUsage)
 import NoodleOS.Backend.File qualified as File
-import NoodleOS.Backend.S3 qualified as S3
-import NoodleOS.Backend.WebDAV qualified as WebDAV
 import NoodleOS.Backend.Sidecar qualified as Sidecar
 import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..))
 import NoodleOS.Backend.Types
@@ -49,11 +47,11 @@ import NoodleOS.Target.Sidecar qualified as Target
 import Text.Toml (TomlTable, TomlError(..))
 
 
+-- | What's built in: folders on this machine. Everything else (a bucket, a
+-- WebDAV server, a drive) is a backend plugin's, a program of its own.
 backends :: [SomeBackend]
 backends =
   [ SomeBackend File.backend
-  , SomeBackend S3.backend
-  , SomeBackend WebDAV.backend
   ]
 
 

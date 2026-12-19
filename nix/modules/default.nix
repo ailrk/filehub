@@ -23,14 +23,6 @@ in
           '';
         };
 
-        s3 = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [];
-          description = ''
-            List of S3 buckets to serve.
-          '';
-        };
-
         port = lib.mkOption {
           type = lib.types.int;
           default = 5000;
@@ -60,10 +52,8 @@ in
           default = null;
           description = ''
             Path to the environment variable file. This file will be used on the systemd service.
-
-            S3 environment:
-            noodleOS accepts the following AWS credentials:
-              AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL, AWS_DEFAULT_REGION.
+            What a backend plugin needs from it (the S3 plugin's AWS_ACCESS_KEY_ID and the rest,
+            say) is named in that plugin's `env`, in the config file.
           '';
         };
 
@@ -224,7 +214,6 @@ in
                 ++ (if cfg.readonly then [ "--readonly" ] else [])
                 ++ configArgs
                 ++ (map (p: "--fs=${toString p}") cfg.fs)
-                ++ (map (s: "--s3=${s}") cfg.s3)
                 );
               };
             };

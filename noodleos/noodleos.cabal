@@ -180,24 +180,15 @@ library noodleos-storage
   build-depends:          noodleos:noodleos-prelude,
                           noodleos:noodleos-utils,
                           noodleos-sidecar,
-                          http-client-tls,
-                          http-conduit,
-                          xml-conduit,
                           uuid,
                           hashable,
                           unliftio,
                           containers,
                           time,
                           log-base,
-                          network-uri,
                           vector,
                           filepath,
                           uri-encode,
-                          amazonka,
-                          amazonka-core,
-                          amazonka-s3,
-                          amazonka-sqs,
-                          http-client,
                           stm,
                           resourcet,
                           conduit,
@@ -205,15 +196,12 @@ library noodleos-storage
                           conduit-extra,
                           http-api-data,
                           servant-multipart,
-                          http-types,
                           fsnotify
   exposed-modules:
                           NoodleOS.Backend
                           NoodleOS.Backend.File
-                          NoodleOS.Backend.S3
                           NoodleOS.Backend.Sidecar
                           NoodleOS.Backend.Types
-                          NoodleOS.Backend.WebDAV
                           NoodleOS.Sidecar.Client
                           NoodleOS.Sidecar.Log
                           NoodleOS.Sidecar.Shapes
@@ -223,14 +211,9 @@ library noodleos-storage
                           NoodleOS.Storage.Changes
                           NoodleOS.Storage.Follow
                           NoodleOS.Storage.File
-                          NoodleOS.Storage.S3
-                          NoodleOS.Storage.WebDAV
                           NoodleOS.Target.File
-                          NoodleOS.Target.S3
                           NoodleOS.Target.Sidecar
                           NoodleOS.Target.Types
-                          NoodleOS.Target.WebDAV
-
 -- Who people are and what they may do: accounts, how they sign in, grants
 -- and what they allow, pictures, rooms' shape. It knows nothing of sessions,
 -- noodleOS's environment or the web: what it keeps, it's handed
@@ -297,7 +280,6 @@ library noodleos-core
                           uri-encode,
                           servant-conduit,
                           jwt,
-                          amazonka-core,
                           http-client,
                           stm,
                           cookie,
@@ -517,8 +499,6 @@ test-suite noodleos_test_unit
                           StoreSpec
                           OidcSignInSpec
                           BackendSpec
-                          WebDAVSpec
-                          S3EventsSpec
   build-depends:          QuickCheck
                         , jwt
                         , network-uri

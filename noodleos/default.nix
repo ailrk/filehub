@@ -1,10 +1,9 @@
-{ mkDerivation, aeson, amazonka, amazonka-core, amazonka-s3
-, amazonka-sqs, base
+{ mkDerivation, aeson, base
 , base64-bytestring, bcrypt, binary, breakpoint, bytestring
 , case-insensitive, conduit, conduit-extra, containers, cookie
 , criterion, cryptohash-sha256, cryptonite, deepseq, directory
 , file-embed, filepath, fsnotify, hashable, hspec, hspec-wai, http-api-data
-, http-client, http-client-tls, http-conduit, http-types, jwt, lib
+, http-client, http-client-tls, http-types, jwt, lib
 , log-base, lucid, mime-types, mtl, network-uri, noodleos-sidecar
 , optparse-applicative, process, psqueues, QuickCheck, random
 , resourcet, scientific, servant, servant-client, servant-conduit
@@ -12,7 +11,7 @@
 , servant-server, split, sqlite-simple, stm, string-interpolate
 , suspend, template-haskell, text, time, timers, transformers
 , transformers-base, unix, unliftio, uri-encode, uuid, vector, wai
-, wai-extra, warp, xml-conduit, zlib
+, wai-extra, warp, zlib
 }:
 mkDerivation {
   pname = "noodleos";
@@ -22,19 +21,19 @@ mkDerivation {
   isExecutable = true;
   enableSeparateDataOutput = true;
   libraryHaskellDepends = [
-    aeson amazonka amazonka-core amazonka-s3 amazonka-sqs base
+    aeson base
     base64-bytestring
     bcrypt binary breakpoint bytestring case-insensitive conduit
     conduit-extra containers cookie cryptohash-sha256 cryptonite
     directory file-embed filepath fsnotify hashable http-api-data http-client
-    http-client-tls http-conduit http-types jwt log-base lucid
+    http-client-tls http-types jwt log-base lucid
     mime-types mtl network-uri noodleos-sidecar optparse-applicative
     psqueues random resourcet scientific servant servant-client
     servant-conduit servant-event-stream servant-lucid
     servant-multipart servant-server split sqlite-simple stm
     string-interpolate suspend template-haskell text time timers
     transformers transformers-base unix unliftio uri-encode uuid vector
-    wai wai-extra warp xml-conduit zlib
+    wai wai-extra warp zlib
   ];
   executableHaskellDepends = [
     aeson base breakpoint bytestring text

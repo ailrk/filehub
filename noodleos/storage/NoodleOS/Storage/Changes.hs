@@ -11,7 +11,6 @@ module NoodleOS.Storage.Changes
   ( ChangeSource(..)
   , Change(..)
   , Cursor
-  , Validator
   ) where
 
 import NoodleOS.Prelude
@@ -21,12 +20,6 @@ import Data.ClientPath (AbsPath)
 data ChangeSource m
   -- | Nothing to ask (SFTP, a plain WebDAV server): it's walked now and then.
   = NoSignal
-  -- | A folder's validator: something that's different whenever anything in
-  -- the folder or under it is (the ETag of a folder on a Nextcloud). It's
-  -- still walked, but a folder whose validator hasn't moved is passed over
-  -- whole, so a walk of a target where nothing changed is one request.
-  -- Nothing: this folder can't say; it's listed.
-  | Probe (AbsPath -> m (Maybe Validator))
   -- | What changed since a cursor, and the cursor for next time (a drive's
   -- change feed). Asked with Nothing: the cursor for now, and no changes.
   -- A feed that can't go on from the cursor it's given (too old) says
@@ -43,9 +36,6 @@ data ChangeSource m
 
 -- | The source's own: where in its feed noodleOS has read to.
 type Cursor = Text
-
--- | The source's own: only ever compared with the one it gave before.
-type Validator = Text
 
 
 -- | Before saying a folder changed, a source forgets whatever it had cached

@@ -16,7 +16,7 @@ spec :: Spec
 spec = describe "NoodleOS.Backend" do
   it "lists each backend once, by the name a [[target]] table uses" do
     let names = [ b.name | SomeBackend b <- backends ]
-    names `shouldBe` ["fs", "s3", "webdav"]
+    names `shouldBe` ["fs"]
     for_ names \n -> fmap (\(SomeBackend b) -> b.name) (lookupBackend [] n) `shouldBe` Just n
 
   it "loads a [[target]] through its backend, and saves it back the same" do
@@ -56,12 +56,6 @@ spec = describe "NoodleOS.Backend" do
     Left _ <- runLogT "test" logger LogAttention (openTarget [] "nope" mempty)
     pure ()
 
-  it "takes a WebDAV username from the URL, and never saves a password" do
-    logger <- mkLogger "" (\_ -> pure ())
-    Right t <- runLogT "test" logger LogAttention
-      (openTarget [] "webdav" (map_singleton "url" (TString "https://me@example.com:pw@cloud.test/dav/files/")))
-    targetConfig t `shouldBe` Just ("webdav", map_fromList
-      [ ("url", TString "https://cloud.test/dav/files"), ("username", TString "me@example.com") ])
   where
     withConfigFile :: String -> (FilePath -> IO a) -> IO a
     withConfigFile = withConfigFile' "loaded"

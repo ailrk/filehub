@@ -1,5 +1,4 @@
 {-# LANGUAGE NamedFieldPuns #-}
-{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 -- | Keeping up with a target: one driver for however the target tells of
@@ -60,7 +59,6 @@ data Followed m = Followed
 -- | How often, in seconds.
 data Pace = Pace
   { walkEvery   :: Double   -- ^ between two walks of a target that tells nothing
-  , probeEvery  :: Double   -- ^ between two walks of one whose folders have validators (cheap ones)
   , walkAnyway  :: Double   -- ^ between two whole walks of a target that says what changed: in case something was missed
   , askEvery    :: Double   -- ^ between asking a feed what changed
   , handOnEvery :: Double   -- ^ between handing on what was pushed (a file being written is one change in that time, not hundreds)
@@ -73,7 +71,6 @@ data Pace = Pace
 paceOf :: Bool -> Pace
 paceOf local = Pace
   { walkEvery   = if local then 30 * 60 else 6 * 60 * 60
-  , probeEvery  = 5 * 60
   , walkAnyway  = 6 * 60 * 60
   , askEvery    = 60
   , handOnEvery = 1
@@ -101,39 +98,28 @@ follow run to target = for_ (targetStorage target) \(storage :: Storage m) -> do
 -- one, so nothing is held open from one to the next.
 followWith :: forall m. MonadStorage m => (forall a. m a -> IO a) -> Pace -> Follower m -> Followed m -> IO ()
 followWith run pace to followed = do
-  validators <- newIORef map_empty
-  let -- This folder and all under it, as they are now. A folder that can't
-      -- be listed is passed over; links aren't followed (they'd go round, or
-      -- out). True: all of it was seen.
-      below :: (AbsPath -> m (Maybe Text)) -> IORef Int -> AbsPath -> m Bool
-      below probe seen dir = do
-        full   <- (>= walkAtMost) <$> readIORef seen
-        now    <- either (const Nothing) id <$> tryAny (probe dir)
-        before <- map_lookup dir <$> readIORef validators
-        if | full                         -> pure False
-           | isJust now && now == before  -> pure True
-           | otherwise -> tryAny (followed.ls dir) >>= \case
-               Left _      -> pure False
-               Right files -> do
-                 to.listed dir files
-                 modifyIORef' seen (+ length files)
-                 whole <- and <$> traverse (below probe seen) [ f.path | f <- files, f.content == Dir, f.isLink == NotLink ]
-                 -- Only a folder seen whole can be passed over next time.
-                 when whole (for_ now \v -> modifyIORef' validators (map_insert dir v))
-                 pure whole
+  let -- These folders and all under them, as they are now. A folder that
+      -- can't be listed is passed over; links aren't followed (they'd go
+      -- round, or out).
+      below :: Int -> [AbsPath] -> m ()
+      below _ [] = pure ()
+      below seen (dir : rest)
+        | seen >= walkAtMost = pure ()
+        | otherwise = tryAny (followed.ls dir) >>= \case
+            Left _      -> below seen rest
+            Right files -> do
+              to.listed dir files
+              below (seen + length files) ([ f.path | f <- files, f.content == Dir, f.isLink == NotLink ] <> rest)
 
       heed :: Change -> m ()
       heed = \case
         Dirty dir -> tryAny (followed.ls dir) >>= traverse_ (to.listed dir)
-        Below dir -> newIORef 0 >>= \seen -> void (below (\_ -> pure Nothing) seen dir)
-
-      walkWith :: (AbsPath -> m (Maybe Text)) -> IO ()
-      walkWith probe = do
-        untilM ((/= Just False) . either (const (Just False)) id <$> tryAny (run followed.reach)) (sleep pace.retryEvery)
-        void (tryAny (run (to.around (newIORef 0 >>= \seen -> void (below probe seen followed.root)))))
+        Below dir -> below 0 [dir]
 
       wholeWalk :: IO ()
-      wholeWalk = walkWith (\_ -> pure Nothing)
+      wholeWalk = do
+        untilM ((/= Just False) . either (const (Just False)) id <$> tryAny (run followed.reach)) (sleep pace.retryEvery)
+        void (tryAny (run (to.around (below 0 [followed.root]))))
 
       -- `steps` times: pause, then `step`; then the whole target again. For ever.
       rounds :: IO () -> Int -> IO () -> IO ()
@@ -148,17 +134,6 @@ followWith run pace to followed = do
 
   case followed.changes of
     NoSignal -> walking
-
-    Probe probe -> forever do
-      -- Has the target validators at all (its top says)? Then it's walked
-      -- often, passing over what hasn't moved; now and then they're let go
-      -- of, for a walk that looks at everything. If not, it tells nothing.
-      has <- either (const False) isJust <$> tryAny (run (probe followed.root))
-      if has
-        then do
-          replicateM_ (every pace.walkAnyway pace.probeEvery) (walkWith probe >> sleep pace.probeEvery)
-          writeIORef validators map_empty
-        else wholeWalk >> sleep pace.walkEvery
 
     Since ask woken -> do
       -- Where the feed is, before the first walk: nothing between the two is

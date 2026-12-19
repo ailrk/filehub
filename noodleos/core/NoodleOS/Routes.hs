@@ -96,7 +96,7 @@ import NoodleOS.Types
     )
 import NoodleOS.Routes.Guard
 import Conduit (ConduitT, ResourceT)
-import Amazonka.Data (Value)
+import Data.Aeson (Value)
 import Data.Aeson qualified as Aeson
 import Web.Cookie (SetCookie)
 import NoodleOS.Target.Types (TargetId)

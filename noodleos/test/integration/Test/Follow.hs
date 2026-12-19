@@ -21,7 +21,7 @@ import Util.Env (defaultEnv)
 -- | Everything quick: a walk every 0.3 s where that's all there is, a look
 -- at what a source says every 0.05 s, and no walking "anyway" within a test.
 quick :: Pace
-quick = Pace { walkEvery = 0.3, probeEvery = 0.3, walkAnyway = 3600, askEvery = 0.05, handOnEvery = 0.05, retryEvery = 0.05 }
+quick = Pace { walkEvery = 0.3, walkAnyway = 3600, askEvery = 0.05, handOnEvery = 0.05, retryEvery = 0.05 }
 
 
 -- | A made-up target: "/" holds the folders "/a" and "/b", each a file.
@@ -141,28 +141,3 @@ spec = describe "following a target" do
       _ <- runNoodleOS env (replicateM_ 20 (push (Dirty (AbsPath "/a"))))
       moment
       handedOn w `shouldReturn` ["/a"]
-
-  it "passes over a folder whose validator hasn't moved, and all under it" do
-    w      <- newWorld
-    stamps <- newIORef (map_fromList [("/", "r1"), ("/a", "a1"), ("/b", "b1")])
-    let source = Probe \(AbsPath dir) -> map_lookup dir <$> readIORef stamps
-    following w source do
-      moment
-      handedOn w `shouldReturn` ["/", "/a", "/b"]
-      -- Nothing moved: the next walk lists nothing.
-      threadDelay 350000
-      handedOn w `shouldReturn` []
-      -- Something under /b changed: its validator moved, and so did the root's.
-      modifyIORef' stamps (map_insert "/b" "b2" . map_insert "/" "r2")
-      threadDelay 350000
-      handedOn w `shouldReturn` ["/", "/b"]
-
-  it "walks a target with no validators as one that tells nothing: listing, not asking each folder" do
-    w     <- newWorld
-    asked <- newIORef (0 :: Int)
-    let source = Probe \_ -> Nothing <$ modifyIORef' asked (+ 1)
-    following w source do
-      moment
-      handedOn w `shouldReturn` ["/", "/a", "/b"]
-      -- Only its top was asked.
-      readIORef asked `shouldReturn` 1
