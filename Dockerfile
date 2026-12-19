@@ -1,31 +1,48 @@
-# Stage 1: Build Stage
-FROM nixos/nix:2.8.1 as build
+# syntax=docker/dockerfile:1
+#
+# noodleOS in a container: the server, and the storage plugins that come with
+# it (each a program of its own, as everywhere else).
+#
+#   docker build -t noodleos .                                   # the server and every plugin
+#   docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these
+#   docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
+#
+# Which of the plugins in the image a container starts, and with what, is
+# docker/entrypoint.sh's to say (NOODLEOS_PLUGINS, and the README's "Docker").
 
-# Set work directory
-WORKDIR /build
+# ---- Build: Nix builds each program; what they need to run is gathered -------
+FROM nixos/nix:latest AS build
 
-# Copy the Nix configuration
-COPY . /build
+# The plugins to put in the image: any of s3, webdav, sftp, gdrive.
+ARG PLUGINS="s3 webdav sftp gdrive"
 
-# Build the project with Nix (Ensure your Nix expression is set up to build the Haskell project)
-RUN nix build .#default -o result
+WORKDIR /src
+COPY . .
 
-# Stage 2: Final Stage (Runtime Image)
-FROM alpine:latest
+RUN set -eu; \
+    wanted=".#noodleos"; \
+    for plugin in $PLUGINS; do wanted="$wanted .#noodleos-$plugin"; done; \
+    nix --extra-experimental-features "nix-command flakes" build --no-link --print-out-paths $wanted > /tmp/built; \
+    mkdir -p /image/nix/store /image/usr/local/bin; \
+    # Each program, with everything in the store it runs with (the SFTP plugin's ssh among it).
+    cp -a $(nix-store --query --requisites $(cat /tmp/built)) /image/nix/store/; \
+    for out in $(cat /tmp/built); do ln -s "$out"/bin/* /image/usr/local/bin/; done
 
-# Install runtime dependencies
-RUN apk add --no-cache \
-    libcurl \
-    zlib \
-    ca-certificates \
-    bash \
-    tzdata
+# ---- Run: a small base for certificates and time zones; the programs bring the rest
+FROM alpine:3.21
 
-# Copy the built binary from the build stage
-COPY --from=build /build/result/bin/noodleos /usr/local/bin/noodleos
+RUN apk add --no-cache ca-certificates tzdata
 
-# Expose the port that noodleos will listen on
-EXPOSE 5000
+COPY --from=build /image/ /
+COPY docker/entrypoint.sh /usr/local/bin/noodleos-entrypoint
 
-# Set the entrypoint to the noodleos binary
-ENTRYPOINT ["/usr/local/bin/noodleos"]
+# What noodleOS keeps (settings made in the UI, sessions, the index of names),
+# and its home: where the SFTP plugin's ssh looks for keys and known hosts,
+# and the S3 plugin for AWS's config files.
+ENV NOODLEOS_PORT=8080 \
+    NOODLEOS_STATE=/data/noodleos.db \
+    HOME=/data
+VOLUME /data
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/noodleos-entrypoint"]

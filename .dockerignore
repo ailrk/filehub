@@ -1,0 +1,13 @@
+# What a build doesn't need, and what must never end up in an image: local
+# builds, caches, and anything with credentials in it.
+.git
+.env
+.env.*
+_cache
+dist-newstyle
+dist
+result
+result-*
+js/node_modules
+*.db
+*.db-*

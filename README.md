@@ -45,8 +45,8 @@ on your `PATH`.
 **Nix.** The flake provides the package (`packages.default`) and a NixOS module
 (`nixosModules.default`). See [Nix](#nix) below.
 
-**Docker.** The repository has a `Dockerfile`. Build it with `docker build -t noodleos .`
-and pass noodleOS's options after the image name.
+**Docker.** `docker build -t noodleos .` makes an image with the server and the storage
+plugins. See [Docker](#docker) below.
 
 ## Quick start
 
@@ -764,6 +764,52 @@ for S3 the AWS ones; `<plugin>.env` adds to them. The SFTP package brings its ow
 `extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
 `backendPlugins` declares any other [backend plugin](#backend-plugins), whose targets go
 in a config file.
+
+## Docker
+
+The image has the server and, unless you leave them out, the storage plugins: the same
+separate programs as everywhere else.
+
+```sh
+docker build -t noodleos .                                   # the server and every plugin
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, webdav, sftp, gdrive)
+docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
+```
+
+A container starts every plugin its image has; `NOODLEOS_PLUGINS` names the ones to start
+instead. What it keeps is in `/data`: put a volume there.
+
+```sh
+docker run -d --name noodleos -p 8080:8080 \
+  -v noodleos-data:/data \
+  -v /srv/files:/files -e NOODLEOS_FS="/files" \
+  -e NOODLEOS_PLUGINS="s3 webdav" \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_ENDPOINT_URL \
+  -e NOODLEOS_WEBDAV_PASSWORD \
+  noodleos
+```
+
+| Variable | What it does |
+|---|---|
+| `NOODLEOS_PLUGINS` | The plugins to start, of those in the image (`"s3 webdav"`). Unset: all of them. Empty: none. |
+| `NOODLEOS_FS` | Folders to serve, as they're mounted in the container (`"/files /photos"`) |
+| `NOODLEOS_PLUGIN_ENV` | More variables to give the plugins, by name: a WebDAV target's own password variable, a webhook token |
+| `NOODLEOS_PORT` | The port inside the container (8080) |
+| `NOODLEOS_STATE` | The state file (`/data/noodleos.db`) |
+
+A plugin sees only the variables it's given. The S3 plugin is given the AWS ones (and
+`CLOUDFLARE_API_TOKEN`), the WebDAV plugin `NOODLEOS_WEBDAV_PASSWORD`; name any other in
+`NOODLEOS_PLUGIN_ENV`.
+
+Buckets, WebDAV folders and the rest are added in Settings → Storage, or in a config
+file: every `*.toml` mounted in `/config` is read (`-v ./noodleos.toml:/config/noodleos.toml`).
+The plugins are already declared; a config file needs only its `[[target]]`s. Anything
+after the image name is passed to noodleOS as an option.
+
+`/data` is also the home folder: the SFTP plugin's `ssh` looks for keys and known hosts in
+`/data/.ssh`, and the S3 plugin for AWS's config files in `/data/.aws`. The container runs
+as root unless you say otherwise (`--user`); then `/data` and the folders you mount must
+be that user's to use.
 
 ## Development
 
