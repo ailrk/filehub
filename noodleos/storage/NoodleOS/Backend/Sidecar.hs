@@ -8,6 +8,7 @@ module NoodleOS.Backend.Sidecar (backendFor) where
 
 import NoodleOS.Prelude
 import NoodleOS.Storage.Changes (Change(..), ChangeSource(..))
+import UnliftIO.STM (checkSTM)
 import Conduit (yield)
 import Control.Monad ((>=>))
 import Data.Aeson ((.:), (.:?), (.=), Value(..), object)
@@ -43,7 +44,7 @@ backendFor plugin = Backend
   -- The plugin's heartbeat tells (NoodleOS.Sidecar.Client), and whether it has the target open.
   , reachable    = \t -> liftIO (Just <$> ((&&) <$> answering plugin <*> Target.isConnected t))
   -- A plugin that can say what changed is asked (`changes/since`); another is walked.
-  , changes      = \t -> if supports.changes then Since (changesSince t) else NoSignal
+  , changes      = \t -> if supports.changes then Since (changesSince t) (nudged t) else NoSignal
   , capabilities = Capabilities { symlinks = plugin.manifest.supports.symlinks, folders = plugin.manifest.supports.folders }
   }
   where
@@ -65,6 +66,13 @@ backendFor plugin = Backend
       case parseEither (withObject "changes" \o -> (,) <$> o .: "cursor" <*> (o .: "changes" >>= traverse change)) v of
         Right answer -> pure answer
         Left why     -> throwIO (NoodleOSError TargetError ("the backend plugin " <> txt_unpack plugin.config.typeName <> " gave a bad answer to changes/since: " <> why))
+
+    -- Returns when the plugin has said (`changed`) that something changed in the target.
+    nudged :: MonadStorage m => Target Sidecar -> m ()
+    nudged t = atomically do
+      told <- set_member (toText t.targetId) <$> readTVar plugin.nudged
+      checkSTM told
+      modifyTVar' plugin.nudged (set_delete (toText t.targetId))
 
     usage t
       | not supports.usage = pure Nothing

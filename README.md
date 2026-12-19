@@ -230,8 +230,8 @@ plugin may answer in any order, or one at a time.
 Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
 Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
-`denied`, `unsupported`, `sign_in` or `internal`; their message is shown to the user. The only
-message a plugin may send unasked is a `log` notification. A plugin exits when its stdin
+`denied`, `unsupported`, `sign_in` or `internal`; their message is shown to the user. What a plugin
+may send unasked are notifications: `log`, `changed` and `window` (below). A plugin exits when its stdin
 closes.
 
 A plugin whose files are behind a sign-in says `"signIn": true` in `supports`, and
@@ -250,7 +250,18 @@ minute: it answers the folders that aren't what they were since `cursor` (`below
 nor is anything under it), and the cursor for next time. Asked with no cursor, it answers
 the cursor for now and no changes. A plugin that can't go on from a cursor (too old) says
 everything changed: `{path: "/", below: true}`. noodleOS keeps the cursor across restarts.
-A plugin that doesn't say so is walked whole every six hours instead.
+A plugin that knows the moment something changes (it's told by its service) needn't wait
+to be asked: it sends the notification `changed {target}`, and noodleOS asks
+`changes/since` at once. A plugin that doesn't say `changes` is walked whole every six
+hours instead; so is a target `changes/since` answers `unsupported` for.
+
+Bytes are counted by the stream, if the plugin says `"window": true` in `supports` (the
+handshake's `initialize` has `window: true` when noodleOS counts too). Then each side may
+have 4 MiB of a stream on their way that the other hasn't taken, and waits to send more
+until told so: the taker sends the notification `window {stream, bytes}` as it takes them,
+a megabyte or so at a time. A slow download or upload then holds up only itself, never the
+frames of other requests behind it. A plugin that doesn't count is sent, and may send,
+bytes as fast as the pipe takes them.
 
 Every 10 seconds noodleOS sends `ping`, with no params, to see that the plugin still
 answers; a running program can be stuck. Any answer counts, an error for an unknown method

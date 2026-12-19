@@ -135,16 +135,16 @@ followWith run pace to followed = do
       wholeWalk :: IO ()
       wholeWalk = walkWith (\_ -> pure Nothing)
 
-      -- `steps` times: wait, then `step`; then the whole target again. For ever.
-      rounds :: Double -> Int -> IO () -> IO ()
-      rounds gap steps step = forever do
-        replicateM_ (max 1 steps) (sleep gap >> void (tryAny step))
+      -- `steps` times: pause, then `step`; then the whole target again. For ever.
+      rounds :: IO () -> Int -> IO () -> IO ()
+      rounds pause steps step = forever do
+        replicateM_ (max 1 steps) (pause >> void (tryAny step))
         wholeWalk
 
       every :: Double -> Double -> Int
       every period gap = ceiling (period / gap)
 
-      walking = wholeWalk >> rounds pace.walkEvery 1 (pure ())
+      walking = wholeWalk >> rounds (sleep pace.walkEvery) 1 (pure ())
 
   case followed.changes of
     NoSignal -> walking
@@ -160,7 +160,7 @@ followWith run pace to followed = do
           writeIORef validators map_empty
         else wholeWalk >> sleep pace.walkEvery
 
-    Since ask -> do
+    Since ask woken -> do
       -- Where the feed is, before the first walk: nothing between the two is
       -- missed. The cursor is kept once the walk is over, so a walk that was
       -- cut short is made again.
@@ -174,7 +174,11 @@ followWith run pace to followed = do
         Nothing    -> walking
         Just start -> do
           at <- newIORef start
-          rounds pace.askEvery (every pace.walkAnyway pace.askEvery) do
+          -- Until it's time to ask, or the source says there's something to
+          -- ask about (and then a moment more: what happens comes in bursts).
+          let pause = race_ (sleep pace.askEvery)
+                            ((run woken >> sleep pace.handOnEvery) `catchAny` \_ -> sleep pace.askEvery)
+          rounds pause (every pace.walkAnyway pace.askEvery) do
             (next, found) <- run . ask . Just =<< readIORef at
             run (traverse_ heed (set_toList (set_fromList found)) >> to.keep next)
             writeIORef at next
@@ -182,7 +186,7 @@ followWith run pace to followed = do
     Pushed subscribe -> do
       pushed <- newTVarIO []
       let told = run (subscribe (\change -> atomically (modifyTVar' pushed (change :))))
-          hear = wholeWalk >> rounds pace.handOnEvery (every pace.walkAnyway pace.handOnEvery) do
+          hear = wholeWalk >> rounds (sleep pace.handOnEvery) (every pace.walkAnyway pace.handOnEvery) do
             found <- atomically (swapTVar pushed [])
             unless (null found) (run (traverse_ heed (set_toList (set_fromList found))))
       -- Not being told (no more watches to be had, say) leaves walking.

@@ -306,7 +306,7 @@ spec = describe "Backend plugins" do
       env <- defaultEnv
       createDirectoryIfMissing True (dir </> "sub")
       Right t <- open env p dir
-      Since ask <- pure (targetChanges t :: ChangeSource NoodleOS)
+      Since ask _ <- pure (targetChanges t :: ChangeSource NoodleOS)
       (start, none) <- run env (ask Nothing)
       none `shouldBe` []
       threadDelay 20000

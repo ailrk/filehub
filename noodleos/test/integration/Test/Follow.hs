@@ -36,7 +36,10 @@ newWorld = World <$> newIORef (map_fromList [("/", ["/a", "/b"]), ("/a", ["/a/1"
 
 -- | Follow the world with this source for a while, doing `during` meanwhile.
 following :: World -> ChangeSource NoodleOS -> IO a -> IO a
-following w source during = do
+following = followingAt quick
+
+followingAt :: Pace -> World -> ChangeSource NoodleOS -> IO a -> IO a
+followingAt pace w source during = do
   env <- defaultEnv
   let run :: NoodleOS x -> IO x
       run m = runNoodleOS env m >>= either throwIO pure
@@ -51,7 +54,7 @@ following w source during = do
         , keep   = writeIORef w.kept . Just
         }
       it' = Followed { root = AbsPath "/", ls = \(AbsPath d) -> entries d, changes = source, reach = pure (Just True) }
-  withAsync (followWith run quick to it') \_ -> during
+  withAsync (followWith run pace to it') \_ -> during
 
 -- | The folders handed on since last asked, in order.
 handedOn :: World -> IO [FilePath]
@@ -59,6 +62,10 @@ handedOn w = reverse <$> atomicModifyIORef' w.seen ([],)
 
 moment :: IO ()
 moment = threadDelay 150000
+
+-- | A source that never says there's something to ask about.
+never :: NoodleOS ()
+never = liftIO (threadDelay maxBound)
 
 
 spec :: Spec
@@ -74,7 +81,7 @@ spec = describe "following a target" do
   it "walks once, then hands on only what a change feed names; the cursor is kept as it's read" do
     w    <- newWorld
     feed <- newIORef [[Dirty (AbsPath "/b")]]
-    let source = Since \case
+    let source = flip Since never \case
           Nothing -> pure ("c0", [])
           Just _  -> atomicModifyIORef' feed \case
             (next : later) -> (later, ("c1", next))
@@ -89,7 +96,7 @@ spec = describe "following a target" do
     w    <- newWorld
     writeIORef w.kept (Just "from-before")
     asked <- newIORef []
-    let source = Since \from -> do
+    let source = flip Since never \from -> do
           modifyIORef' asked (from :)
           pure ("c9", [ Dirty (AbsPath "/a") | from == Just "from-before" ])
     following w source do
@@ -102,12 +109,25 @@ spec = describe "following a target" do
     w <- newWorld
     writeIORef w.kept (Just "c")
     said <- newIORef False
-    let source = Since \_ -> do
+    let source = flip Since never \_ -> do
           first <- not <$> atomicModifyIORef' said (True,)
           pure ("c", [ Below (AbsPath "/") | first ])
     following w source do
       moment
       handedOn w `shouldReturn` ["/", "/a", "/b"]
+
+  it "asks a feed at once when the source says there's something to ask about" do
+    w    <- newWorld
+    writeIORef w.kept (Just "c")
+    wake <- newEmptyMVar
+    let source = Since (\_ -> pure ("c", [Dirty (AbsPath "/b")])) (takeMVar wake)
+        slow   = quick { askEvery = 3600, walkAnyway = 360000 }
+    followingAt slow w source do
+      moment
+      handedOn w `shouldReturn` []
+      putMVar wake ()
+      moment
+      handedOn w `shouldReturn` ["/b"]
 
   it "walks once, then hands on what's pushed, each folder once however often it's named" do
     w    <- newWorld

@@ -33,11 +33,11 @@ module NoodleOS.Sidecar.Client
 import NoodleOS.Prelude
 import Conduit (ConduitT, ResourceT, bracketP, yield, runConduitRes, (.|), awaitForever)
 import Control.Concurrent (MVar, forkIO, newMVar, threadDelay, withMVar)
-import Control.Concurrent.STM (TBQueue, TMVar, newTBQueueIO, newEmptyTMVarIO, readTBQueue, writeTBQueue, putTMVar, readTMVar, tryPutTMVar, orElse)
+import Control.Concurrent.STM (TBQueue, TMVar, check, newTBQueueIO, newEmptyTMVarIO, readTBQueue, writeTBQueue, putTMVar, readTMVar, tryPutTMVar, tryReadTMVar, orElse)
 import Data.Bifunctor (first)
 import UnliftIO.Exception (tryAny)
 import Data.Aeson ((.:), (.:?), (.=), Object, Value(..), object)
-import Data.Aeson.Types (Parser, parseEither, withObject)
+import Data.Aeson.Types (Parser, parseEither, parseMaybe, withObject)
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
@@ -90,6 +90,7 @@ data Plugin m = Plugin
   , log      :: Text -> IO ()
   , stopping :: TVar Bool
   , answered :: TVar (Maybe UTCTime)       -- ^ when it last answered the heartbeat
+  , nudged   :: TVar (Set Text)            -- ^ the targets it said changed (`changed`), not yet asked about
   }
 
 
@@ -100,6 +101,8 @@ data Connection = Connection
   , nextId     :: TVar Int
   , pending    :: TVar (Map Int (TMVar (Either RpcError Value)))
   , streams    :: TVar (Map Int (TBQueue (Maybe ByteString)))
+  , credits    :: TVar (Map Int Int)        -- ^ bytes that may still be sent on each stream going out (see `windows`)
+  , windows    :: TVar Bool                 -- ^ the plugin counts bytes by the stream (its handshake said so)
   , closed     :: TMVar ()                  -- ^ filled when the process is gone
   }
 
@@ -135,7 +138,8 @@ startPlugin manifestP logLine0 cfg = do
   stopVar <- newTVarIO False
   -- Once noodleOS is stopping, its logger may be gone: lines from a dying plugin go nowhere.
   let logLine t = readTVarIO stopVar >>= \stopping -> unless stopping (void (tryAny (logLine0 t)))
-  started <- spawn logLine cfg
+  nudgedVar <- newTVarIO set_empty
+  started <- spawn logLine nudgedVar cfg
   case started of
     Left e -> pure (Left e)
     Right c -> do
@@ -149,7 +153,7 @@ startPlugin manifestP logLine0 cfg = do
           answeredVar <- newTVarIO Nothing
           credentialsVar <- newTVarIO mempty
           let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, credentials = credentialsVar
-                              , log = logLine, stopping = stopVar, answered = answeredVar }
+                              , log = logLine, stopping = stopVar, answered = answeredVar, nudged = nudgedVar }
           _ <- forkIO (supervise plugin c)
           _ <- forkIO (heartbeat plugin)
           pure (Right plugin)
@@ -179,7 +183,7 @@ supervise plugin c = do
             Left e   -> plugin.log e >> restart (min 60 (backoff * 2))
 
     -- Start it, shake hands, reopen the targets it had.
-    reconnect = spawn plugin.log plugin.config >>= \case
+    reconnect = spawn plugin.log plugin.nudged plugin.config >>= \case
       Left e -> pure (Left e)
       Right c' -> plugin.shake c' >>= \case
         Left e -> stopConnection c' >> pure (Left e)
@@ -235,8 +239,8 @@ stopPlugin plugin = do
   readTVarIO plugin.conn >>= traverse_ stopConnection
 
 
-spawn :: (Text -> IO ()) -> PluginConfig -> IO (Either Text Connection)
-spawn logLine cfg = case cfg.command of
+spawn :: (Text -> IO ()) -> TVar (Set Text) -> PluginConfig -> IO (Either Text Connection)
+spawn logLine nudged cfg = case cfg.command of
   [] -> pure (Left [i|plugin "#{configName cfg}" has no command|])
   (prog : args) -> do
     -- Only the variables the config names, and PATH and HOME.
@@ -249,8 +253,9 @@ spawn logLine cfg = case cfg.command of
       Right (Just hin, Just hout, Just herr, ph) -> do
         hSetBinaryMode hin True
         hSetBinaryMode hout True
-        c <- Connection hin ph <$> newMVar () <*> newTVarIO 1 <*> newTVarIO mempty <*> newTVarIO mempty <*> newEmptyTMVarIO
-        _ <- forkIO (readLoop logLine cfg c hout `finally` closeConnection c)
+        c <- Connection hin ph <$> newMVar () <*> newTVarIO 1 <*> newTVarIO mempty <*> newTVarIO mempty
+                               <*> newTVarIO mempty <*> newTVarIO False <*> newEmptyTMVarIO
+        _ <- forkIO (readLoop logLine nudged cfg c hout `finally` closeConnection c)
         _ <- forkIO (stderrLoop logLine cfg herr)
         pure (Right c)
       Right _ -> pure (Left [i|plugin "#{configName cfg}": no pipes|])
@@ -258,7 +263,12 @@ spawn logLine cfg = case cfg.command of
 
 handshake :: (Object -> Parser m) -> Connection -> IO (Either Text m)
 handshake manifestP c = do
-  r <- timeout startTimeout (rawRequest c "initialize" (object [ "protocol" .= protocolVersion ]))
+  -- `window`: noodleOS counts bytes by the stream (NoodleOS.Sidecar.Protocol.streamWindow).
+  r <- timeout startTimeout (rawRequest c "initialize" (object [ "protocol" .= protocolVersion, "window" .= True ]))
+  atomically $ writeTVar c.windows case r of
+    Just (Right v) -> fromMaybe False $ parseMaybe (withObject "manifest" \o ->
+      o .:? "supports" >>= maybe (pure False) (withObject "supports" \so -> fromMaybe False <$> so .:? "window")) v
+    _              -> False
   pure case r of
     Nothing         -> Left "the plugin didn't answer the handshake"
     Just (Left e)   -> Left ("the plugin refused the handshake: " <> e.message)
@@ -292,8 +302,8 @@ backendManifest o = do
 ------------------------------------------------------------
 -- Reading
 
-readLoop :: (Text -> IO ()) -> PluginConfig -> Connection -> Handle -> IO ()
-readLoop logLine cfg c hout = go ""
+readLoop :: (Text -> IO ()) -> TVar (Set Text) -> PluginConfig -> Connection -> Handle -> IO ()
+readLoop logLine nudged cfg c hout = go ""
   where
     go buf = do
       chunk <- BS.hGetSome hout 65536
@@ -304,9 +314,12 @@ readLoop logLine cfg c hout = go ""
       Right (Just (frame, rest)) -> route frame >> drain rest
     route = \case
       DataFrame stream bytes -> do
-        -- Blocks while the reader of that stream is behind: the pipe pushes
-        -- back. Looked up in the same transaction, so a reader that goes away
-        -- (a cancelled download) lets go of this at once: its bytes are dropped.
+        -- A plugin that counts bytes by the stream never has more on its way
+        -- than the queue takes, so this doesn't wait. One that doesn't is
+        -- held here while the reader of that stream is behind: the pipe
+        -- pushes back, on everything it sends. Looked up in the same
+        -- transaction, so a reader that goes away (a cancelled download)
+        -- lets go of this at once: its bytes are dropped.
         atomically do
           mq <- Map.lookup stream <$> readTVar c.streams
           for_ mq \q -> writeTBQueue q (if BS.null bytes then Nothing else Just bytes)
@@ -317,6 +330,12 @@ readLoop logLine cfg c hout = go ""
           for_ (Map.lookup rid m) \v -> putTMVar v r
           writeTVar c.pending (Map.delete rid m)
         Right (Notification "log" v) -> logLine [i|[#{configName cfg}] #{logText v}|]
+        -- It took this much more of a stream noodleOS is sending.
+        Right (Notification "window" v) | Just (stream, bytes) <- parseMaybe (withObject "window" \o -> (,) <$> o .: "stream" <*> o .: "bytes") v ->
+          atomically (modifyTVar' c.credits (Map.adjust (+ bytes) stream))
+        -- Something changed in a target, it says: whoever follows the target asks what.
+        Right (Notification "changed" v) | Just target <- parseMaybe (withObject "changed" (.: "target")) v ->
+          atomically (modifyTVar' nudged (set_insert target))
         Right _ -> logLine [i|plugin "#{configName cfg}" sent a request; plugins only answer|]
     logText = \case
       String s -> txt_take 2000 s
@@ -343,6 +362,7 @@ closeConnection c = do
     writeTVar c.pending mempty
     ss <- readTVar c.streams
     for_ ss \q -> writeTBQueue q Nothing
+    writeTVar c.credits mempty
     void (tryPutTMVar c.closed ())
 
 
@@ -448,20 +468,29 @@ requestRead plugin method params =
     liftIO (send c (JsonFrame (encodeMessage (Request rid method (params rid)))))
     -- Data until the empty frame, then the answer. The answer may also come
     -- first: an error mid-stream ends the stream.
-    let loop = do
+    counted <- liftIO (readTVarIO c.windows)
+    let loop taken = do
           next <- liftIO (timeout streamIdleTimeout (atomically ((Left <$> readTBQueue q) `orElse` (Right <$> readTMVar v))))
           case next of
             Nothing              -> liftIO (noAnswer plugin method)
-            Just (Left (Just b)) -> yield b >> loop
+            Just (Left (Just b)) -> do
+              yield b
+              -- Taken (whoever is downstream asked for more): say so, a good piece at a time.
+              let taken' = taken + BS.length b
+              if counted && taken' >= windowStep
+                then liftIO (send c (JsonFrame (encodeMessage (Notification "window" (object [ "stream" .= rid, "bytes" .= taken' ]))))) >> loop 0
+                else loop taken'
             Just (Left Nothing)  -> liftIO (answer v)
             Just (Right r)       -> either (liftIO . failed plugin method) (const (pure ())) r
-    loop
+    loop (0 :: Int)
   where
     -- The stream is numbered by the request's id: unique on the connection.
     open = do
       c <- connection plugin
       (rid, v) <- register c
-      q <- newTBQueueIO 8
+      -- With a window, what's waiting is bounded in bytes, not frames.
+      counted <- readTVarIO c.windows
+      q <- newTBQueueIO (if counted then 65536 else 8)
       atomically (modifyTVar' c.streams (Map.insert rid q))
       pure (c, rid, v, q)
     close (c, rid, _, _) = atomically do
@@ -484,11 +513,22 @@ requestWrite plugin method params source = do
   sent <- tryAny $
     if plugin.manifest.supports.concurrent
       -- Frame by frame: other requests go out between an upload's frames.
+      -- Where the plugin counts bytes, no more than a window of them is on
+      -- its way untaken: a slow upload waits here, and holds up nothing else.
       then do
-        send c (JsonFrame (encodeMessage (Request rid method (params rid))))
-        runConduitRes $ source .| awaitForever \chunk ->
-          liftIO $ for_ (pieces chunk) \p -> send c (DataFrame rid p)
-        send c (DataFrame rid "")
+        counted <- readTVarIO c.windows
+        atomically (modifyTVar' c.credits (Map.insert rid streamWindow))
+        let room p = when counted do
+              granted <- timeout streamIdleTimeout $ atomically do
+                gone <- isJust <$> tryReadTMVar c.closed
+                left <- Map.findWithDefault 0 rid <$> readTVar c.credits
+                unless gone (check (left > 0) >> modifyTVar' c.credits (Map.insert rid (left - BS.length p)))
+              when (isNothing granted) (noAnswer plugin method)
+        (do send c (JsonFrame (encodeMessage (Request rid method (params rid))))
+            runConduitRes $ source .| awaitForever \chunk ->
+              liftIO $ for_ (pieces chunk) \p -> room p >> send c (DataFrame rid p)
+            send c (DataFrame rid ""))
+          `finally` atomically (modifyTVar' c.credits (Map.delete rid))
       -- All at once: a plugin that answers one request at a time reads the
       -- file's frames right after the request, and nothing else in between.
       else withMVar c.writeLock \_ -> do

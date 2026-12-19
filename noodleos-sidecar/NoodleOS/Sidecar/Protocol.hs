@@ -28,6 +28,8 @@ module NoodleOS.Sidecar.Protocol
   , encodeMessage
   , messageFromJSON
   , protocolVersion
+  , streamWindow
+  , windowStep
   ) where
 
 import Data.Aeson ((.=), (.:), (.:?), Value(..), object)
@@ -49,6 +51,13 @@ import Data.Text.Encoding.Error qualified as TE
 
 protocolVersion :: Int
 protocolVersion = 1
+
+
+-- | How many bytes of a stream may be on their way, sent and not yet taken
+-- by the other side; and how many are taken before saying so (`window`).
+streamWindow, windowStep :: Int
+streamWindow = 4 * 1024 * 1024
+windowStep   = 1024 * 1024
 
 
 ------------------------------------------------------------

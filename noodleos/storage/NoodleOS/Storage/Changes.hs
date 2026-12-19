@@ -31,7 +31,11 @@ data ChangeSource m
   -- change feed). Asked with Nothing: the cursor for now, and no changes.
   -- A feed that can't go on from the cursor it's given (too old) says
   -- everything changed: `Below` the target's root.
-  | Since (Maybe Cursor -> m (Cursor, [Change]))
+  --
+  -- It's asked every minute or so; and at once when the second action
+  -- returns, which a source that knows there's something to ask about uses
+  -- to say so (one that doesn't never returns).
+  | Since (Maybe Cursor -> m (Cursor, [Change])) (m ())
   -- | Told as it happens (a watched folder, a queue of a bucket's events):
   -- runs for as long as the target is followed, calling back with each change.
   | Pushed ((Change -> m ()) -> m ())
