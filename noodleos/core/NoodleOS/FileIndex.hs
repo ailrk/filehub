@@ -26,6 +26,7 @@ module NoodleOS.FileIndex
   ) where
 
 import NoodleOS.Prelude
+import GHC.Conc (getNumProcessors)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (QSem, newQSem)
 import Data.ClientPath (AbsPath(..))
@@ -45,7 +46,8 @@ import Web.HttpApiData (parseUrlPiece)
 
 data FileIndex = FileIndex
   { conn   :: MVar Connection   -- ^ one connection, used one call at a time
-    -- | Thumbnails being made at once: each holds an image whole in memory.
+    -- | Thumbnails being made at once: as many as there are cores, up to
+    -- eight (each holds an image whole in memory).
   , making :: QSem
     -- | How far the walk of each target is (NoodleOS.Freshness). In memory only.
   , status :: TVar (Map TargetId Status)
@@ -106,7 +108,8 @@ open file = do
   status <- newTVarIO $ map_fromList
     [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
-  making <- newQSem 4
+  -- One to a core (they're made in C, each on a thread of its own), up to eight.
+  making <- newQSem . max 2 . min 8 =<< getNumProcessors
   pure FileIndex { conn = lock, making, status }
 
 
