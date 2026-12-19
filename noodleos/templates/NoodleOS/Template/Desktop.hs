@@ -441,12 +441,15 @@ thumbnail file = do
 
 
 -- | A file's picture in the grid: its icon (Template.fileArt), with images
--- and videos shown as themselves. The URL names the file's version, so the
--- browser keeps the picture until the file changes.
+-- shown as a thumbnail of themselves (a small one, made by the server), and
+-- videos as themselves. The URL names the file's version, so the browser
+-- keeps the picture until the file changes.
 previewElement :: ClientPath -> FileInfo -> TargetId -> Html ()
 previewElement (ClientPath cp) file targetId =
   div_ [ class_ "thumbnail-preview " ] do
-    Template.fileArt (Just ("/serve?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId <> "&v=" <> txt_pack (File.version file))) file
+    Template.fileArt (Just (from <> "?file=" <> txt_pack cp <> "&target=" <> Target.toText targetId <> "&v=" <> txt_pack (File.version file))) file
+  where
+    from = if "image/" `bs_isPrefixOf` file.mimetype then "/thumbnail" else "/serve"
 
 
 sortBtn :: Template (Html ())

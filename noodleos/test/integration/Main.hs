@@ -42,5 +42,6 @@ main = hspecWith
     Test.State.spec
     Test.FileIndex.spec
     Test.FileIndex.locations
+    Test.FileIndex.thumbnails
     Test.Follow.spec
     Test.Access.spec

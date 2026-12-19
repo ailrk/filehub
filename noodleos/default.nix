@@ -1,4 +1,4 @@
-{ mkDerivation, aeson, base
+{ mkDerivation, aeson, base, JuicyPixels
 , base64-bytestring, bcrypt, binary, breakpoint, bytestring
 , case-insensitive, conduit, conduit-extra, containers, cookie
 , criterion, cryptohash-sha256, cryptonite, deepseq, directory
@@ -21,7 +21,7 @@ mkDerivation {
   isExecutable = true;
   enableSeparateDataOutput = true;
   libraryHaskellDepends = [
-    aeson base
+    aeson base JuicyPixels
     base64-bytestring
     bcrypt binary breakpoint bytestring case-insensitive conduit
     conduit-extra containers cookie cryptohash-sha256 cryptonite
@@ -39,6 +39,7 @@ mkDerivation {
     aeson base breakpoint bytestring text
   ];
   testHaskellDepends = [
+    JuicyPixels
     aeson base breakpoint bytestring conduit containers directory
     filepath hspec hspec-wai http-api-data http-client-tls http-types
     jwt log-base lucid network-uri noodleos-sidecar process QuickCheck

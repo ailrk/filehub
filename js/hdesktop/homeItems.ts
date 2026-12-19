@@ -108,7 +108,7 @@ function art(item: Item, pictures: boolean): HTMLElement {
       return fileArt({
         name: basename(link.path), mime: link.mime, isDir: isFolder(link),
         thumbnail: pictures
-          ? '/serve?file=' + encodeURIComponent(link.clientPath) + '&target=' + encodeURIComponent(link.targetId)
+          ? (link.mime.startsWith('image/') ? '/thumbnail' : '/serve') + '?file=' + encodeURIComponent(link.clientPath) + '&target=' + encodeURIComponent(link.targetId)
           : undefined,
       });
     }

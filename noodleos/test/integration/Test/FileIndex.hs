@@ -1,6 +1,7 @@
+{-# LANGUAGE LambdaCase #-}
 -- | The index of file names (NoodleOS.FileIndex): what a folder holds is
 -- kept, searched by name, and gone when the folder no longer holds it.
-module Test.FileIndex (spec, locations) where
+module Test.FileIndex (spec, locations, thumbnails) where
 
 import NoodleOS.Prelude
 import Data.ClientPath (AbsPath(..))
@@ -15,6 +16,13 @@ import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Target.Types qualified as Target
 import System.Directory (createDirectoryIfMissing, removePathForcibly)
+import Codec.Picture (DynamicImage(..), Image(..), PixelRGB8(..), PixelRGBA8(..), PixelYCbCr8, decodeImage, dynamicMap, encodePng, generateImage)
+import Codec.Picture.Jpg (encodeJpegAtQualityWithMetadata)
+import Codec.Picture.Metadata qualified as Metadata
+import Codec.Picture.Metadata.Exif (ExifData(..), ExifTag(..))
+import Codec.Picture.Types (convertImage)
+import NoodleOS.Thumbnail (Thumbnail(..))
+import NoodleOS.Thumbnail qualified as Thumbnail
 import Test.Hspec
 import UnliftIO.Concurrent (threadDelay)
 import Util.Env (defaultEnv, root, target, tid)
@@ -106,3 +114,53 @@ locations = describe "a location" do
     Location.parent (at "Docs/Deep") `shouldBe` Just (at "Docs")
     Location.parent (at "Docs")      `shouldBe` Just (at "")
     Location.parent (at "")          `shouldBe` Nothing
+
+
+-- | NoodleOS.Thumbnail, and where thumbnails are kept (NoodleOS.FileIndex).
+thumbnails :: Spec
+thumbnails = describe "a thumbnail" do
+  let photo w h = generateImage (\x y -> PixelRGB8 (fromIntegral (x `mod` 256)) (fromIntegral (y `mod` 256)) 120) w h
+      jpeg about w h = lBS_toStrict (encodeJpegAtQualityWithMetadata 90 about (convertImage (photo w h) :: Image PixelYCbCr8))
+      plain = jpeg mempty
+      sizeOf t = either (const (0, 0)) (dynamicMap (\i -> (imageWidth i, imageHeight i))) (decodeImage t.bytes)
+
+  it "is the picture, no larger than a thumbnail on its longer side" do
+    Just t <- pure (Thumbnail.make (plain 2000 1000))
+    (t.mime, sizeOf t) `shouldBe` ("image/jpeg", (256, 128))
+    -- Far smaller than what it's of.
+    (bs_length t.bytes < bs_length (plain 2000 1000) `div` 10) `shouldBe` True
+
+  it "leaves a small picture its size, and a see-through one see-through" do
+    Just small <- pure (Thumbnail.make (plain 100 60))
+    sizeOf small `shouldBe` (100, 60)
+    let glass = lBS_toStrict (encodePng (generateImage (\x _ -> PixelRGBA8 255 0 0 (fromIntegral (x `mod` 256))) 600 300))
+    Just t <- pure (Thumbnail.make glass)
+    (t.mime, sizeOf t) `shouldBe` ("image/png", (256, 128))
+    either (const False) (\case { ImageRGBA8 _ -> True; _ -> False }) (decodeImage t.bytes) `shouldBe` True
+
+  it "is the way up the photo says it was taken" do
+    let turned = Metadata.insert (Metadata.Exif TagOrientation) (ExifShort 6) mempty
+    Just t <- pure (Thumbnail.make (jpeg turned 400 200))
+    sizeOf t `shouldBe` (128, 256)
+
+  it "isn't made of what isn't an image" do
+    isNothing (Thumbnail.make "not a picture at all") `shouldBe` True
+    Thumbnail.canMake "image/jpeg" `shouldBe` True
+    Thumbnail.canMake "image/webp" `shouldBe` False
+
+  it "is kept for the version of the file it was made of, and let go of when the file changes or goes" do
+    idx <- FileIndex.open ":memory:"
+    let photos fs = FileIndex.replaceFolder idx (at "") fs
+        kept p    = fmap fst <$> FileIndex.thumbnailOf idx (at p) "v1"
+    _ <- photos [file "a.jpg", file "b.jpg"]
+    FileIndex.keepThumbnail idx (at "a.jpg") "v1" "image/jpeg" "aaa"
+    FileIndex.keepThumbnail idx (at "b.jpg") "v1" "image/jpeg" "bbb"
+    kept "a.jpg" `shouldReturn` Just "image/jpeg"
+    FileIndex.thumbnailOf idx (at "a.jpg") "v2" `shouldReturn` Nothing
+    -- Listed again, the same: both stay.
+    _ <- photos [file "a.jpg", file "b.jpg"]
+    kept "a.jpg" `shouldReturn` Just "image/jpeg"
+    -- a.jpg is another file now (its size changed), b.jpg is gone.
+    _ <- photos [(file "a.jpg") { size = Just 99 }]
+    kept "a.jpg" `shouldReturn` Nothing
+    kept "b.jpg" `shouldReturn` Nothing

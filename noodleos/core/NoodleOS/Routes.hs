@@ -591,6 +591,15 @@ data Api mode = Api
                           :> Raw
 
 
+  -- A small picture of an image, for the grid (NoodleOS.Server.File.thumbnail).
+  , thumbnail             :: mode
+                          :- "thumbnail"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> AuthProtect "rate-limit-download"
+                          :> Raw
+
+
   , toggleSidebar         :: mode
                           :- "sidebar"
                           :> "toggle"

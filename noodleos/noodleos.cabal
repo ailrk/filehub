@@ -257,6 +257,7 @@ library noodleos-core
   build-depends:          noodleos:noodleos-prelude,
                           unix,
                           sqlite-simple,
+                          JuicyPixels,
                           uuid,
                           hashable,
                           unliftio,
@@ -305,6 +306,7 @@ library noodleos-core
                           NoodleOS.Store.SQLite
                           NoodleOS.FileIndex
                           NoodleOS.Freshness
+                          NoodleOS.Thumbnail
                           NoodleOS.Display
                           NoodleOS.Env
                           NoodleOS.Routes.Guard
@@ -459,6 +461,7 @@ test-suite noodleos_test_integration
                           Test.Access
                           Util.Env
   build-depends:          lucid
+                        , JuicyPixels
                         , conduit
                         , bytestring
                         , containers

@@ -21,10 +21,13 @@ module NoodleOS.FileIndex
   , keepCursor
   , keepOnly
   , search
+  , thumbnailOf
+  , keepThumbnail
   ) where
 
 import NoodleOS.Prelude
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
+import Control.Concurrent.QSem (QSem, newQSem)
 import Data.ClientPath (AbsPath(..))
 import Data.File (File(..), FileInfo, FileType(..))
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
@@ -42,6 +45,8 @@ import Web.HttpApiData (parseUrlPiece)
 
 data FileIndex = FileIndex
   { conn   :: MVar Connection   -- ^ one connection, used one call at a time
+    -- | Thumbnails being made at once: each holds an image whole in memory.
+  , making :: QSem
     -- | How far the walk of each target is (NoodleOS.Freshness). In memory only.
   , status :: TVar (Map TargetId Status)
   }
@@ -68,7 +73,7 @@ data Entry = Entry
 -- | The table's shape. An index file of another shape is emptied and made
 -- again: it's only a copy.
 shape :: Int
-shape = 2
+shape = 3
 
 
 -- | Open (or make) the index at a path; ":memory:" keeps it in memory.
@@ -89,6 +94,10 @@ open file = do
     Sqlite.execute_ conn "CREATE TABLE files (target TEXT NOT NULL, path TEXT NOT NULL, parent TEXT NOT NULL, name TEXT NOT NULL, folded TEXT NOT NULL, dir INTEGER NOT NULL, mime TEXT NOT NULL, size INTEGER, modified INTEGER, PRIMARY KEY (target, path))"
     Sqlite.execute_ conn "CREATE INDEX files_parent ON files (target, parent)"
     Sqlite.execute_ conn "CREATE INDEX files_folded ON files (folded)"
+    -- A file's thumbnail (NoodleOS.Thumbnail), as of a version of the file
+    -- ("mtime-size"). No bytes: one was tried for, and can't be made.
+    Sqlite.execute_ conn "DROP TABLE IF EXISTS thumbnails"
+    Sqlite.execute_ conn "CREATE TABLE thumbnails (target TEXT NOT NULL, path TEXT NOT NULL, version TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL, made INTEGER NOT NULL, PRIMARY KEY (target, path))"
     Sqlite.execute_ conn "DROP TABLE IF EXISTS targets"
     Sqlite.execute_ conn "CREATE TABLE targets (target TEXT PRIMARY KEY, walked INTEGER, cursor TEXT)"
     Sqlite.execute_ conn (Query ("PRAGMA user_version = " <> txt_pack (show shape)))
@@ -97,7 +106,8 @@ open file = do
   status <- newTVarIO $ map_fromList
     [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
-  pure FileIndex { conn = lock, status }
+  making <- newQSem 2
+  pure FileIndex { conn = lock, making, status }
 
 
 -- | What a folder holds now. What it held and no longer does goes, with
@@ -110,24 +120,28 @@ replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
       now = map_fromList [ (plain f.path, f) | f <- files, plain f.path /= parent ]
   for_ (map_toList was) \(p, (wasDir, _, _)) -> do
     let stillDir = maybe False (\f -> f.content == Dir) (map_lookup p now)
-    unless (map_member p now) $
+    unless (map_member p now) do
       Sqlite.execute c "DELETE FROM files WHERE target = ? AND path = ?" (t, p)
+      Sqlite.execute c "DELETE FROM thumbnails WHERE target = ? AND path = ?" (t, p)
     -- Everything under a folder that's gone: the paths from "p/" up to "p0" ('0' follows '/').
-    when (wasDir && not stillDir) $
+    when (wasDir && not stillDir) do
       Sqlite.execute c "DELETE FROM files WHERE target = ? AND path >= ? AND path < ?" (t, p <> "/", p <> "0")
+      Sqlite.execute c "DELETE FROM thumbnails WHERE target = ? AND path >= ? AND path < ?" (t, p <> "/", p <> "0")
   let fresh = [ (p, f, entry) | (p, f) <- map_toList now
               , let entry = (f.content == Dir, fromIntegral <$> f.size, posix <$> f.mtime)
               , map_lookup p was /= Just entry ]
   for_ fresh \(p, f, (isDir, size, mtime)) -> do
     let name = txt_pack (takeFileName (txt_unpack p))
+    -- It's not the file its thumbnail was made of.
+    when (map_member p was) $
+      Sqlite.execute c "DELETE FROM thumbnails WHERE target = ? AND path = ?" (t, p)
     Sqlite.execute c "INSERT OR REPLACE INTO files (target, path, parent, name, folded, dir, mime, size, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       (t, p, parent, name, txt_toLower name, isDir, txt_decode f.mimetype, size, mtime)
   pure (not (null fresh) || any (`map_notMember` now) (map_keys was))
   where
     t      = toText (Location.targetOf at)
     parent = plain (Location.pathOf at)
-    -- A path as it's kept: no slash at its end (the root, "/", is "").
-    plain (AbsPath p) = txt_pack (reverse (dropWhile (== '/') (reverse p)))
+    plain = plainPath
     posix = truncate . utcTimeToPOSIXSeconds :: UTCTime -> Int
 
 
@@ -162,6 +176,7 @@ keepOnly idx tids = withMVar idx.conn \c -> do
   for_ [ t | Only t <- has, t `notElem` map toText tids ] \t -> do
     Sqlite.execute c "DELETE FROM files WHERE target = ?" (Only (t :: Text))
     Sqlite.execute c "DELETE FROM targets WHERE target = ?" (Only t)
+    Sqlite.execute c "DELETE FROM thumbnails WHERE target = ?" (Only t)
 
 
 -- | The files in these targets whose name has every one of the words in it
@@ -186,3 +201,35 @@ search idx tids ws@(first : _) limit = withMVar idx.conn \c -> do
           <> [ SQLText (literal first <> "%"), SQLInteger (fromIntegral limit) ]
     -- The word itself: LIKE's own characters stand for themselves.
     literal = txt_toLower . txt_replace "%" "\\%" . txt_replace "_" "\\_" . txt_replace "\\" "\\\\"
+
+
+-- | How many thumbnails are kept: past that, the oldest go.
+thumbnailsAtMost :: Int
+thumbnailsAtMost = 200000
+
+
+-- | The thumbnail kept of a file, if it's of this version of it: its type
+-- and bytes (no bytes: one can't be made of this file).
+thumbnailOf :: FileIndex -> Location -> Text -> IO (Maybe (Text, ByteString))
+thumbnailOf idx at version = withMVar idx.conn \c -> do
+  rows <- Sqlite.query c "SELECT mime, bytes FROM thumbnails WHERE target = ? AND path = ? AND version = ?"
+            (toText (Location.targetOf at), plainPath (Location.pathOf at), version)
+  pure (listToMaybe rows)
+
+
+-- | Keep a file's thumbnail, in place of any it had. Now and then, where
+-- there are more than `thumbnailsAtMost`, the oldest tenth are let go of.
+keepThumbnail :: FileIndex -> Location -> Text -> Text -> ByteString -> IO ()
+keepThumbnail idx at version mime bytes = withMVar idx.conn \c -> do
+  now <- truncate . utcTimeToPOSIXSeconds <$> time_now :: IO Int
+  Sqlite.execute c "INSERT OR REPLACE INTO thumbnails (target, path, version, mime, bytes, made) VALUES (?, ?, ?, ?, ?, ?)"
+    (toText (Location.targetOf at), plainPath (Location.pathOf at), version, mime, bytes, now)
+  when (now `mod` 97 == 0) do
+    [Only kept] <- Sqlite.query_ c "SELECT COUNT(*) FROM thumbnails" :: IO [Only Int]
+    when (kept > thumbnailsAtMost) $
+      Sqlite.execute c "DELETE FROM thumbnails WHERE rowid IN (SELECT rowid FROM thumbnails ORDER BY made LIMIT ?)" (Only (kept `div` 10))
+
+
+-- | A path as it's kept: no slash at its end (the root, "/", is "").
+plainPath :: AbsPath -> Text
+plainPath (AbsPath p) = txt_pack (reverse (dropWhile (== '/') (reverse p)))

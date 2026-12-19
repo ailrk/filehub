@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE MultiWayIf #-}
 module NoodleOS.Server.File
@@ -16,6 +17,7 @@ module NoodleOS.Server.File
   , download
   , upload
   , serve
+  , thumbnail
   ) where
 
 import NoodleOS.Prelude
@@ -45,13 +47,20 @@ import Network.URI.Encode qualified as URI.Encode
 import NoodleOS.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
 import NoodleOS.Storage qualified as Storage
 import NoodleOS.Access (Right(Write), allows, denied)
-import NoodleOS.Target.Types (TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId)
+import NoodleOS.FileIndex (FileIndex(..))
+import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Location qualified as Location
+import NoodleOS.Thumbnail (Thumbnail(..))
+import NoodleOS.Thumbnail qualified as Thumbnail
+import Control.Concurrent.QSem (signalQSem, waitQSem)
+import UnliftIO.Exception (bracket_, evaluate, tryAny)
 import NoodleOS.Sort qualified as Sort
 import NoodleOS.Types ( NewFile(..) , NewFolder(..), UpdatedFile(..) , UpdatedFile(..) , NoodleOSEvent (..), RenameFile (..), MoveFile (..), Env(..))
 import Lucid hiding (for_)
 import Network.HTTP.Types (ByteRange(..), parseByteRanges, status304)
-import Network.HTTP.Types.Status (status404, status206, status200, status416, mkStatus)
-import Network.Wai (Request(..), responseLBS, responseStream)
+import Network.HTTP.Types.Status (status302, status206, status200, status416, mkStatus)
+import Network.Wai (Request(..), Response, responseLBS, responseStream)
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers  , addHeader, Tagged (..), Application, ServerError (..), FromHttpApiData (..), err404)
 import Servant.Multipart (MultipartData(..), Mem, FileData(..))
@@ -377,55 +386,100 @@ upload sessionId _ _ _ mTargetId multipart = withTask sessionId \task -> do
   pure (work, htmx)
 
 
+-- | The file a request names (`file`), in the target it names, with that
+-- target's storage as this session may use it.
+--
+-- The target: the query parameter (<img src> and window.open can't send
+-- headers), else the X-NoodleOS-TargetId header (fetch). Never a default: a
+-- request without either has no way of saying which target it means.
+requested :: Env -> SessionId -> Request -> IO (Either NoodleOSError (AnyTarget, FileInfo, Storage NoodleOS))
+requested env sessionId req = runNoodleOS env do
+  let query   = queryString req
+      mFile   = join (lookup "file" query)
+      mTarget = join (lookup "target" query) <|> lookup "X-NoodleOS-TargetId" (requestHeaders req)
+  target <- do
+    tid <- case mTarget of
+      Nothing  -> throwIO (NoodleOSError InvalidPath "no target: give ?target= or X-NoodleOS-TargetId")
+      Just raw -> either (\_ -> throwIO (NoodleOSError InvalidPath "invalid storage")) pure
+                    (parseUrlPiece @TargetId (txt_decode raw))
+    targets <- readTVarIO env.targets
+    maybe (throwIO (NoodleOSError InvalidPath "unknown storage")) pure (lookup tid targets)
+  storage <- makeStorageForTarget sessionId target
+  clientPath <- do
+    text <- txt_decode <$> withQueryParam mFile
+    case parseUrlPiece @ClientPath text of
+      Right c  -> pure c
+      Left err -> throwIO do HTTPError err404 { errBody = [i|#{err}|] }
+  path <- fromClientPathChecked (targetRoot target) clientPath
+  file <- storage.get path
+  pure (target, file, storage)
+
+
+-- | An error, as a raw handler answers it: with the error's own status (400
+-- for a refused path, say), not a 500.
+answerError :: NoodleOSError -> Response
+answerError err =
+  let e = toServerError err
+  in responseLBS (mkStatus e.errHTTPCode (bs_packChars e.errReasonPhrase)) [] e.errBody
+
+
+-- | A small picture of an image (NoodleOS.Thumbnail), for the grid: made the
+-- first time it's asked for, kept beside the index of names, and made again
+-- only when the file is another version. Where none can be made (a type
+-- that isn't read, an image too large to), the browser is sent to the file
+-- itself, as before there were thumbnails.
+--
+-- Takes what `serve` takes (`file`, `target`, and `v`, the file's version,
+-- which lets the browser keep the picture until the file changes).
+thumbnail :: Env -> SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Tagged NoodleOS Application
+thumbnail env sessionId _ _ = Tagged $ \req respond -> do
+  let itself = respond (responseLBS status302 [ ("Location", "/serve" <> rawQueryString req) ] "")
+      kept mime bytes
+        | bs_null bytes = itself
+        | otherwise     = respond $ responseLBS status200
+            [ ("Content-Type", txt_encode mime)
+            , ("Cache-Control", if isJust (lookup "v" (queryString req)) then "private, max-age=31536000, immutable" else "private, max-age=60")
+            ] (lBS_fromStrict bytes)
+  requested env sessionId req >>= \case
+    Left err -> respond (answerError err)
+    Right (target, file, storage) -> case Location.inside target file.path of
+      Just at | Thumbnail.canMake file.mimetype, maybe False (<= Thumbnail.sourceAtMost) file.size -> do
+        let version = txt_pack (File.version file)
+        FileIndex.thumbnailOf env.fileIndex at version >>= \case
+          Just (mime, bytes) -> kept mime bytes
+          Nothing -> do
+            -- A few at a time: each holds an image whole in memory. One that
+            -- can't be made is kept as that (no bytes), not to be tried again.
+            made <- bracket_ (waitQSem env.fileIndex.making) (signalQSem env.fileIndex.making) $ tryAny do
+              source <- runNoodleOS env (storage.readStream file Nothing Nothing) >>= either throwIO pure
+              bytes  <- lBS_toStrict <$> runResourceT (runConduit (source .| Conduit.sinkLazy))
+              evaluate (force' (Thumbnail.make bytes))
+            let (mime, bytes) = case made of
+                  Right (Just t) -> (t.mime, t.bytes)
+                  _              -> ("", "")
+            _ <- tryAny (FileIndex.keepThumbnail env.fileIndex at version mime bytes)
+            kept mime bytes
+      _ -> itself
+  where
+    -- The bytes, made now: not when they're sent.
+    force' = fmap (\t -> t.bytes `seq` t)
+
+
 serve :: Env -> SessionId -> ConfirmLogin -> ConfirmRateLimitDownload -> Tagged NoodleOS Application
 serve env sessionId _ _ = Tagged $ \req respond -> do
   let query = queryString req
-  let mFile = join $ lookup "file" query
-  -- The target: the query parameter (<img src> and window.open can't send
-  -- headers), else the X-NoodleOS-TargetId header (fetch). Never a default:
-  -- a request without either has no way of saying which target it means.
-  let mTarget = join (lookup "target" query) <|> lookup "X-NoodleOS-TargetId" (requestHeaders req)
+  res <- requested env sessionId req
 
-  -- Lookup the file
-  res <- runNoodleOS env do
-    (root, storage) <- do
-      tid <- case mTarget of
-        Nothing  -> throwIO (NoodleOSError InvalidPath "no target: give ?target= or X-NoodleOS-TargetId")
-        Just raw -> either (\_ -> throwIO (NoodleOSError InvalidPath "invalid storage")) pure
-                      (parseUrlPiece @TargetId (txt_decode raw))
-      targets <- readTVarIO env.targets
-      case lookup tid targets of
-        Nothing     -> throwIO (NoodleOSError InvalidPath "unknown storage")
-        Just target -> do
-          s <- makeStorageForTarget sessionId target
-          pure (targetRoot target, s)
-
-    clientPath <- do
-      text <- txt_decode <$> withQueryParam mFile
-      case parseUrlPiece @ClientPath text of
-        Right c  -> pure c
-        Left err -> throwIO do HTTPError err404 { errBody = [i|#{err}|] }
-
-    path <- fromClientPathChecked root clientPath
-
-    file <- storage.get path
-    pure (Just (file, storage))
-
-  -- A raw handler: answer with the error's own status (e.g. 400 for a refused
-  -- path) instead of letting it become a 500.
-  let respondError err = do
-        let e = toServerError err
-        respond $ responseLBS (mkStatus e.errHTTPCode (bs_packChars e.errReasonPhrase)) [] e.errBody
+  let respondError = respond . answerError
 
   case res of
-    Left err                         -> respondError err
-    Right Nothing                    -> respond $ responseLBS status404 [] "File not found"
-    Right (Just (fileInfo, _)) | Just size <- fileInfo.size, Unsatisfiable <- requestedRange req size ->
+    Left err -> respondError err
+    Right (_, fileInfo, _) | Just size <- fileInfo.size, Unsatisfiable <- requestedRange req size ->
       respond $ responseLBS status416
         [ ("Content-Range", bs_packChars (printf "bytes */%d" size))
         , ("Accept-Ranges", "bytes")
         ] ""
-    Right (Just (fileInfo, storage)) -> do
+    Right (_, fileInfo, storage) -> do
       let fileSize = fromMaybe 0 fileInfo.size
 
           etag = bs_packChars ("\"" <> File.version fileInfo <> "\"")

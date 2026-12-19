@@ -136,6 +136,7 @@ server env = Api
   , themeCss              = NoodleOS.Server.Static.themeCss
   , themeBoot             = NoodleOS.Server.Static.themeBoot
   , serve                 = NoodleOS.Server.File.serve env
+  , thumbnail             = NoodleOS.Server.File.thumbnail env
   , toggleSidebar         = NoodleOS.Server.UI.toggleSidebar
   , sidebarUsage          = \sessionId _ mTargetId ->
                               withQueryParam mTargetId >>= sidebarUsage sessionId
