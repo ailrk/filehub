@@ -6,6 +6,7 @@ export const defaultI18n = {
     readOnly: false,
     noLogin: false,
     admin: false,
+    locale: 'en',
     confirm_logout: 'Log out?',
     workspaceDoc: '',
     room: null,
@@ -45,4 +46,17 @@ export const defaultI18n = {
 };
 export function i18n() {
     return { ...defaultI18n, ...(window.noodleosI18n ?? {}) };
+}
+/**
+ * A piece of the interface's text, in the person's language. The text is
+ * written in English where it's used, and looked up by what it says (the
+ * server sends the page its language's translations: data/messages); a
+ * language that doesn't have it shows the English. What's in braces is
+ * filled in: tr('Delete {name}?', { name }).
+ */
+export function tr(english, fill) {
+    let said = window.noodleosMessages?.[english] ?? english;
+    for (const [name, value] of Object.entries(fill ?? {}))
+        said = said.split(`{${name}}`).join(String(value));
+    return said;
 }

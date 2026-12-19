@@ -1,10 +1,13 @@
 {-# LANGUAGE MultiWayIf #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE AllowAmbiguousTypes #-}
 module NoodleOS.Server.Util
   ( withQueryParam
   , badRequest
   , throttle
   , contentDisposition
+  , inLanguageOf
+  , inDefaultLanguage
   )
   where
 
@@ -15,6 +18,10 @@ import Text.Printf (printf)
 import Prelude hiding (readFile)
 import Servant.Server (err400, errBody)
 import NoodleOS.Monad (NoodleOS)
+import Control.Monad.Reader (ask)
+import NoodleOS.Env (Env(..))
+import NoodleOS.Session (SessionId, Session(..), withSession)
+import NoodleOS.Template.Say (Saying, saying)
 
 
 -- | Refuse a request for what's wrong with it, said in words the user is shown.
@@ -63,3 +70,19 @@ contentDisposition kind name =
     isAttrChar w = let c = toEnum (fromIntegral w) :: Char
                     in w < 128 && (isAsciiUpper c || isAsciiLower c || isDigit c || c `elem` ("!#$&+-.^_`|~" :: String))
 
+
+-- | Something drawn outside a page's template (a part of Settings, a
+-- dialog), in the language of the session's person (NoodleOS.Template.Say).
+inLanguageOf :: SessionId -> (Saying => a) -> NoodleOS a
+inLanguageOf sessionId drawn = do
+  locale <- withSession sessionId (pure . (.locale))
+  pure (saying locale drawn)
+
+
+-- | Something drawn for whoever has no session to say their language (a
+-- share link's visitor): in the language sessions start in.
+inDefaultLanguage :: (Saying => a) -> NoodleOS a
+inDefaultLanguage drawn = do
+  env    <- ask
+  locale <- readTVarIO env.locale
+  pure (saying locale drawn)

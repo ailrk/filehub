@@ -6,6 +6,7 @@
  * that passes is added like code typed into "Add plugin", under the file's
  * name (the server's form: NoodleOS.Server.Settings).
  */
+import { tr } from '../i18n.js';
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
 const ZONE = '[data-plugin-drop]';
@@ -44,7 +45,7 @@ const mark = (e, over) => zoneOf(e)?.classList.toggle('is-over', over);
 export function problemWith(source) {
     const fh = window.noodleos;
     if (!fh)
-        return 'Plugins are not available on this page.';
+        return tr('Plugins are not available on this page.');
     const registered = [];
     const real = fh.registerPlugin;
     fh.registerPlugin = def => { registered.push(def); };
@@ -52,13 +53,13 @@ export function problemWith(source) {
         new Function(source)();
     }
     catch (e) {
-        return `it doesn't run: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
+        return tr("it doesn't run: {why}", { why: e instanceof Error ? `${e.name}: ${e.message}` : String(e) });
     }
     finally {
         fh.registerPlugin = real;
     }
     if (registered.length === 0)
-        return 'it registers no plugin (it never calls window.noodleos.registerPlugin)';
+        return tr('it registers no plugin (it never calls window.noodleos.registerPlugin)');
     return registered.map(PluginLog.checkDef).find(Boolean) ?? null;
 }
 async function install(files) {
@@ -69,14 +70,14 @@ async function install(files) {
     if (out)
         out.innerHTML = results.map(r => r.problem
             ? `<div class="plugin-drop-line is-refused"><i class="bx bx-error-circle"></i>${esc(r.name)}: ${esc(r.problem)}</div>`
-            : `<div class="plugin-drop-line"><i class="bx bx-check-circle"></i>${esc(r.name)} installed</div>`).join('');
+            : `<div class="plugin-drop-line"><i class="bx bx-check-circle"></i>${tr('{name} installed', { name: esc(r.name) })}</div>`).join('');
 }
 /** Try one file and add it; the reason if it wasn't. */
 async function installOne(file) {
     if (!/\.m?js$/i.test(file.name))
-        return 'not a JavaScript file (.js)';
+        return tr('not a JavaScript file (.js)');
     if (file.size > MOST_BYTES)
-        return 'too long for a plugin (1 MB at most)';
+        return tr('too long for a plugin (1 MB at most)');
     const source = await file.text();
     const problem = problemWith(source);
     if (problem)

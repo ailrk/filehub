@@ -6,6 +6,7 @@
  * server draws for those added in Settings are filled in. The search, and
  * opening a row, are here too.
  */
+import { tr } from '../i18n.js';
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
 import * as Workspace from './workspace.js';
@@ -40,18 +41,18 @@ function addsOf(d) {
     if (d.node) {
         const ins = (d.node.inputs ?? []).map(i => i.name + (i.types?.length ? ` (${i.types.join(' | ')})` : i.accepts?.length ? ` (${i.accepts.join(' | ')})` : '')).join(', ');
         const out = d.node.output ? (d.node.output.type ?? d.node.output.produces ?? 'any') : '';
-        add('bx-network-chart', `Node: ${ins || 'no inputs'}${out ? ` → ${out}` : ''}`, 'a window you connect to other nodes with cables');
+        add('bx-network-chart', tr('Node: {inputs}', { inputs: (ins || tr('no inputs')) + (out ? ` → ${out}` : '') }), tr('a window you connect to other nodes with cables'));
     }
     if (d.desktop)
-        add('bx-grid-alt', `Desktop: ${d.desktop.label ?? d.name}`, 'an icon on the Home desktop');
+        add('bx-grid-alt', tr('Desktop: {name}', { name: d.desktop.label ?? d.name }), tr('an icon on the Home desktop'));
     for (const e of d.contextMenu ?? [])
-        add('bx-menu', `Menu: ${e.label ?? d.name}`, e.mime ? `on ${e.mime} files` : 'on an empty spot');
+        add('bx-menu', tr('Menu: {name}', { name: e.label ?? d.name }), e.mime ? tr('on {type} files', { type: e.mime }) : tr('on an empty spot'));
     for (const e of d.toolbar ?? [])
-        add('bx-dock-top', `Toolbar: ${e.label ?? d.name}`, `for ${e.mime} files`);
+        add('bx-dock-top', tr('Toolbar: {name}', { name: e.label ?? d.name }), tr('for {type} files', { type: e.mime }));
     for (const e of d.viewer ?? [])
-        add('bx-show', `Opens ${e.mime}`, 'replaces the viewer for these files');
+        add('bx-show', tr('Opens {what}', { what: e.mime }), tr('replaces the viewer for these files'));
     for (const o of d.opens ?? [])
-        add('bx-window-open', `Opens ${o.kind}`, 'what asks for this kind to be opened can be given to it');
+        add('bx-window-open', tr('Opens {what}', { what: o.kind }), tr('what asks for this kind to be opened can be given to it'));
     return adds;
 }
 /** What a row says of its plugins without being opened: what they are, else what they add. */
@@ -64,12 +65,12 @@ const chip = (cls, icon, label, tip = '') => `<span class="plugin-chip ${cls}" t
 function chipsOf(defs, errors) {
     const adds = defs.flatMap(addsOf).map(a => chip('', a.icon, a.label, a.tip)).join('');
     const wrong = errors.map(m => chip('plugin-chip-error', 'bx-error-circle', m)).join('');
-    return wrong + (adds || (wrong ? '' : '<span class="plugin-chip plugin-chip-empty">adds nothing yet</span>'));
+    return wrong + (adds || (wrong ? '' : `<span class="plugin-chip plugin-chip-empty">${tr('adds nothing yet')}</span>`));
 }
 /** Why a file's code isn't (all) running, from the plugin log. */
 function errorsOf(file, problems) {
     return problems.filter(p => p.file === file && (p.phase === 'load' || p.phase === 'register'))
-        .map(p => p.phase === 'load' ? `didn't load: ${p.message}` : `not registered: ${p.message}`);
+        .map(p => p.phase === 'load' ? tr("didn't load: {why}", { why: p.message }) : tr('not registered: {why}', { why: p.message }));
 }
 /**
  * The server draws a row for each JavaScript plugin added in Settings; what
@@ -101,9 +102,9 @@ function row(name, summary, shown, body, broken = false) {
 function viewCode(file, label = '') {
     if (window.noodleos?._sources[file] === undefined)
         return '';
-    return `<button class="btn ${label ? 'btn-sm' : 'btn-icon btn-xs'}" title="Read its code" aria-label="Read its code" data-view-file="${esc(file)}"><i class="bx bx-code-alt"></i>${label && ' ' + label}</button>`;
+    return `<button class="btn ${label ? 'btn-sm' : 'btn-icon btn-xs'}" title="${tr('Read its code')}" aria-label="${tr('Read its code')}" data-view-file="${esc(file)}"><i class="bx bx-code-alt"></i>${label && ' ' + label}</button>`;
 }
-const fromFile = (file) => `<p class="plugin-from">${file ? `From <code>${esc(file)}</code>` : 'Registered while the page ran, not from a file'}</p>`;
+const fromFile = (file) => `<p class="plugin-from">${file ? tr('From {file}', { file: `<code>${esc(file)}</code>` }) : tr('Registered while the page ran, not from a file')}</p>`;
 /** Everything about one plugin: what it is, what it adds, where it's from. An opened row's body, and the Details window's. */
 export function details(d) {
     return (d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : '')
@@ -128,7 +129,7 @@ export function showDetails(pluginName, open) {
         return;
     const win = open(`About ${def.name}`);
     win.body.classList.add('plugin-details');
-    win.body.innerHTML = `<h3>${esc(def.name)} ${syncBadge(def.name)}</h3>${details(def)}${viewCode(def._file ?? '', 'Read its code')}`;
+    win.body.innerHTML = `<h3>${esc(def.name)} ${syncBadge(def.name)}</h3>${details(def)}${viewCode(def._file ?? '', tr('Read its code'))}`;
     win.show();
 }
 /** Draw the list into the Settings window, if it's open. */

@@ -4,20 +4,18 @@
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
 --
--- This module defines locale-related types and logic. Website copy is
--- translated into multiple languages, with the translations stored in
--- "data/locale.toml". The TOML parser in this module is used solely for
--- decoding that file.
+-- The languages the interface comes in, and its text in each.
 --
--- The `Phrase` type is the main interface for working with translated text.
--- Each UI string has a corresponding field in `Phrase`. Use `phrase` to
--- construct the appropriate `Phrase` value for a given language.
-module NoodleOS.Locale (Locale(..), code, fromCode, name, Phrase(..), phrase) where
+-- Text is written in English where it's used, and `say` gives it in a
+-- language: the translations are in "data/messages", a file a language,
+-- keyed by the English. The `Phrase` record names the phrases the older
+-- templates use; it's made of the same translations.
+module NoodleOS.Locale (Locale(..), code, fromCode, name, Phrase(..), phrase, say, messages) where
 
 import NoodleOS.Prelude
-import Data.Either (fromRight)
+import Data.Aeson qualified as Aeson
 import Data.FileEmbed qualified as FileEmbed
-import Text.Toml qualified as Toml
+import System.FilePath (takeBaseName)
 import Web.HttpApiData (ToHttpApiData(..), FromHttpApiData(..))
 
 
@@ -25,7 +23,7 @@ data Locale = EN | ZH_CN | ZH_TW | ZH_HK | JA | ES | FR | DE | KO | RU | PT | IT
   deriving (Eq, Enum, Bounded)
 
 
--- | How a language is written down: in the config, in URLs, in data/locale.toml.
+-- | How a language is written down: in the config, in URLs, as its file in data/messages.
 code :: Locale -> Text
 code = \case
   EN    -> "en"
@@ -181,117 +179,129 @@ instance FromHttpApiData Locale where
   parseUrlPiece = maybe (Left "unknown locale") pure . fromCode
 
 
-phraseEN :: Phrase
-phraseEN = fromRight (error "error in en locale") $
-  Toml.parse localeToml >>= Toml.getTable "en" >>= phraseFromTable
-
-
+-- | The phrases the templates name, in a language: each from its English (`say`).
 phrase :: Locale -> Phrase
-phrase locale = fromRight phraseEN $
-  Toml.parse localeToml >>= Toml.getTable (code locale) >>= phraseFromTable
+phrase locale = Phrase
+  { target_filesystem         = s "FileSystem"
+  , target_s3                 = s "S3"
+  , toggle_sidebar            = s "Toggle Sidebar"
+  , contextmenu_open          = s "Open"
+  , contextmenu_play          = s "Play"
+  , contextmenu_view          = s "View"
+  , contextmenu_edit          = s "Edit"
+  , contextmenu_rename        = s "Rename"
+  , contextmenu_download      = s "Download"
+  , contextmenu_delete        = s "Delete"
+  , contextmenu_delete_local  = s "Delete (Only Current folder)"
+  , contextmenu_details       = s "Details"
+  , contextmenu_selected      = s "Selected"
+  , contextmenu_copy          = s "Copy"
+  , contextmenu_cut           = s "Cut"
+  , contextmenu_cancel        = s "Cancel"
+  , search_as_you_type        = s "Search as you type"
+  , control_panel_list        = s "List"
+  , control_panel_grid        = s "Grid"
+  , control_panel_light       = s "Light"
+  , control_panel_dark        = s "Dark"
+  , control_panel_new         = s "New"
+  , control_panel_new_folder  = s "New folder"
+  , control_panel_new_file    = s "New file"
+  , control_panel_upload      = s "Upload"
+  , control_panel_copy        = s "Copy"
+  , control_panel_cut         = s "Cut"
+  , control_panel_paste       = s "Paste"
+  , control_panel_delete      = s "Delete"
+  , control_panel_cancel      = s "Cancel"
+  , control_panel_logout      = s "Log out"
+  , control_panel_scroll2top  = s "Scroll to top"
+  , control_panel_language    = s "Language"
+  , sort_name                 = s "Name"
+  , sort_modified             = s "Modified"
+  , sort_size                 = s "Size"
+  , login_button              = s "Login"
+  , login_or                  = s "or"
+  , login_username            = s "Username"
+  , login_password            = s "Password"
+  , login_error               = s "Incorrect username or password"
+  , detail_filename           = s "Filename"
+  , detail_modified           = s "Modified"
+  , detail_accessed           = s "Accessed"
+  , detail_size               = s "Size"
+  , detail_content_type       = s "Content Type"
+  , modal_detail              = s "Detail"
+  , modal_file                = s "File"
+  , modal_folder              = s "Folder"
+  , modal_create              = s "Create"
+  , modal_edit                = s "Edit"
+  , modal_readonly            = s "Read-only"
+  , modal_confirm             = s "Confirm"
+  , placeholder_newfile       = s "New file name"
+  , placeholder_newfoler      = s "New folder name"
+  , placeholder_empty_file    = s "Empty file"
+  , placeholder_filename      = s "File name"
+  , confirm_logout            = s "Logout?"
+  , confirm_save_edit         = s "Save the edit of {}?"
+  , confirm_delete1           = s "Are you sure about deleting {}?"
+  , confirm_delete_local      = s "Are you sure about deleting {} files?\\n\\n (Only selected files in the current directory will be deleted)"
+  , confirm_delete_all        = s "Are you sure about deleting selected files?\\n\\n  (All selected files will be deleted)"
+  , contextmenu_share         = s "Share"
+  , share_link_indefinite     = s "Indefinite"
+  , share_link_singleuse      = s "Single use"
+  , share_link_expiry         = s "Expires after"
+  , share_passcode            = s "Passcode (optional)"
+  , share_create              = s "Create link"
+  , control_panel_share_links = s "Shared Links"
+  , history_title             = s "History"
+  , history_empty             = s "No operations recorded yet."
+  , history_col_time          = s "Time"
+  , history_col_op            = s "Operation"
+  , history_col_target        = s "Storage"
+  , history_col_details       = s "Details"
+  , history_col_status        = s "Status"
+  , history_ok                = s "ok"
+  , history_fail              = s "fail"
+  , history_items             = s "item(s)"
+  , history_op_rename         = s "Rename"
+  , history_op_new_file       = s "New file"
+  , history_op_new_folder     = s "New folder"
+  , history_op_move           = s "Move"
+  , history_op_delete         = s "Delete"
+  , history_op_upload         = s "Upload"
+  , history_op_save           = s "Save"
+  , history_op_copy           = s "Copy"
+  , history_op_paste          = s "Paste"
+  , history_op_cut            = s "Cut"
+  , history_op_share          = s "Share"
+  , history_op_revoke_link    = s "Revoke link"
+  , folder_empty              = s "This folder is empty"
+  , editor_save               = s "Save"
+  , editor_saved              = s "Saved"
+  , editor_unsaved            = s "Unsaved changes"
+  , editor_not_text           = s "This file isn't text, so it can't be edited here."
+  }
+  where s = say locale
 
 
-phraseFromTable :: Toml.TomlTable -> Either Toml.TomlError Phrase
-phraseFromTable tbl = Phrase
-  <$> get "TARGET_FILESYSTEM"
-  <*> get "TARGET_S3"
-  <*> get "TOGGLE_SIDEBAR"
-  <*> get "CONTEXTMENU_OPEN"
-  <*> get "CONTEXTMENU_PLAY"
-  <*> get "CONTEXTMENU_VIEW"
-  <*> get "CONTEXTMENU_EDIT"
-  <*> get "CONTEXTMENU_RENAME"
-  <*> get "CONTEXTMENU_DOWNLOAD"
-  <*> get "CONTEXTMENU_DELETE"
-  <*> get "CONTEXTMENU_DELETE_LOCAL"
-  <*> get "CONTEXTMENU_DETAILS"
-  <*> get "CONTEXTMENU_SELECTED"
-  <*> get "CONTEXTMENU_COPY"
-  <*> get "CONTEXTMENU_CUT"
-  <*> get "CONTEXTMENU_CANCEL"
-  <*> get "SEARCH_AS_YOU_TYPE"
-  <*> get "CONTROL_PANEL_LIST"
-  <*> get "CONTROL_PANEL_GIRD"
-  <*> get "CONTROL_PANEL_LIGHT"
-  <*> get "CONTROL_PANEL_DARK"
-  <*> get "CONTROL_PANEL_NEW"
-  <*> get "CONTROL_PANEL_NEW_FOLDER"
-  <*> get "CONTROL_PANEL_NEW_FILE"
-  <*> get "CONTROL_PANEL_UPLOAD"
-  <*> get "CONTROL_PANEL_COPY"
-  <*> get "CONTROL_PANEL_CUT"
-  <*> get "CONTROL_PANEL_PASTE"
-  <*> get "CONTROL_PANEL_DELETE"
-  <*> get "CONTROL_PANEL_CANCEL"
-  <*> get "CONTROL_PANEL_LOGOUT"
-  <*> get "CONTROL_PANEL_SCROLL2TOP"
-  <*> get "CONTROL_PANEL_LANGUAGE"
-  <*> get "SORT_NAME"
-  <*> get "SORT_MODIFIED"
-  <*> get "SORT_SIZE"
-  <*> get "LOGIN_BUTTON"
-  <*> get "LOGIN_OR"
-  <*> get "LOGIN_USERNAME"
-  <*> get "LOGIN_PASSWORD"
-  <*> get "LOGIN_ERROR"
-  <*> get "DETAIL_FILENAME"
-  <*> get "DETAIL_MODIFIED"
-  <*> get "DETAIL_ACCESSED"
-  <*> get "DETAIL_SIZE"
-  <*> get "DETAIL_CONTENT_TYPE"
-  <*> get "MODAL_DETAIL"
-  <*> get "MODAL_FILE"
-  <*> get "MODAL_FOLDER"
-  <*> get "MODAL_CREATE"
-  <*> get "MODAL_EDIT"
-  <*> get "MODAL_READONLY"
-  <*> get "MODAL_CONFIRM"
-  <*> get "PLACEHOLDER_NEWFILE"
-  <*> get "PLACEHOLDER_NEWFOLER"
-  <*> get "PLACEHOLDER_EMPTY_FILE"
-  <*> get "PLACEHOLDER_FILENAME"
-  <*> get "CONFIRM_LOGOUT"
-  <*> get "CONFIRM_SAVE_EDIT"
-  <*> get "CONFIRM_DELETE1"
-  <*> get "CONFIRM_DELETE_LOCAL"
-  <*> get "CONFIRM_DELETE_ALL"
-  <*> get "CONTEXTMENU_SHARE"
-  <*> get "SHARE_LINK_INDEFINITE"
-  <*> get "SHARE_LINK_SINGLEUSE"
-  <*> get "SHARE_LINK_EXPIRY"
-  <*> get "SHARE_PASSCODE"
-  <*> get "SHARE_CREATE"
-  <*> get "CONTROL_PANEL_SHARE_LINKS"
-  <*> get "HISTORY_TITLE"
-  <*> get "HISTORY_EMPTY"
-  <*> get "HISTORY_COL_TIME"
-  <*> get "HISTORY_COL_OP"
-  <*> get "HISTORY_COL_TARGET"
-  <*> get "HISTORY_COL_DETAILS"
-  <*> get "HISTORY_COL_STATUS"
-  <*> get "HISTORY_OK"
-  <*> get "HISTORY_FAIL"
-  <*> get "HISTORY_ITEMS"
-  <*> get "HISTORY_OP_RENAME"
-  <*> get "HISTORY_OP_NEW_FILE"
-  <*> get "HISTORY_OP_NEW_FOLDER"
-  <*> get "HISTORY_OP_MOVE"
-  <*> get "HISTORY_OP_DELETE"
-  <*> get "HISTORY_OP_UPLOAD"
-  <*> get "HISTORY_OP_SAVE"
-  <*> get "HISTORY_OP_COPY"
-  <*> get "HISTORY_OP_PASTE"
-  <*> get "HISTORY_OP_CUT"
-  <*> get "HISTORY_OP_SHARE"
-  <*> get "HISTORY_OP_REVOKE_LINK"
-  <*> get "FOLDER_EMPTY"
-  <*> get "EDITOR_SAVE"
-  <*> get "EDITOR_SAVED"
-  <*> get "EDITOR_UNSAVED"
-  <*> get "EDITOR_NOT_TEXT"
-  where
-    get k = Toml.getText k tbl
+-- | A piece of the interface's text, in a language: the text is written in
+-- English where it's used, and looked up here by what it says. A language
+-- that doesn't have it shows the English.
+--
+-- The translations are data/messages/<language>.json: { "English": "…" }.
+-- Text with something to fill in says where in braces ("Delete {name}?"):
+-- whoever asks for it fills it in.
+say :: Locale -> Text -> Text
+say locale english = map_findWithDefault english english (messages locale)
 
 
-localeToml :: Text
-localeToml = txt_decode $(FileEmbed.makeRelativeToProject "data/locale.toml" >>= FileEmbed.embedFile)
+-- | Every translation a language has (English has none: it's what's written).
+messages :: Locale -> Map Text Text
+messages locale = map_findWithDefault map_empty (code locale) catalogue
+
+
+-- | The translations, read once.
+catalogue :: Map Text (Map Text Text)
+catalogue = map_fromList
+  [ (txt_pack (takeBaseName file), table)
+  | (file, bytes) <- $(FileEmbed.makeRelativeToProject "data/messages" >>= FileEmbed.embedDir)
+  , Just table <- [Aeson.decodeStrict bytes]
+  ]

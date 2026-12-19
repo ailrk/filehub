@@ -3,11 +3,12 @@
  * (pluginScripts.ts) that's there when no plugin is chosen for it. Written
  * against the plugin API, like any plugin that would take its place.
  *
- * "Try" runs what's typed in this page only, in place of the plugin, and opens
- * what it adds; "Save" makes it the plugin's code for everyone. Ctrl+S saves.
+ * tr("Try") runs what's typed in this page only, in place of the plugin, and opens
+ * what it adds; tr("Save") makes it the plugin's code for everyone. Ctrl+S saves.
  * Code that can only be read is shown the same, without them.
  */
 
+import { tr } from '../i18n.js';
 import * as CodeEditor from '../codeEditor.js';
 import { registerOpener } from './pluginUI.js';
 import type { PluginUI } from './pluginUI.js';
@@ -15,7 +16,7 @@ import { KIND } from './pluginScripts.js';
 import type { PluginScript } from './pluginScripts.js';
 
 export function register(): void {
-  registerOpener('Script editor', KIND, 'Built-in editor', open);
+  registerOpener(tr('Script editor'), KIND, tr('Built-in editor'), open);
 }
 
 function open(script: PluginScript, ui: PluginUI): void {
@@ -37,7 +38,7 @@ function open(script: PluginScript, ui: PluginUI): void {
   win.show();
   area.focus();
   if (script.readOnly) {
-    status.textContent = 'Read only: it comes from a file, or with noodleOS';
+    status.textContent = tr('Read only: it comes from a file, or with noodleOS');
     bar.append(status);
     return;
   }
@@ -53,16 +54,16 @@ function open(script: PluginScript, ui: PluginUI): void {
   const draw = () => {
     const changed = area.value !== script.source;
     status.textContent = `${script.hash.slice(0, 10)}${changed ? ' · changed, not saved' : ''}`;
-    status.title = `The hash of the code as saved: ${script.hash}`;
+    status.title = tr('The hash of the code as saved: {hash}', { hash: script.hash });
     save.disabled = !changed;
   };
   const doSave = async () => {
-    try { await script.save(area.value); ui.notify(`Saved "${script.name}"`); }
+    try { await script.save(area.value); ui.notify(tr('Saved "{name}"', { name: script.name })); }
     catch (e) { ui.notify(e instanceof Error ? e.message : String(e), 'error'); }
     draw();
   };
-  const tryIt = button('Try', 'bx-play', '', 'Run this in this page only, without saving', () => script.run(area.value));
-  const save = button('Save', 'bx-save', 'btn-accent', 'Make this the plugin’s code, for everyone (Ctrl+S)', () => void doSave());
+  const tryIt = button(tr('Try'), 'bx-play', '', tr('Run this in this page only, without saving'), () => script.run(area.value));
+  const save = button(tr('Save'), 'bx-save', 'btn-accent', tr('Make this the plugin’s code, for everyone (Ctrl+S)'), () => void doSave());
 
   bar.append(status, tryIt, save);
 

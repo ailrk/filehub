@@ -7,6 +7,8 @@
 // What the page shows an admin is only a convenience: the server refuses
 // those requests from anyone else.
 (() => {
+  // The tool's text, in the person's language where there's a translation.
+  const T = window.noodleos.t;
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -21,11 +23,11 @@
 
   const icon = name => h('i', { class: 'bx ' + name });
   const RIGHT_HELP = {
-    list: 'See what is in the folder',
-    read: 'Open and download files',
-    write: 'Upload, create, rename, move in (adding files, not replacing them)',
-    delete: 'Delete, move out, and with write: save over or replace a file',
-    share: 'Make share links',
+    list: T('See what is in the folder'),
+    read: T('Open and download files'),
+    write: T('Upload, create, rename, move in (adding files, not replacing them)'),
+    delete: T('Delete, move out, and with write: save over or replace a file'),
+    share: T('Make share links'),
   };
 
   // A colour of their own, from the name (as on the Profile tab).
@@ -40,7 +42,7 @@
 
   // `at`: the tab to open on ('people' or 'rooms').
   function open(ui, at) {
-    const win = ui.window({ title: 'Users', width: 680, height: 560 });
+    const win = ui.window({ title: T('Users'), width: 680, height: 560 });
     win.body.classList.add('users-tool');
     // `here`: what everyone sees. `state`: what an admin manages (empty for anyone else).
     let here = { me: '', admin: false, people: [], rooms: [] };
@@ -86,9 +88,9 @@
       const gone = !state.targets.some(t => t.id === grant.target);
       const target = h('select', { class: 'form-control users-grant-target' },
         ...state.targets.map(t => h('option', { value: t.id, selected: t.id === grant.target, title: t.location }, t.name)),
-        gone ? h('option', { value: grant.target, selected: true, title: 'This target is no longer in noodleOS' }, '(removed target)') : null);
+        gone ? h('option', { value: grant.target, selected: true, title: T('This storage is no longer in noodleOS') }, T('(removed storage)')) : null);
       target.onchange = () => { grant.target = target.value; onChange(); };
-      const path = h('input', { class: 'form-control users-grant-path', value: grant.path, placeholder: 'folder (empty: all of it)' });
+      const path = h('input', { class: 'form-control users-grant-path', value: grant.path, placeholder: T('folder (empty: all of it)') });
       path.oninput = () => { grant.path = path.value.replace(/^\/+/, ''); onChange(); };
       const rights = state.rights.map(r => toggle('users-right', grant.rights.includes(r), r, RIGHT_HELP[r] || r, on => {
         grant.rights = on ? [...new Set([...grant.rights, r])] : grant.rights.filter(x => x !== r);
@@ -97,7 +99,7 @@
       return h('div', { class: 'users-grant' },
         target, path,
         h('div', { class: 'users-rights' }, ...rights),
-        h('button', { class: 'btn btn-icon btn-xs', title: 'Remove this access', 'aria-label': 'Remove this access', onclick: onRemove }, icon('bx-x')));
+        h('button', { class: 'btn btn-icon btn-xs', title: T('Remove this access'), 'aria-label': T('Remove this access'), onclick: onRemove }, icon('bx-x')));
     };
 
     // --- One user -----------------------------------------------------------
@@ -106,30 +108,30 @@
       // Another admin is root's to change; root stays an admin (the server says the same).
       const mine = user.id === here.me;
       const locked = user.admin && !mine && !state.users.find(u => u.id === here.me)?.root;
-      const save = h('button', { class: 'btn btn-accent btn-sm', disabled: true }, 'Save');
+      const save = h('button', { class: 'btn btn-accent btn-sm', disabled: true }, T('Save'));
       const dirty = () => { save.disabled = false; editing = true; };
       const grants = h('div', { class: 'users-grants' });
-      const addGrant = h('button', { class: 'btn btn-secondary btn-sm', disabled: state.targets.length === 0 }, icon('bx-plus'), 'Add access');
+      const addGrant = h('button', { class: 'btn btn-secondary btn-sm', disabled: state.targets.length === 0 }, icon('bx-plus'), T('Add access'));
       const drawGrants = () => {
         addGrant.hidden = draft.admin;
         grants.replaceChildren(
-          ...(draft.admin ? [h('p', { class: 'users-note' }, 'An admin may do everything, everywhere.')]
-            : draft.grants.length === 0 ? [h('p', { class: 'users-note' }, 'No access yet.')]
+          ...(draft.admin ? [h('p', { class: 'users-note' }, T('An admin may do everything, everywhere.'))]
+            : draft.grants.length === 0 ? [h('p', { class: 'users-note' }, T('No access yet.'))]
             : draft.grants.map((g, n) => grantRow(g, dirty, () => { draft.grants.splice(n, 1); dirty(); drawGrants(); }))));
       };
       drawGrants();
       const adminSwitch = () => {
-        const t = toggle('users-switch', draft.admin, 'Admin', locked ? 'Only root changes another admin' : 'An admin may do everything, and manages everyone else',
+        const t = toggle('users-switch', draft.admin, T('Admin'), locked ? T('Only root changes another admin') : T('An admin may do everything, and manages everyone else'),
           on => { draft.admin = on; dirty(); drawGrants(); });
         t.querySelector('input').disabled = locked;
         return t;
       };
-      const admin = user.root ? h('span', { class: 'users-tag', title: 'The first admin: always one, and the only one who changes other admins' }, 'Root')
+      const admin = user.root ? h('span', { class: 'users-tag', title: T('The first admin: always one, and the only one who changes other admins') }, T('Root'))
         : adminSwitch();
       // Their password is kept here only if noodleOS checks it itself: not for
       // someone who signs in through OIDC, or whose password an auth plugin checks.
       const password = locked || draft.email || draft.provider ? null
-        : h('input', { class: 'form-control users-password', type: 'password', placeholder: 'New password', autocomplete: 'new-password' });
+        : h('input', { class: 'form-control users-password', type: 'password', placeholder: T('New password'), autocomplete: 'new-password' });
       if (password) password.oninput = dirty;
       save.onclick = () => act(() => send('PUT', '/admin/users',
         { id: draft.id, name: draft.name, admin: draft.admin, grants: draft.grants, password: password?.value || undefined }));
@@ -143,13 +145,13 @@
         : h('div', { class: 'users-sessions' },
             icon('bx-devices'),
             h('span', { class: 'users-sessions-list' }, sessions.map(s =>
-              [s.browser, s.address, s.lastSeen].filter(Boolean).join(' · ') + (s.current ? ' (this browser)' : '')).join('; ')),
+              [s.browser, s.address, s.lastSeen].filter(Boolean).join(' · ') + (s.current ? ' (' + T('this browser') + ')' : '')).join('; ')),
             h('button', { class: 'btn btn-sm', onclick: () => {
-              if (confirm(`Log ${draft.name} out everywhere?`)) act(() => send('POST', `/admin/users/${draft.id}/logout`));
-            } }, 'Log out everywhere'));
-      const remove = locked || (user.root && mine) ? null : h('button', { class: 'btn btn-sm btn-urgent' }, 'Remove');
+              if (confirm(T('Log {name} out everywhere?', { name: draft.name }))) act(() => send('POST', `/admin/users/${draft.id}/logout`));
+            } }, T('Log out everywhere')));
+      const remove = locked || (user.root && mine) ? null : h('button', { class: 'btn btn-sm btn-urgent' }, T('Remove'));
       if (remove) remove.onclick = () => {
-        if (confirm(`Remove ${draft.name}? They are logged out everywhere.`)) act(() => send('DELETE', '/admin/users/' + draft.id));
+        if (confirm(T('Remove {name}? They are logged out everywhere.', { name: draft.name }))) act(() => send('DELETE', '/admin/users/' + draft.id));
       };
       return h('div', { class: 'users-card', 'data-search': [draft.name, draft.email, draft.provider].filter(Boolean).join(' ') },
         h('div', { class: 'users-card-head' },
@@ -159,8 +161,8 @@
             h('div', { class: 'users-login' }, ...(draft.email
               ? [icon('bx-log-in-circle'), draft.email + (draft.provider ? ` · ${draft.provider}` : '')]
               : draft.provider
-                ? [icon('bx-id-card'), 'Password, checked by ' + (state.authPlugins.find(p => p.name === draft.provider)?.label ?? `${draft.provider} (not running)`)]
-                : [icon('bx-key'), 'Password login']))),
+                ? [icon('bx-id-card'), T('Password, checked by {who}', { who: state.authPlugins.find(p => p.name === draft.provider)?.label ?? T('{name} (not running)', { name: draft.provider }) })]
+                : [icon('bx-key'), T('Password login')]))),
           admin),
         grants,
         signedIn,
@@ -171,26 +173,26 @@
     // How they sign in: a password noodleOS keeps, a password an auth plugin
     // checks (then only their name is needed here), or an email through OIDC.
     const newUserForm = () => {
-      const name = h('input', { class: 'form-control', placeholder: 'Name', 'aria-label': 'Name' });
-      const how = h('select', { class: 'form-control', 'aria-label': 'How they sign in' },
-        h('option', { value: 'password' }, 'Password'),
+      const name = h('input', { class: 'form-control', placeholder: T('Name'), 'aria-label': T('Name') });
+      const how = h('select', { class: 'form-control', 'aria-label': T('How they sign in') },
+        h('option', { value: 'password' }, T('Password')),
         ...state.authPlugins.map(p => h('option', { value: 'plugin:' + p.name }, p.label)),
-        state.providers.length > 0 ? h('option', { value: 'email' }, 'Single sign-on (email)') : null);
-      const secret = h('input', { class: 'form-control', type: 'password', placeholder: 'Password', autocomplete: 'new-password' });
+        state.providers.length > 0 ? h('option', { value: 'email' }, T('Single sign-on (email)')) : null);
+      const secret = h('input', { class: 'form-control', type: 'password', placeholder: T('Password'), autocomplete: 'new-password' });
       // Which provider an OIDC user signs in through: one of them, so the
       // same email at another provider isn't them. (With one provider, that one.)
-      const provider = h('select', { class: 'form-control', hidden: true, title: 'The provider they sign in through' },
+      const provider = h('select', { class: 'form-control', hidden: true, title: T('The provider they sign in through') },
         ...state.providers.map(p => h('option', { value: p }, p)),
         state.providers.length > 1 ? h('option', { value: '' }, 'any provider') : null);
       const plugin = () => how.value.startsWith('plugin:') ? how.value.slice('plugin:'.length) : null;
       how.onchange = () => {
         secret.hidden = plugin() !== null;   // the plugin has their password
         secret.type = how.value === 'email' ? 'email' : 'password';
-        secret.placeholder = how.value === 'email' ? 'email@example.com' : 'Password';
+        secret.placeholder = how.value === 'email' ? 'email@example.com' : T('Password');
         secret.value = '';
         provider.hidden = !(how.value === 'email' && state.providers.length > 1);
       };
-      const add = h('button', { class: 'btn btn-accent' }, icon('bx-user-plus'), 'Add');
+      const add = h('button', { class: 'btn btn-accent' }, icon('bx-user-plus'), T('Add'));
       add.onclick = () => act(() => send('PUT', '/admin/users', {
         name: name.value,
         password: how.value === 'password' ? secret.value : undefined,
@@ -207,17 +209,17 @@
       h('div', { class: 'users-person', 'data-search': [person.name, person.room].filter(Boolean).join(' ') },
         avatar(person.name),
         h('span', { class: 'users-name', title: person.name }, person.name + (person.id === here.me ? ' (you)' : '')),
-        person.admin ? h('span', { class: 'users-tag' }, person.root ? 'Root' : 'Admin') : null,
-        person.room ? h('span', { class: 'users-tag', title: 'The room their desktop is set to' }, icon('bx-door-open'), person.room) : null,
-        h('span', { class: 'users-online' + (person.online ? ' is-online' : ''), title: person.online ? 'Signed in now' : 'Not signed in' }));
+        person.admin ? h('span', { class: 'users-tag' }, person.root ? T('Root') : T('Admin')) : null,
+        person.room ? h('span', { class: 'users-tag', title: T('The room their desktop is set to') }, icon('bx-door-open'), person.room) : null,
+        h('span', { class: 'users-online' + (person.online ? ' is-online' : ''), title: person.online ? T('Signed in now') : T('Not signed in') }));
 
     const peopleTab = () => {
       const people = [...here.people].sort(byName);
       if (!here.admin) return [section('bx-group', `People (${people.length})`, ...people.map(personRow))];
       const online = new Set(people.filter(p => p.online).map(p => p.id));
       return [
-        section('bx-user-plus', 'Add someone',
-          h('p', { class: 'settings-hint' }, 'A new user can do nothing until given access.'),
+        section('bx-user-plus', T('Add someone'),
+          h('p', { class: 'settings-hint' }, T('A new user can do nothing until given access.')),
           newUserForm()),
         section('bx-group', `People (${state.users.length}, ${online.size} signed in)`,
           ...[...state.users].sort(byName).map(userCard)),
@@ -237,19 +239,19 @@
     // What the room grants, for an admin to change.
     const roomAccess = (name) => {
       const draft = JSON.parse(JSON.stringify(state.rooms.find(r => r.name === name)?.grants ?? []));
-      const save = h('button', { class: 'btn btn-accent btn-sm', disabled: true }, 'Save');
+      const save = h('button', { class: 'btn btn-accent btn-sm', disabled: true }, T('Save'));
       const dirty = () => { save.disabled = false; editing = true; };
       const grants = h('div', { class: 'users-grants' });
       const draw = () => grants.replaceChildren(...(draft.length === 0
-        ? [h('p', { class: 'users-note' }, 'Grants nothing yet: those in it see only what they may see anyway.')]
+        ? [h('p', { class: 'users-note' }, T('Grants nothing yet: those in it see only what they may see anyway.'))]
         : draft.map((g, n) => grantRow(g, dirty, () => { draft.splice(n, 1); dirty(); draw(); }))));
       draw();
-      const add = h('button', { class: 'btn btn-secondary btn-sm', disabled: state.targets.length === 0 }, icon('bx-plus'), 'Add access');
+      const add = h('button', { class: 'btn btn-secondary btn-sm', disabled: state.targets.length === 0 }, icon('bx-plus'), T('Add access'));
       add.onclick = () => { draft.push({ target: state.targets[0].id, path: '', rights: ['list', 'read'] }); dirty(); draw(); };
       save.onclick = () => act(() => send('PUT', '/admin/rooms', { name, grants: draft }));
-      const remove = h('button', { class: 'btn btn-sm btn-urgent' }, 'Remove room');
+      const remove = h('button', { class: 'btn btn-sm btn-urgent' }, T('Remove room'));
       remove.onclick = () => {
-        if (confirm(`Remove the room "${name}"? What is on its desktop goes with it, and everyone in it is back in their own.`))
+        if (confirm(T('Remove the room "{name}"? What is on its desktop goes with it, and everyone in it is back in their own.', { name })))
           act(() => send('DELETE', '/admin/rooms/' + encodeURIComponent(name)));
       };
       return [grants, h('div', { class: 'users-card-foot' }, add, h('span', { class: 'users-spacer' }), remove, save)];
@@ -270,9 +272,9 @@
         h('div', { class: 'users-card-head' },
           h('span', { class: 'users-room-icon' }, icon('bx-home-alt')),
           h('div', { class: 'users-who' },
-            h('div', { class: 'users-name' }, 'My room'),
-            h('div', { class: 'users-login' }, 'Only yours' + (mine ? ' · you are here' : ''))),
-          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(null) }, 'Go back')));
+            h('div', { class: 'users-name' }, T('My room')),
+            h('div', { class: 'users-login' }, T('Only yours') + (mine ? ' · ' + T('you are here') : ''))),
+          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(null) }, T('Go back'))));
     };
 
     const roomCard = (room) => {
@@ -288,8 +290,8 @@
       // Admins go anywhere: there's no adding them.
       const others = here.people.filter(p => !p.admin && !room.members.includes(p.id)).sort(byName);
       const addOne = !here.admin || others.length === 0 ? null
-        : h('select', { class: 'form-control users-room-put', 'aria-label': 'Add someone to this room' },
-            h('option', { value: '' }, 'Add someone…'),
+        : h('select', { class: 'form-control users-room-put', 'aria-label': T('Add someone to this room') },
+            h('option', { value: '' }, T('Add someone…')),
             ...others.map(p => h('option', { value: p.id }, p.name)));
       if (addOne) addOne.onchange = () => addOne.value && member('PUT', name, addOne.value);
       return h('div', { class: 'users-card users-room' + (mine ? ' is-mine' : ''),
@@ -299,15 +301,15 @@
           h('div', { class: 'users-who' },
             h('div', { class: 'users-name', title: name }, name),
             h('div', { class: 'users-login' }, `${inside.length} in it now` + (mine ? ' · you are here' : ''))),
-          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, 'Enter')),
-        chips('In the room now', inside, 'Nobody.'),
-        chips('Added: may come and go', added, 'Nobody yet.', here.admin ? takeOut : null, addOne),
+          mine ? null : h('button', { class: 'btn btn-accent btn-sm', onclick: () => goTo(name) }, T('Enter'))),
+        chips(T('In the room now'), inside, T('Nobody.')),
+        chips(T('Added: may come and go'), added, T('Nobody yet.'), here.admin ? takeOut : null, addOne),
         ...(here.admin ? roomAccess(name) : []));
     };
 
     const newRoomForm = () => {
-      const name = h('input', { class: 'form-control', placeholder: 'Name of a new room', 'aria-label': 'Name of a new room', maxlength: 64 });
-      const make = h('button', { class: 'btn btn-accent' }, icon('bx-plus'), 'Make a room');
+      const name = h('input', { class: 'form-control', placeholder: T('Name of a new room'), 'aria-label': T('Name of a new room'), maxlength: 64 });
+      const make = h('button', { class: 'btn btn-accent' }, icon('bx-plus'), T('Make a room'));
       make.onclick = () => name.value.trim() && act(() => send('PUT', '/admin/rooms', { name: name.value.trim(), grants: [] }));
       name.onkeydown = e => { if (e.key === 'Enter') make.click(); };
       return h('div', { class: 'users-new' }, name, make);
@@ -316,12 +318,11 @@
     const roomsTab = () => {
       const rooms = [...here.rooms].sort((a, b) => (b.name === myRoom()) - (a.name === myRoom()) || a.name.localeCompare(b.name));
       return [
-        section('bx-door-open', 'Rooms',
+        section('bx-door-open', T('Rooms'),
           h('p', { class: 'settings-hint' },
-            'Your own room is yours alone. People in a shared room have the same windows, Home and workspaces, '
-            + 'see where each other is, and may see and do what the room allows. '
-            + (here.admin ? 'You make the rooms, say what each grants, and add people to them.'
-                          : 'An admin adds you to a room: then you go in and out as you like.')),
+            T('Your own room is yours alone. People in a shared room have the same windows, Home and workspaces, see where each other is, and may see and do what the room allows.')
+            + ' ' + (here.admin ? T('You make the rooms, say what each grants, and add people to them.')
+                                : T('An admin adds you to a room: then you go in and out as you like.'))),
           here.admin ? newRoomForm() : null,
           ownRoomCard(),
           ...rooms.map(roomCard)),
@@ -329,10 +330,10 @@
     };
 
     // --- The window: tabs, a search, and the tab's content ----------------------
-    const search = h('input', { class: 'form-control users-search', type: 'search', placeholder: 'Search', 'aria-label': 'Search' });
+    const search = h('input', { class: 'form-control users-search', type: 'search', placeholder: T('Search'), 'aria-label': T('Search') });
     const tabs = h('div', { class: 'users-tabs', role: 'tablist' });
     const content = h('div', { class: 'users-content' });
-    const none = h('p', { class: 'users-note', hidden: true }, 'Nothing matches.');
+    const none = h('p', { class: 'users-note', hidden: true }, T('Nothing matches.'));
     win.body.append(h('div', { class: 'users-bar' }, tabs, search), content);
     content.addEventListener('input', () => { editing = true; });
 
@@ -350,7 +351,7 @@
         { class: 'users-tab' + (tab === id ? ' is-active' : ''), role: 'tab', 'aria-selected': String(tab === id),
           onclick: () => { tab = id; render(); } },
         icon(iconName), label);
-      tabs.replaceChildren(tabBtn('people', 'bx-group', 'People'), tabBtn('rooms', 'bx-door-open', 'Rooms'));
+      tabs.replaceChildren(tabBtn('people', 'bx-group', T('People')), tabBtn('rooms', 'bx-door-open', T('Rooms')));
       content.replaceChildren(...(tab === 'people' ? peopleTab() : roomsTab()), none);
       filter();
     };
@@ -371,7 +372,7 @@
 
   window.noodleos.registerPlugin({
     name: 'Users',
-    description: 'Who is here, and rooms to share a desktop in. For admins: add users, and say what each may do.',
-    desktop: { label: 'Users', icon: 'bx-group', run: open },
+    description: T('Who is here, and rooms to share a desktop in. For admins: add users, and say what each may do.'),
+    desktop: { label: T('Users'), icon: 'bx-group', run: open },
   });
 })();

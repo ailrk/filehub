@@ -10,7 +10,8 @@ module NoodleOS.Server.UI.Platform.Desktop
 
 import NoodleOS.Prelude
 import NoodleOS.Location qualified as Location
-import NoodleOS.Locale (Phrase(..), phrase)
+import NoodleOS.Locale (Locale, Phrase(..), phrase)
+import NoodleOS.Locale qualified as Locale
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile(..))
 import Data.Aeson qualified as Aeson
@@ -45,13 +46,21 @@ index sessionId targetId = do
   room     <- maybe (pure Nothing) (\aid -> map_lookup aid <$> readTVarIO env.roomOccupants) authId
   admin    <- sessionIsAdmin sessionId
   let i18nScript = script_ [type_ "text/javascript"] $
-        i18nPayload ctx.readOnly ctx.noLogin admin document room (phrase ctx.locale)
+        i18nPayload ctx.readOnly ctx.noLogin admin document room ctx.locale
   pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
 
 
-i18nPayload :: Bool -> Bool -> Bool -> Text -> Maybe Text -> Phrase -> Text
-i18nPayload readOnly noLogin admin document room p = "window.noodleosI18n=" <> obj <> ";"
+-- | What the page's code needs to know of the session, and its text: the
+-- phrases it names (js/i18n.ts: i18n()), and every translation of the
+-- session's language, for text looked up by its English (t()).
+i18nPayload :: Bool -> Bool -> Bool -> Text -> Maybe Text -> Locale -> Text
+i18nPayload readOnly noLogin admin document room locale =
+  "window.noodleosI18n=" <> obj <> ";window.noodleosMessages=" <> inScript (Locale.messages locale) <> ";"
+
   where
+    p = phrase locale
+    -- JSON, safe inside <script>: no '<' at all, so no "</script>".
+    inScript = txt_replace "<" "\\u003c" . txt_decode . toStrict . Aeson.encode
     obj = "{" <> txt_intercalate ","
       [ kv "delete"              p.contextmenu_delete
       , kv "rename"              p.contextmenu_rename
@@ -102,6 +111,7 @@ i18nPayload readOnly noLogin admin document room p = "window.noodleosI18n=" <> o
       , "\"readOnly\":" <> if readOnly then "true" else "false"
       , "\"noLogin\":" <> if noLogin then "true" else "false"
       , "\"admin\":" <> if admin then "true" else "false"
+      , kv "locale"              (Locale.code locale)
       , kv "workspaceDoc"          document
       , maybe "\"room\":null" (kv "room") room
       ] <> "}"
@@ -135,6 +145,8 @@ pluginLoader = txt_intercalate "\n"
   , "var f=window.noodleos=window.noodleos||{};"
   , "f._jsPlugins=[];f._sources={};f._pluginErrors=f._pluginErrors||[];f._currentPluginFile=null;"
   , "f._reportPlugin=f._reportPlugin||function(e){f._pluginErrors.push(e);};"
+  -- A plugin's own text, in the person's language where there's a translation (as js/i18n.ts: t).
+  , "f.t=function(s,v){var r=(window.noodleosMessages||{})[s]||s;for(var k in v||{})r=r.split('{'+k+'}').join(v[k]);return r;};"
   , "f.registerPlugin=function(d){if(d&&typeof d==='object')d._file=f._currentPluginFile;f._jsPlugins.push(d);};"
   , "f._loadPlugin=function(file,src){"
   , "  f._currentPluginFile=file;f._sources[file]=src;"

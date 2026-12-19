@@ -1,7 +1,7 @@
 declare var htmx: any;
 
 
-import { i18n } from '../i18n.js';
+import { i18n, tr } from '../i18n.js';
 import * as Client from '../client.js';
 import { makeModal, appendModal, esc } from '../widget.js';
 import { showShareModal, showNewFileModal, showNewFolderModal } from '../hshared-modal.js';
@@ -157,7 +157,7 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
   if (!isHomeTarget()) {
     const targetId = getActiveTargetId();
     if (targetId) {
-      menu.appendChild(makeClickItem('Add to Home', 'bxs-home', () => {
+      menu.appendChild(makeClickItem(tr('Add to Home'), 'bxs-home', () => {
         Workspace.addHLink(
           targetId, path, path,
           item.dataset.mime  ?? '',

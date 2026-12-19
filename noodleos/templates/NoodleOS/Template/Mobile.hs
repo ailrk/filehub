@@ -12,6 +12,7 @@ module NoodleOS.Template.Mobile
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import NoodleOS.Location (Location)
 import NoodleOS.Location qualified as Location
 import Data.ClientPath (ClientPath(..), AbsPath (..))
@@ -425,7 +426,7 @@ selectedCounter n = do
       i_ [ class_ "bx bx-x" ] mempty
 
 
-editorModal :: (ClientPath, String) -> ByteString -> Template (Html ())
+editorModal :: Saying => (ClientPath, String) -> ByteString -> Template (Html ())
 editorModal (ClientPath path, filename) content = do
   readOnly <- asks (.readOnly)
   Phrase
@@ -462,7 +463,7 @@ editorModal (ClientPath path, filename) content = do
                , name_ "path"
                , value_ (txt_pack path)
                , style_ "display: none;"
-               , placeholder_ "Filename"
+               , placeholder_ (tr "Filename")
                ]
 
         textarea_
@@ -470,7 +471,7 @@ editorModal (ClientPath path, filename) content = do
             [ [ class_ "form-control "
               , type_ "text"
               , name_ "content"
-              , placeholder_ "Empty File"
+              , placeholder_ (tr "Empty File")
               ]
             , if readOnly then [ readonly_ "readonly" ] else mempty
             ]

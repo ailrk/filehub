@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { uid } from './uid.js';
 // ---------------------------------------------------------------------------
 // Modal
@@ -218,13 +219,13 @@ export function createWindow(opts = {}) {
     controls.className = 'noodleos-window-controls';
     const minBtn = document.createElement('button');
     minBtn.className = 'noodleos-window-btn';
-    minBtn.setAttribute('aria-label', 'Minimize');
+    minBtn.setAttribute('aria-label', tr('Minimize'));
     minBtn.innerHTML = `<i class="bx bx-minus"></i>`;
     minBtn.addEventListener('click', () => handle.minimize());
     let saved = null;
     const maxBtn = document.createElement('button');
     maxBtn.className = 'noodleos-window-btn';
-    maxBtn.setAttribute('aria-label', 'Maximize');
+    maxBtn.setAttribute('aria-label', tr('Maximize'));
     maxBtn.innerHTML = `<i class="bx bx-expand"></i>`;
     maxBtn.addEventListener('click', () => {
         const isMax = win.classList.toggle('noodleos-window-maximized');
@@ -246,7 +247,7 @@ export function createWindow(opts = {}) {
     });
     const closeBtn = document.createElement('button');
     closeBtn.className = 'noodleos-window-btn';
-    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.setAttribute('aria-label', tr('Close'));
     closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
     closeBtn.addEventListener('click', () => handle.close());
     controls.appendChild(minBtn);

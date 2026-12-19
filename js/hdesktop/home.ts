@@ -10,6 +10,7 @@
  * it, and dragging something out of there puts it back on the desktop.
  */
 
+import { tr } from '../i18n.js';
 import * as Workspace from './workspace.js';
 import type { HomePlace } from './workspace.js';
 import * as Items from './homeItems.js';
@@ -307,7 +308,7 @@ function renderBoxPanel(): void {
   const name = document.createElement('input');
   name.className = 'home-box-name';
   name.value = box.box.name;
-  name.setAttribute('aria-label', 'Box name');
+  name.setAttribute('aria-label', tr('Box name'));
   name.addEventListener('change', () => Workspace.renameHomeBox(box.box.id, name.value.trim() || box.box.name));
   name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
 
@@ -389,19 +390,19 @@ function showIconMenu(item: Item, clientX: number, clientY: number): void {
 
   if (leaves.length > 1) {
     // On a selection: what can be done with all of it.
-    menu.appendChild(makeClickItem(`Put ${leaves.length} in a box`, 'bx-box', () => {
+    menu.appendChild(makeClickItem(tr('Put {n} in a box', { n: leaves.length }), 'bx-box', () => {
       const at = Items.placeOf(item);
       const members = leaves.map(l => ({ ref: Items.refOf(l), ...Items.placeOf(l) }));
       select([]);
-      openBoxId = Workspace.addHomeBox('Box', at, members);
+      openBoxId = Workspace.addHomeBox(tr('Box'), at, members);
       render();
       canvasEl?.querySelector<HTMLInputElement>('.home-box-name')?.select();   // name it right away
     }));
   } else if (item.kind === 'link') {
     addLinkItems(menu, item.link);
   } else if (item.kind === 'box') {
-    menu.appendChild(makeClickItem('Open', 'bx-folder-open', () => open(item)));
-    menu.appendChild(makeClickItem('Take everything out', 'bx-export', () => {
+    menu.appendChild(makeClickItem(tr('Open'), 'bx-folder-open', () => open(item)));
+    menu.appendChild(makeClickItem(tr('Take everything out'), 'bx-export', () => {
       Workspace.removeHomeBox(item.box.id);
       render();
     }));
@@ -414,15 +415,15 @@ function showIconMenu(item: Item, clientX: number, clientY: number): void {
 
 /** What a tool's icon offers: opening it, and what the plugin behind it is. */
 function addToolItems(menu: HTMLElement, tool: Plugins.DesktopTool): void {
-  menu.appendChild(makeClickItem('Open', 'bx-window-open', () => Plugins.launchTool(tool)));
-  menu.appendChild(makeClickItem('Details', 'bx-info-circle', () =>
-    PluginList.showDetails(tool.pluginName, title => createPluginUI('Plugin details').window({ title, width: 420, height: 280 }))));
+  menu.appendChild(makeClickItem(tr('Open'), 'bx-window-open', () => Plugins.launchTool(tool)));
+  menu.appendChild(makeClickItem(tr('Details'), 'bx-info-circle', () =>
+    PluginList.showDetails(tool.pluginName, title => createPluginUI(tr('Plugin details')).window({ title, width: 420, height: 280 }))));
 }
 
 function showMemberMenu(box: Box, member: Leaf, clientX: number, clientY: number): void {
   document.getElementById('contextmenu')?.remove();
   const menu = makeMenu();
-  menu.appendChild(makeClickItem('Take out of the box', 'bx-export', () => takeOut(box, member)));
+  menu.appendChild(makeClickItem(tr('Take out of the box'), 'bx-export', () => takeOut(box, member)));
   menu.appendChild(document.createElement('hr'));
   if (member.kind === 'link') addLinkItems(menu, member.link);
   else addToolItems(menu, member.tool);
@@ -433,7 +434,7 @@ function showMemberMenu(box: Box, member: Leaf, clientX: number, clientY: number
 function addLinkItems(menu: HTMLElement, lnk: Workspace.HLink): void {
   const name = lnk.label ?? Items.basename(lnk.path);
 
-  menu.appendChild(makeClickItem('Go to source', 'bxs-navigation', () => Items.goToSource(lnk)));
+  menu.appendChild(makeClickItem(tr('Go to source'), 'bxs-navigation', () => Items.goToSource(lnk)));
 
   const dl = document.createElement('a');
   dl.className = 'dropdown-item';
@@ -441,21 +442,21 @@ function addLinkItems(menu: HTMLElement, lnk: Workspace.HLink): void {
   dl.innerHTML = `<i class="bx bx-download"></i><span>Download</span>`;
   menu.appendChild(dl);
 
-  menu.appendChild(makeClickItem('Share', 'bxs-share-alt', () => showShareModal(lnk.clientPath)));
-  menu.appendChild(makeClickItem('Details', 'bx-detail', () =>
+  menu.appendChild(makeClickItem(tr('Share'), 'bxs-share-alt', () => showShareModal(lnk.clientPath)));
+  menu.appendChild(makeClickItem(tr('Details'), 'bx-detail', () =>
     showFileDetailModal(name, lnk.mtime, lnk.atime, lnk.size, lnk.mime)));
 
   menu.appendChild(document.createElement('hr'));
 
-  menu.appendChild(makeClickItem('Rename label', 'bxs-rename', () => {
-    const newLabel = prompt('Label', name);
+  menu.appendChild(makeClickItem(tr('Rename label'), 'bxs-rename', () => {
+    const newLabel = prompt(tr('Label'), name);
     if (newLabel !== null) {
       Workspace.relabelHLink(lnk.id, newLabel || null);
       render();
     }
   }));
 
-  menu.appendChild(makeClickItem('Remove from Home', 'bx-trash', () => {
+  menu.appendChild(makeClickItem(tr('Remove from Home'), 'bx-trash', () => {
     Workspace.removeHLink(lnk.id);
     render();
   }));

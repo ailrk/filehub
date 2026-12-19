@@ -38,7 +38,7 @@ import Viewer, { setWindowProvider, ViewerSaveState } from './viewer.js';
 import type { DeleteProgressed, MoveProgressed, PasteProgressed, TaskCompleted, TaskFailed, UploadProgressed } from './def.js';
 import { Display } from './def.js';
 import { createPluginUI } from './hdesktop/pluginUI.js';
-import { i18n } from './i18n.js';
+import { i18n, tr } from './i18n.js';
 import * as Client from './client.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
@@ -70,6 +70,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('click', onActionClick);
   LiveFolder.init();
+
+  // The page's text is in the language it was drawn in: when the person picks
+  // another (Settings), the page is drawn again whole, so all of it changes.
+  const drawnIn = i18n().locale;
+  document.body.addEventListener('htmx:afterSettle', () => { if (i18n().locale !== drawnIn) location.reload(); });
   Sidebar.init();
 
   if (display === 'Desktop') {
@@ -247,10 +252,10 @@ function handleError(e: any) {
   let message = xhr.responseText as string;
   if (!message) {
     const statusMessages: Record<number, string> = {
-      400: 'Bad Request', 401: 'Unauthorized', 402: 'Payment required',
-      403: 'Forbidden resource', 404: 'Resource not found', 500: 'Server internal error',
+      400: tr('Bad Request'), 401: tr('Unauthorized'), 402: tr('Payment required'),
+      403: tr('Forbidden resource'), 404: tr('Resource not found'), 500: tr('Server internal error'),
     };
-    message = statusMessages[status] ?? 'Something went wrong';
+    message = statusMessages[status] ?? tr('Something went wrong');
   }
   Balloon.pushBalloon({ kind: 'ErrorMsg', msg: `${message} ${status}`, duration: balloonWaitTime });
 }
@@ -515,7 +520,7 @@ function startListenSSE() {
 
   evtSource.addEventListener('TaskCompleted', e => {
     const data = JSON.parse(e.data) as TaskCompleted;
-    const label = taskLabels.get(data.taskId) ?? 'Task';
+    const label = taskLabels.get(data.taskId) ?? tr('Task');
     taskLabels.delete(data.taskId);
     htmxProcessOOB(data);
     Balloon.deleteLongLivedBalloon(data.taskId);
@@ -524,7 +529,7 @@ function startListenSSE() {
 
   evtSource.addEventListener('TaskFailed', e => {
     const data = JSON.parse(e.data) as TaskFailed;
-    const label = taskLabels.get(data.taskId) ?? 'Task';
+    const label = taskLabels.get(data.taskId) ?? tr('Task');
     taskLabels.delete(data.taskId);
     htmxProcessOOB(data);
     Balloon.deleteLongLivedBalloon(data.taskId);
@@ -535,28 +540,28 @@ function startListenSSE() {
     const data = JSON.parse(e.data) as DeleteProgressed;
     taskLabels.set(data.taskId, 'Delete');
     htmxProcessOOB(data);
-    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: 'Deleting', taskId: data.taskId, progress: data.progress });
+    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: tr('Deleting'), taskId: data.taskId, progress: data.progress });
   });
 
   evtSource.addEventListener('PasteProgressed', e => {
     const data = JSON.parse(e.data) as PasteProgressed;
     taskLabels.set(data.taskId, 'Paste');
     htmxProcessOOB(data);
-    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: 'Pasting', taskId: data.taskId, progress: data.progress });
+    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: tr('Pasting'), taskId: data.taskId, progress: data.progress });
   });
 
   evtSource.addEventListener('MoveProgressed', e => {
     const data = JSON.parse(e.data) as MoveProgressed;
     taskLabels.set(data.taskId, 'Move');
     htmxProcessOOB(data);
-    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: 'Moving', taskId: data.taskId, progress: data.progress });
+    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: tr('Moving'), taskId: data.taskId, progress: data.progress });
   });
 
   evtSource.addEventListener('UploadProgressed', e => {
     const data = JSON.parse(e.data) as UploadProgressed;
     taskLabels.set(data.taskId, 'Upload');
     htmxProcessOOB(data);
-    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: 'Uploading', taskId: data.taskId, progress: data.progress });
+    Balloon.pushBalloon({ kind: 'ProgressedMsg', msg: tr('Uploading'), taskId: data.taskId, progress: data.progress });
   });
 
   evtSource.addEventListener('WorkspaceStateChanged', e => {
@@ -613,7 +618,7 @@ function openSettingsWindow(tab?: string): void {
     if (open) choose(open.body);
     return;
   }
-  const handle = Workspace.openWindow('__settings__', { title: 'Settings', width: 720, height: 640, transient: true });
+  const handle = Workspace.openWindow('__settings__', { title: tr('Settings'), width: 720, height: 640, transient: true });
   handle.body.classList.add('settings-window-body');
   settingsWindowId = handle.id;
   let stopDebug = () => {};

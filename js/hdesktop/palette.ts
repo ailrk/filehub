@@ -9,6 +9,7 @@
  * folder it's in instead.
  */
 
+import { tr } from '../i18n.js';
 import * as Client from '../client.js';
 import * as HomeItems from './homeItems.js';
 import * as Location from '../location.js';
@@ -43,7 +44,7 @@ export interface Hooks {
 const SETTINGS_TABS = [
   { tab: 'profile',    label: 'Profile',    icon: 'bx-user',    admin: false },
   { tab: 'plugins',    label: 'Plugins',    icon: 'bx-plug',    admin: true  },
-  { tab: 'targets',    label: 'Storage',    icon: 'bx-data',    admin: true  },
+  { tab: 'targets',    label: tr('Storage'),    icon: 'bx-data',    admin: true  },
   { tab: 'appearance', label: 'Appearance', icon: 'bx-palette', admin: false },
   { tab: 'history',    label: 'History',    icon: 'bx-history', admin: false },
   { tab: 'debug',      label: 'Debug',      icon: 'bx-bug-alt', admin: false },
@@ -88,7 +89,7 @@ export function open(): void {
   glass.className = 'bx bx-search';
   input = document.createElement('input');
   input.type = 'text';
-  input.placeholder = 'Search files, tools and settings';
+  input.placeholder = tr('Search files, tools and settings');
   input.spellcheck = false;
   input.autocomplete = 'off';
   top.append(glass, input);
@@ -148,15 +149,15 @@ function words(): string[] {
 /** What's known here: tools, Settings tabs, targets. */
 function known(): Item[] {
   const tools: Item[] = Plugins.desktopTools().map(tool => ({
-    group: 'Tools', icon: tool.icon, label: tool.label, run: () => Plugins.launchTool(tool),
+    group: tr('Tools'), icon: tool.icon, label: tool.label, run: () => Plugins.launchTool(tool),
   }));
   const tabs: Item[] = SETTINGS_TABS.filter(t => !t.admin || hooks.admin()).map(t => ({
-    group: 'Settings', icon: t.icon, label: t.label, hint: 'Settings', run: () => hooks.openSettings(t.tab),
+    group: tr('Settings'), icon: t.icon, label: tr(t.label), hint: tr('Settings'), run: () => hooks.openSettings(t.tab),
   }));
   const targets: Item[] = [...document.querySelectorAll<HTMLElement>('.target-tab')].map(tab => ({
-    group: 'Storage',
+    group: tr('Storage'),
     icon: tab.querySelector('.target-tab-icon i')?.className.replace(/^bx\s+/, '') ?? 'bx-folder',
-    label: tab.dataset.targetName ?? 'Home',
+    label: tab.dataset.targetName ?? tr('Home'),
     run: () => htmx.trigger(tab, 'click'),
   }));
   return [...tools, ...tabs, ...targets];
@@ -188,7 +189,7 @@ function fileItem(f: Found): Item {
     mime: dir ? 'inode/directory' : f.mime, label: f.name, icon: dir ? 'dir' : '',
   });
   return {
-    group: 'Files',
+    group: tr('Files'),
     icon: f.dir ? 'bxs-folder' : 'bx-file',
     label: f.name,
     hint: [f.in, ...Location.way(folder)].join(' › '),
@@ -235,15 +236,15 @@ function draw(): void {
   if (shown.length === 0) {
     const none = document.createElement('div');
     none.className = 'palette-none';
-    none.textContent = 'Nothing by that name.';
+    none.textContent = tr('Nothing by that name.');
     list.append(none);
   }
   mark();
 
-  const still = indexing.length ? `Still reading ${indexing.join(', ')}: more may turn up.` : '';
+  const still = indexing.length ? tr('Still reading {names}: more may turn up.', { names: indexing.join(', ') }) : '';
   foot.replaceChildren();
   const keys = document.createElement('span');
-  keys.textContent = '↑↓ choose · Enter open · Ctrl+Enter show in folder · Esc close';
+  keys.textContent = tr('↑↓ choose · Enter open · Ctrl+Enter show in folder · Esc close');
   const note = document.createElement('span');
   note.className = 'palette-note';
   note.textContent = still;

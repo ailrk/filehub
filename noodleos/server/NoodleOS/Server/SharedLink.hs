@@ -37,7 +37,7 @@ import Data.Set qualified as Set
 import NoodleOS.Access (Access(..), Right(..), allows, denied, guardStorage)
 import NoodleOS.Room qualified as Room
 import Control.Monad (filterM)
-import NoodleOS.Server.Util (withQueryParam, contentDisposition)
+import NoodleOS.Server.Util (withQueryParam, contentDisposition, inLanguageOf, inDefaultLanguage)
 import NoodleOS.Target.Types (AnyTarget, TargetId)
 import NoodleOS.SharedLink
 import NoodleOS.Sort (sortFiles, SortFileBy(..))
@@ -93,7 +93,7 @@ renderShared link mClientPath = do
       storage <- linkStorage link target
       case link.file.content of
         Regular ->
-          pure (Template.Shared.sharedPage link target [link.file] mClientPath)
+          inDefaultLanguage (Template.Shared.sharedPage link target [link.file] mClientPath)
         Dir -> do
           dir <- case mClientPath of
                    Nothing -> pure sharedRoot
@@ -101,7 +101,7 @@ renderShared link mClientPath = do
                      p <- fromClientPathChecked root cp
                      pure (if isWithin sharedRoot p then p else sharedRoot)
           files   <- sortFiles ByNameUp <$> storage.ls dir
-          pure (Template.Shared.sharedPage link target files mClientPath)
+          inDefaultLanguage (Template.Shared.sharedPage link target files mClientPath)
 
 
 -- | Serve a single file from a shared link.
@@ -184,7 +184,7 @@ sharedPreview sessionId mClientPermit _ hash mClientPath = do
                       bytes <- readAll storage file
                       pure (Just (T.decodeUtf8With lenientDecode bytes))
                     else pure Nothing
-                  pure (Template.Shared.sharedPreviewPage link file clientPath mText)
+                  inDefaultLanguage (Template.Shared.sharedPreviewPage link file clientPath mText)
 
 
 -- | What a visitor reaches through a link: its target's storage, narrowed
@@ -234,7 +234,7 @@ sharedAuth sessionId _ mHash = do
           | otherwise ->
               case link.passcode of
                 Nothing -> autoIssue sessionId hash link
-                Just _  -> pure (Template.Shared.sharedAuthPage hash False)
+                Just _  -> inDefaultLanguage (Template.Shared.sharedAuthPage hash False)
   where
     noLinkPage  = toHtml ("No link specified." :: Text)
     expiredPage = toHtml ("This link has expired or does not exist." :: Text)
@@ -278,7 +278,7 @@ sharedAuthPost sessionId _ SharedLinkAuth { hash = hashText, passcode = submitte
                                , (hSetCookie, Cookies.renderSetCookie cookie)
                                ] })
             else
-              pure (Template.Shared.sharedAuthPage hash True)
+              inDefaultLanguage (Template.Shared.sharedAuthPage hash True)
 
 
 performIssue :: SessionId -> SharedLinkHash -> NoodleOS SetCookie
@@ -318,7 +318,7 @@ share sessionId _ mTargetId req = do
       link <- (\l -> (l :: SharedLink) { creator = me }) <$> createSharedLink file targetId linkType req.readonly mPasscode
       addSharedLink link pool
       recordHistory sessionId (OpShare targetId req.file link.hash) True
-      pure (Template.Shared.shareCreatedModal link.hash)
+      inLanguageOf sessionId (Template.Shared.shareCreatedModal link.hash)
   where
     mkLinkType ShareRequest { linkType, expiryHours } = case linkType of
       ShareSingleUse  -> pure SingleUse
@@ -394,7 +394,7 @@ activeLinks sessionId = do
   all_ <- getAllSharedLinks env.sharedLinkPool
   mine <- filterM (mayShare sessionId) all_
   let links = filter (\l -> not l.revoked && case l.linkType of { Expiry t -> t > now; _ -> True }) mine
-  pure (Template.Shared.shareLinksModal links)
+  inLanguageOf sessionId (Template.Shared.shareLinksModal links)
 
 
 -- | May the session's user share this file: have they the right to, there?
@@ -432,12 +432,12 @@ revokeLink sessionId _ mHash = do
 
 -- | Return the edit form as a full modal replacement.
 editLinkForm :: SessionId -> ConfirmLogin -> Maybe SharedLinkHash -> NoodleOS (Html ())
-editLinkForm sessionId _ mHash = Template.Shared.linkEditModal <$> managedLink sessionId mHash
+editLinkForm sessionId _ mHash = managedLink sessionId mHash >>= \link -> inLanguageOf sessionId (Template.Shared.linkEditModal link)
 
 
 -- | Return the normal row for a link (used by shareLinkRow route).
 shareLinkRow :: SessionId -> ConfirmLogin -> Maybe SharedLinkHash -> NoodleOS (Html ())
-shareLinkRow sessionId _ mHash = Template.Shared.linkRow <$> managedLink sessionId mHash
+shareLinkRow sessionId _ mHash = managedLink sessionId mHash >>= \link -> inLanguageOf sessionId (Template.Shared.linkRow link)
 
 
 -- | Update a link's attributes; return the updated full modal.

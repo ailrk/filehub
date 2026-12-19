@@ -9,6 +9,7 @@ module NoodleOS.Template.Settings
   ) where
 
 import NoodleOS.Prelude
+import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import NoodleOS.Locale (Locale)
 import NoodleOS.Locale qualified as Locale
 import NoodleOS.Plugin (JsPluginSource(..))
@@ -72,7 +73,8 @@ defaultLanguageId = "settings-default-language"
 
 
 settingsPanel
-  :: Bool             -- ^ an admin's: with Plugins, Targets and the defaults for everyone
+  :: Saying
+  => Bool             -- ^ an admin's: with Plugins, Targets and the defaults for everyone
   -> ProfileView
   -> [Text]           -- ^ the JS plugin files (plugin_js), by name
   -> [JsPluginSource] -- ^ JavaScript added here
@@ -87,13 +89,13 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
   -- (see "Settings tabs" in style.css), so htmx swaps inside panels keep working.
   div_ [class_ "settings-panel settings-tabs"] do
     div_ [class_ "settings-tab-bar", role_ "tablist"] do
-      tab "profile"    "bx-user"    "Profile"    True
+      tab "profile"    "bx-user"    (tr "Profile")    True
       when admin do
-        tab "plugins"    "bx-plug"    "Plugins"    False
-        tab "targets"    "bx-data"    "Storage"    False
-      tab "appearance" "bx-palette" "Appearance" False
-      tab "history"    "bx-history" "History"    False
-      tab "debug"      "bx-bug-alt" "Debug"      False
+        tab "plugins"    "bx-plug"    (tr "Plugins")    False
+        tab "targets"    "bx-data"    (tr "Storage")    False
+      tab "appearance" "bx-palette" (tr "Appearance") False
+      tab "history"    "bx-history" (tr "History")    False
+      tab "debug"      "bx-bug-alt" (tr "Debug")      False
     div_ [class_ "settings-body"] do
       panel "profile" do
         profileTab profile
@@ -107,28 +109,28 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           div_ [class_ "plugin-bar"] do
             -- js/hdesktop/pluginList.ts hides the rows that don't match.
             input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
-                   , placeholder_ "Search plugins", term "aria-label" "Search plugins", autocomplete_ "off" ]
+                   , placeholder_ (tr "Search plugins"), term "aria-label" (tr "Search plugins"), autocomplete_ "off" ]
             label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button"
-                   , title_ "Type one in" ] do
-              i_ [class_ "bx bx-plus"] mempty; " Add plugin"
+                   , title_ (tr "Type one in") ] do
+              i_ [class_ "bx bx-plus"] mempty; " "; say_ "Add plugin"
           addPluginForm Nothing "" Plugin.jsPluginHint
           -- Where to drop them, to be seen; clicked, it asks for files.
           label_ [class_ "plugin-drop"] do
             i_ [class_ "bx bx-upload"] mempty
-            span_ "Drop plugin files (.js) here to install them, or click to choose."
+            span_ (say_ "Drop plugin files (.js) here to install them, or click to choose.")
             input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
           div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
           -- A plugin is a row that opens. Those from files only exist once the
           -- browser has run them: js/hdesktop/pluginList.ts draws them.
-          pluginGroup "Added" do
+          pluginGroup (tr "Added") do
             addedJsList addedJs
-          pluginGroup "From files" do
+          pluginGroup (tr "From files") do
             div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" jsFiles), data_ "takes-unfiled" ""] mempty
-          pluginGroup "Built in" do
+          pluginGroup (tr "Built in") do
             builtinPlugins
             -- The JavaScript that comes with noodleOS: a plugin file like the config's, where it's loaded.
             div_ [class_ "plugin-rows", data_ "plugin-files" UsersPlugin.usersPluginFile.file] mempty
-          p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] "No plugin matches."
+          p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] (say_ "No plugin matches.")
           -- Which editor "Edit" opens, when there's a choice (js/hdesktop/pluginList.ts knows the editors there are).
           div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty
 
@@ -139,14 +141,14 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
       panel "appearance" do
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-palette"] mempty; " Theme"
+            i_ [class_ "bx bx-palette"] mempty; " "; say_ "Theme"
           themeSection
 
         hr_ [class_ "settings-divider"]
 
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-globe"] mempty; " Language"
+            i_ [class_ "bx bx-globe"] mempty; " "; say_ "Language"
           languageSection ownLocale
           when admin (defaultLanguageSection defaultLocale)
 
@@ -154,7 +156,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
 
         section_ [class_ "settings-section"] do
           h3_ [class_ "settings-section-title"] do
-            i_ [class_ "bx bx-image"] mempty; " Wallpaper"
+            i_ [class_ "bx bx-image"] mempty; " "; say_ "Wallpaper"
           wallpaperSection
 
         -- The export is an admin's (the server refuses it to anyone else).
@@ -163,9 +165,9 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
 
           section_ [class_ "settings-section"] do
             h3_ [class_ "settings-section-title"] do
-              i_ [class_ "bx bx-export"] mempty; " Export"
+              i_ [class_ "bx bx-export"] mempty; " "; say_ "Export"
             p_ [class_ "settings-hint"]
-              "Download what was changed here as a TOML config file."
+              (say_ "Download what was changed here as a TOML config file.")
             a_ [ href_ settingsExportUrl
                , class_ "btn btn-secondary"
                , term "download" "settings.toml"
@@ -202,14 +204,14 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
 -- (syncLevelBadge in js/hdesktop/workspace.ts has the same icons and words).
 data SyncLevel = Local | Live
 
-syncBadge :: SyncLevel -> Html ()
+syncBadge :: Saying => SyncLevel -> Html ()
 syncBadge level =
   span_ [ class_ "noodleos-window-badge plugin-sync", data_ "tone" tone, title_ label, term "aria-label" label ] do
     i_ [class_ ("bx " <> icon)] mempty
   where
     (icon, tone, label) = case level of
-      Local -> ("bx-desktop",   "normal", "Local to this tab: not synced" :: Text)
-      Live  -> ("bx-git-merge", "live",   "Live: shared plugin state (CRDT), follows you across tabs and devices")
+      Local -> ("bx-desktop",   "normal", tr "Local to this tab: not synced")
+      Live  -> ("bx-git-merge", "live",   tr "Live: shared plugin state (CRDT), follows you across tabs and devices")
 
 
 -- | A titled group of plugin rows.
@@ -234,27 +236,27 @@ pluginRow attrs name shown rest =
 
 
 -- | The plugins that come with noodleOS.
-builtinPlugins :: Html ()
+builtinPlugins :: Saying => Html ()
 builtinPlugins =
   div_ [class_ "plugin-rows"] do
-    row "Viewer" "/static/viewer.js" "Opens images, videos and audio; its place follows you across tabs and devices."
-      ["Images", "Videos", "Audio"]
-    row "Text editor" "/static/hdesktop/editor.js" "Opens text files; several people can edit the same file at once."
-      ["Text files"]
+    row (tr "Viewer") "/static/viewer.js" (tr "Opens images, videos and audio; its place follows you across tabs and devices.")
+      [tr "Images", tr "Videos", tr "Audio"]
+    row (tr "Text editor") "/static/hdesktop/editor.js" (tr "Opens text files; several people can edit the same file at once.")
+      [tr "Text files"]
   where
     -- `code`: where its code is, to be read (js/hdesktop/pluginScripts.ts).
     row :: Text -> Text -> Text -> [Text] -> Html ()
     row name code desc opens =
       pluginRow [] name
         do span_ [class_ "plugin-item-summary"] (toHtml desc)
-           button_ [ class_ "btn btn-icon btn-xs", title_ "Read its code", term "aria-label" "Read its code"
+           button_ [ class_ "btn btn-icon btn-xs", title_ (tr "Read its code"), term "aria-label" (tr "Read its code")
                    , data_ "view-url" code, data_ "name" name ] (i_ [class_ "bx bx-code-alt"] mempty)
            syncBadge Live
         do p_ [class_ "plugin-desc"] (toHtml desc)
            div_ [class_ "plugin-chips"] do
              forM_ opens \o -> span_ [class_ "plugin-chip"] do
                i_ [class_ "bx bx-show"] mempty
-               toHtml ("Opens " <> txt_toLower o)
+               toHtml (filled "Opens {what}" [("what", txt_toLower o)])
 
 
 ------------------------------------
@@ -269,24 +271,24 @@ addedJsListId = "settings-js-added"
 -- | The JavaScript plugins added in Settings. js/hdesktop/pluginList.ts fills
 -- in what each adds, its badge and errors. "Edit" opens the code, named by
 -- its hash, in the editor chosen (js/hdesktop/pluginScripts.ts).
-addedJsList :: [JsPluginSource] -> Html ()
+addedJsList :: Saying => [JsPluginSource] -> Html ()
 addedJsList added =
   div_ [id_ addedJsListId, class_ "plugin-rows"] do
     when (null added) do
-      p_ [class_ "settings-hint"] "None yet. Add one above, or drop its file."
+      p_ [class_ "settings-hint"] (say_ "None yet. Add one above, or drop its file.")
     forM_ added \p -> do
       let hash = Versions.hashOf p.source
       pluginRow [data_ "js-file" (Plugin.addedJsKey p.name)] p.name
         do span_ [class_ "plugin-item-summary"] mempty
            span_ [class_ "plugin-sync-slot"] mempty
-           code_ [class_ "plugin-hash", title_ "The hash of its code: what this version is known by"] (toHtml (shortHash hash))
-           button_ [ class_ "btn btn-icon btn-xs", title_ "Edit its code", term "aria-label" "Edit its code"
+           code_ [class_ "plugin-hash", title_ (tr "The hash of its code: what this version is known by")] (toHtml (shortHash hash))
+           button_ [ class_ "btn btn-icon btn-xs", title_ (tr "Edit its code"), term "aria-label" (tr "Edit its code")
                    , data_ "edit-plugin" p.name, data_ "hash" hash ] (i_ [class_ "bx bx-edit"] mempty)
-           button_ [ class_ "btn btn-icon btn-urgent btn-xs", title_ "Delete", term "aria-label" "Delete"
+           button_ [ class_ "btn btn-icon btn-urgent btn-xs", title_ (tr "Delete"), term "aria-label" (tr "Delete")
                    , term "hx-delete" (settingsDeleteJsPluginUrl p.name)
                    , term "hx-target" ("#" <> addedJsListId)
                    , term "hx-swap" "outerHTML"
-                   , term "hx-confirm" ("Delete plugin \"" <> p.name <> "\"?")
+                   , term "hx-confirm" (filled "Delete plugin \"{name}\"?" [("name", p.name)])
                    ] (i_ [class_ "bx bx-trash"] mempty)
         do p_ [class_ "plugin-desc"] mempty
            div_ [class_ "plugin-chips"] mempty
@@ -295,7 +297,7 @@ addedJsList added =
                     , term "hx-get" (settingsJsPluginVersionsUrl p.name)
                     , term "hx-trigger" "toggle[this.open]"
                     , term "hx-target" "find .plugin-versions-list" ] do
-             summary_ "Versions"
+             summary_ (say_ "Versions")
              div_ [class_ "plugin-versions-list"] mempty
 
 
@@ -306,7 +308,7 @@ shortHash = txt_take 10
 
 -- | The codes a plugin has had, newest first: the first is its code now, any
 -- other can be made its code again.
-jsPluginVersions :: Text -> [Version] -> Html ()
+jsPluginVersions :: Saying => Text -> [Version] -> Html ()
 jsPluginVersions name versions =
   forM_ (zip [0 :: Int ..] versions) \(n, v) ->
     div_ [class_ "plugin-version"] do
@@ -318,7 +320,7 @@ jsPluginVersions name versions =
         else button_ [ class_ "btn btn-sm"
                      , term "hx-post" (settingsRestoreJsPluginUrl name v.hash)
                      , term "hx-target" ("#" <> addedJsListId)
-                     , term "hx-swap" "outerHTML" ] "Restore"
+                     , term "hx-swap" "outerHTML" ] (say_ "Restore")
 
 
 addPluginToggleId, addPluginFormId :: Text
@@ -327,33 +329,33 @@ addPluginFormId   = "plugin-add-form"
 
 
 -- | Checked: the add form shows. The "Add plugin" button is its label.
-addPluginToggle :: Html ()
+addPluginToggle :: Saying => Html ()
 addPluginToggle = input_ [ type_ "checkbox", id_ addPluginToggleId, class_ "plugin-add-toggle", term "aria-hidden" "true", tabindex_ "-1" ]
 
 
 -- | The form for a new plugin, a name and its code: as typed, with why it
 -- wasn't taken, if it wasn't. (One that's there is edited in an editor
 -- window: `addedJsList`.)
-addPluginForm :: Maybe Text -> Text -> Text -> Html ()
+addPluginForm :: Saying => Maybe Text -> Text -> Text -> Html ()
 addPluginForm mErr name source =
   div_ [id_ addPluginFormId, class_ "plugin-add-form"] do
     form_ [ class_ "js-plugin-editor"
           , term "hx-post" settingsAddJsPluginUrl
           , term "hx-target" ("#" <> addPluginFormId)
           , term "hx-swap" "outerHTML" ] do
-      input_ [ type_ "text", name_ "name", value_ name, placeholder_ "Name", class_ "form-control"
+      input_ [ type_ "text", name_ "name", value_ name, placeholder_ (tr "Name"), class_ "form-control"
              , required_ "", autocomplete_ "off" ]
       textarea_ [ name_ "source", class_ "code-textarea", spellcheck_ "false", rows_ "14" ] (toHtml source)
-      p_ [class_ "settings-hint"] "Runs in the browser of everyone who opens noodleOS, like a plugin_js file."
+      p_ [class_ "settings-hint"] (say_ "Runs in the browser of everyone who opens noodleOS, like a plugin_js file.")
       div_ [class_ "plugin-editor-footer"] do
         forM_ mErr \err -> div_ [class_ "plugin-editor-error"] do
           i_ [class_ "bx bx-error-circle"] mempty; " "; toHtml err
         button_ [type_ "submit", class_ "btn btn-accent btn-sm"] do
-          i_ [class_ "bx bx-save"] mempty; " Add"
+          i_ [class_ "bx bx-save"] mempty; " "; say_ "Add"
 
 
 -- | After a plugin was added: the form empty again, and closed.
-addPluginClosed :: Html ()
+addPluginClosed :: Saying => Html ()
 addPluginClosed = addPluginForm Nothing "" Plugin.jsPluginHint <> addPluginToggle `with` [term "hx-swap-oob" "true"]
 
 
@@ -362,7 +364,7 @@ addPluginClosed = addPluginForm Nothing "" Plugin.jsPluginHint <> addPluginToggl
 ------------------------------------
 
 
-settingsTargetsSection :: [(TargetId, AnyTarget)] -> Set TargetId -> Html ()
+settingsTargetsSection :: Saying => [(TargetId, AnyTarget)] -> Set TargetId -> Html ()
 settingsTargetsSection allTargets staticTids =
   div_ [id_ targetsListId, class_ "settings-targets-list"] do
     traverse_ (targetRow staticTids) (filter (not . isHome . snd) allTargets)
@@ -371,7 +373,7 @@ settingsTargetsSection allTargets staticTids =
     isHome t = isNothing (targetDisplay t)
 
 
-targetRow :: Set TargetId -> (TargetId, AnyTarget) -> Html ()
+targetRow :: Saying => Set TargetId -> (TargetId, AnyTarget) -> Html ()
 targetRow staticTids (tid, t) =
   div_ [class_ "target-row"] do
     div_ [class_ "target-row-info"] do
@@ -383,7 +385,7 @@ targetRow staticTids (tid, t) =
                    , term "hx-delete" (settingsDeleteTargetUrl tid)
                    , term "hx-target" ("#" <> targetsListId)
                    , term "hx-swap" "outerHTML"
-                   , term "hx-confirm" "Remove this storage?"
+                   , term "hx-confirm" (tr "Remove this storage?")
                    ] (i_ [class_ "bx bx-trash"] mempty)
   where
     -- "fs: projects": the backend, then the short name for configured
@@ -395,7 +397,7 @@ targetRow staticTids (tid, t) =
       _ -> (mempty, mempty)
 
 
-addTargetForm :: [SomeBackend] -> Html ()
+addTargetForm :: Saying => [SomeBackend] -> Html ()
 addTargetForm backends =
   form_ [ class_ "add-target-form"
         , term "hx-post" settingsAddTargetUrl
@@ -407,14 +409,14 @@ addTargetForm backends =
     select_ [ name_ "type", class_ "form-control form-select"
             , onchange_ "this.form.querySelectorAll('[data-backend]').forEach(f => { f.disabled = f.hidden = f.dataset.backend !== this.value; })"
             ] do
-      traverse_ (\(SomeBackend b) -> option_ [value_ b.name] (toHtml b.label)) backends
+      traverse_ (\(SomeBackend b) -> option_ [value_ b.name] (say_ b.label)) backends
     forM_ (zip [0 :: Int ..] backends) \(n, SomeBackend b) ->
       fieldset_ ([ class_ "add-target-fields", data_ "backend" b.name ] <> [ a | n > 0, a <- [disabled_ "", hidden_ ""] ]) do
         forM_ b.fields \f ->
-          input_ ([ class_ "form-control", name_ f.key, placeholder_ f.placeholder, title_ f.label ]
+          input_ ([ class_ "form-control", name_ f.key, placeholder_ f.placeholder, title_ (tr f.label) ]
                   <> [ required_ "" | f.required ])
     button_ [type_ "submit", class_ "btn btn-accent"] do
-      i_ [class_ "bx bx-plus"] mempty; " Add storage"
+      i_ [class_ "bx bx-plus"] mempty; " "; say_ "Add storage"
 
 
 ------------------------------------
@@ -424,31 +426,31 @@ addTargetForm backends =
 
 -- | The wallpaper behind the Home desktop. It lives in this browser only
 -- (js/wallpaper.ts keeps it in IndexedDB), so nothing here goes to the server.
-wallpaperSection :: Html ()
+wallpaperSection :: Saying => Html ()
 wallpaperSection = do
   p_ [class_ "settings-hint"]
-    "Shown behind the Home desktop. Kept in this browser only: other browsers and devices keep their own."
+    (say_ "Shown behind the Home desktop. Kept in this browser only: other browsers and devices keep their own.")
   div_ [class_ "wallpaper-settings"] do
     div_ [class_ "wallpaper-preview"] do
-      span_ [class_ "wallpaper-preview-empty"] "No wallpaper"
+      span_ [class_ "wallpaper-preview-empty"] (say_ "No wallpaper")
     div_ [class_ "wallpaper-actions"] do
       label_ [class_ "btn btn-secondary"] do
         input_ [type_ "file", accept_ "image/*", id_ "wallpaper-input", hidden_ ""]
         i_ [class_ "bx bx-upload"] mempty
-        " Choose image…"
+        " "; say_ "Choose image…"
       button_ [ type_ "button", class_ "btn btn-danger wallpaper-remove"
               , term "data-action" "wallpaper-remove" ] do
         i_ [class_ "bx bx-trash"] mempty
-        " Remove"
+        " "; say_ "Remove"
 
 
 -- | Light or dark, for this browser. The buttons are js/theme.ts's: nothing
 -- is sent, and the one in use is marked by CSS from the page's data-theme.
-themeSection :: Html ()
+themeSection :: Saying => Html ()
 themeSection =
   div_ [class_ "appearance-options"] do
-    themeChoice "light" "bxs-sun"  "Light"
-    themeChoice "dark"  "bxs-moon" "Dark"
+    themeChoice "light" "bxs-sun"  (tr "Light")
+    themeChoice "dark"  "bxs-moon" (tr "Dark")
   where
     themeChoice :: Text -> Text -> Text -> Html ()
     themeChoice theme icon label =
@@ -457,18 +459,18 @@ themeSection =
 
 
 -- | One's own language: picked, and the page comes back in it (#index), without a reload.
-languageSection :: Locale -> Html ()
+languageSection :: Saying => Locale -> Html ()
 languageSection own =
   languageSelect own
     [ term "hx-post" "/settings/language", term "hx-trigger" "change"
-    , term "hx-target" "#index", term "hx-swap" "outerHTML", term "aria-label" "Language" ]
+    , term "hx-target" "#index", term "hx-swap" "outerHTML", term "aria-label" (tr "Language") ]
 
 
 -- | The language of those who haven't picked one. An admin's.
-defaultLanguageSection :: Locale -> Html ()
+defaultLanguageSection :: Saying => Locale -> Html ()
 defaultLanguageSection locale =
   div_ [id_ defaultLanguageId, class_ "appearance-row"] do
-    label_ [class_ "appearance-label"] "Language for new sign-ins"
+    label_ [class_ "appearance-label"] (say_ "Language for new sign-ins")
     languageSelect locale
       [ term "hx-post" "/settings/default-language", term "hx-trigger" "change"
       , term "hx-target" ("#" <> defaultLanguageId), term "hx-swap" "outerHTML" ]

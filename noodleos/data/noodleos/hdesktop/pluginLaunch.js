@@ -12,6 +12,7 @@
  *   - a desktop tool: an icon on the Home desktop. It has one instance: a
  *     click focuses the tool's open window if there is one.
  */
+import { tr } from '../i18n.js';
 import * as Client from '../client.js';
 import * as Workspace from './workspace.js';
 import { createPluginUI } from './pluginUI.js';
@@ -110,7 +111,7 @@ async function openWithShare(template, params) {
             return;
         const createRes = await Client.noodleosFetch(`/share/auto?file=${enc}`, { method: 'POST' });
         if (!createRes.ok) {
-            alert('Failed to create share link.');
+            alert(tr('Failed to create share link.'));
             return;
         }
         hash = await createRes.text();

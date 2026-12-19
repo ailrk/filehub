@@ -39,7 +39,7 @@ import Lucid (Html, with, term)
 import Servant (err400, err404, err409, errBody)
 import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseEither)
-import NoodleOS.Server.Util (badRequest)
+import NoodleOS.Server.Util (badRequest, inLanguageOf, inDefaultLanguage)
 import NoodleOS.Backend (allBackends, lookupBackend, openTarget, openTargetAtStartup, targetRoot)
 import NoodleOS.Target.Types (TargetId)
 import Text.Toml (TomlValue(..))
@@ -61,7 +61,7 @@ settingsPanel sessionId _ = do
   ownLocale     <- withSession sessionId (pure . (.locale))
   addedJs    <- readTVarIO env.addedJsPlugins
   admin      <- sessionIsAdmin sessionId
-  pure $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
+  inLanguageOf sessionId $ Template.settingsPanel admin profile (map (.file) env.pluginJsFiles) addedJs (allBackends env.backendPlugins)
     allTargets env.staticTargetIds ownLocale defaultLocale
 
 
@@ -90,10 +90,10 @@ settingsAddJsPlugin sessionId _ form = do
   added <- Added.added
   let name = txt_strip form.jsName
   case checkJsPlugin added Nothing name form.jsSource of
-    Just err -> pure $ Template.addPluginForm (Just err) name form.jsSource
+    Just err -> inLanguageOf sessionId (Template.addPluginForm (Just err) name form.jsSource)
     Nothing  -> do
       Added.add JsPluginSource { name = name, source = form.jsSource }
-      addedList (Just Template.addPluginClosed)
+      inLanguageOf sessionId Template.addPluginClosed >>= addedList sessionId . Just
 
 
 -- | New code for a plugin, from an editor. The editor says which code it
@@ -120,7 +120,7 @@ settingsJsPluginVersions :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html 
 settingsJsPluginVersions name sessionId _ = do
   requireAdmin sessionId
   plugin <- addedJsPlugin name
-  Template.jsPluginVersions name <$> Versions.versionsOf plugin
+  Versions.versionsOf plugin >>= \versions -> inLanguageOf sessionId (Template.jsPluginVersions name versions)
 
 
 -- | One version's code, by its hash.
@@ -138,7 +138,7 @@ settingsRestoreJsPlugin name hash sessionId _ = do
   plugin <- addedJsPlugin name
   v      <- versionOf name hash
   Added.replace plugin { source = v.source }
-  addedList Nothing
+  addedList sessionId Nothing
 
 
 versionOf :: Text -> Text -> NoodleOS Version
@@ -155,7 +155,7 @@ settingsDeleteJsPlugin :: Text -> SessionId -> ConfirmLogin -> NoodleOS (Html ()
 settingsDeleteJsPlugin name sessionId _ = do
   requireAdmin sessionId
   Added.remove name
-  addedList Nothing
+  addedList sessionId Nothing
 
 
 -- | The plugins pages run, as they are now, to swap in: a page asks when
@@ -169,9 +169,9 @@ pluginScripts sessionId _ = do
 -- | After a change: the new list of added plugins (or `main`, the list then
 -- swapped in out of band). Pages load the plugins again when told the list
 -- changed (NoodleOS.Plugin.Added): this page too.
-addedList :: Maybe (Html ()) -> NoodleOS (Html ())
-addedList main = do
-  list <- Template.addedJsList <$> Added.added
+addedList :: SessionId -> Maybe (Html ()) -> NoodleOS (Html ())
+addedList sessionId main = do
+  list <- Added.added >>= \added -> inLanguageOf sessionId (Template.addedJsList added)
   pure $ case main of
     Nothing   -> list
     Just body -> body <> (list `with` [term "hx-swap-oob" "true"])
@@ -248,7 +248,7 @@ targetsChanged sessionId shown = do
   allTargets <- readTVarIO env.targets
   targetId   <- shownTarget sessionId shown
   sideBarOOB <- runUIPartialUpdate sessionId targetId [UpdateSideBar]
-  pure (Template.settingsTargetsSection allTargets env.staticTargetIds <> sideBarOOB)
+  (<> sideBarOOB) <$> inLanguageOf sessionId (Template.settingsTargetsSection allTargets env.staticTargetIds)
 
 
 -- | The target the page is showing (it says which), if the session still has
@@ -276,7 +276,7 @@ settingsSetDefaultLanguage sessionId _ form = do
   requireAdmin sessionId
   locale <- chosenLocale form
   changingSettings \env -> writeTVar env.locale locale
-  pure (Template.defaultLanguageSection locale)
+  inLanguageOf sessionId (Template.defaultLanguageSection locale)
 
 
 chosenLocale :: LanguageForm -> NoodleOS Locale

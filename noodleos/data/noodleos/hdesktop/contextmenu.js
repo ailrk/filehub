@@ -1,4 +1,4 @@
-import { i18n } from '../i18n.js';
+import { i18n, tr } from '../i18n.js';
 import * as Client from '../client.js';
 import { makeModal, appendModal, esc } from '../widget.js';
 import { showShareModal, showNewFileModal, showNewFolderModal } from '../hshared-modal.js';
@@ -147,7 +147,7 @@ function buildMenu1(item, readOnly) {
     if (!isHomeTarget()) {
         const targetId = getActiveTargetId();
         if (targetId) {
-            menu.appendChild(makeClickItem('Add to Home', 'bxs-home', () => {
+            menu.appendChild(makeClickItem(tr('Add to Home'), 'bxs-home', () => {
                 Workspace.addHLink(targetId, path, path, item.dataset.mime ?? '', item.dataset.ftype ?? 'file', item.dataset.mtime ?? '', item.dataset.atime ?? '', item.dataset.size ?? '0', item.dataset.name ?? null);
                 Home.refresh();
             }));

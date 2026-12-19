@@ -16,6 +16,7 @@ module NoodleOS.Template.Profile
   ) where
 
 import NoodleOS.Prelude
+import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import Lucid
 
 
@@ -37,7 +38,7 @@ data SessionView = SessionView
   , browser  :: Text            -- ^ e.g. "Firefox on Linux"
   , device   :: Text            -- ^ desktop, mobile, …
   , address  :: Maybe Text
-  , lastSeen :: Text            -- ^ e.g. "3 min ago"
+  , lastSeen :: Text            -- ^ e.g. "active 3 min ago"
   }
 
 
@@ -48,7 +49,7 @@ endSessionUrl :: Text -> Text
 endSessionUrl k = "/profile/sessions/end?session=" <> k
 
 
-profileTab :: ProfileView -> Html ()
+profileTab :: Saying => ProfileView -> Html ()
 profileTab p = do
   div_ [class_ "profile-card"] do
     picture p
@@ -62,24 +63,24 @@ profileTab p = do
         when p.readOnly do
           span_ [class_ "profile-tag"] do
             i_ [class_ "bx bx-lock-alt"] mempty
-            "Read-only"
-  h4_ [class_ "profile-subtitle"] "Sessions"
-  p_ [class_ "settings-hint"] "Where you're signed in right now. Ending a session signs that browser out."
+            say_ "Read-only"
+  h4_ [class_ "profile-subtitle"] (say_ "Sessions")
+  p_ [class_ "settings-hint"] (say_ "Where you're signed in right now. Ending a session signs that browser out.")
   sessionsList p.sessions
 
 
 -- | The picture, with the ways to change it: choose one (js/avatar.ts cuts
 -- it square and sends it), or remove the one uploaded. Both answer with this.
-picture :: ProfileView -> Html ()
+picture :: Saying => ProfileView -> Html ()
 picture p =
   div_ [id_ "profile-picture", class_ "profile-picture"] do
     avatar p
     when p.signedIn do
-      label_ [class_ "profile-picture-btn", title_ "Choose a picture"] do
+      label_ [class_ "profile-picture-btn", title_ (tr "Choose a picture")] do
         input_ [type_ "file", accept_ "image/*", id_ "avatar-input", hidden_ ""]
         i_ [class_ "bx bx-camera"] mempty
       when p.uploaded do
-        button_ [ type_ "button", class_ "profile-picture-btn profile-picture-remove", title_ "Remove your picture"
+        button_ [ type_ "button", class_ "profile-picture-btn profile-picture-remove", title_ (tr "Remove your picture")
                 , term "hx-delete" "/avatar", term "hx-target" "#profile-picture", term "hx-swap" "outerHTML" ] do
           i_ [class_ "bx bx-x"] mempty
 
@@ -103,7 +104,7 @@ initials name = case txt_words name of
   []          -> "?"
 
 
-sessionsList :: [SessionView] -> Html ()
+sessionsList :: Saying => [SessionView] -> Html ()
 sessionsList ss =
   div_ [id_ sessionsListId, class_ "profile-sessions"] do
     forM_ ss \s ->
@@ -113,16 +114,16 @@ sessionsList ss =
           div_ [class_ "profile-session-title"] do
             toHtml s.browser
             when s.current do
-              span_ [class_ "profile-session-here"] "This browser"
+              span_ [class_ "profile-session-here"] (say_ "This browser")
           div_ [class_ "profile-session-meta"] do
-            toHtml (txt_intercalate " · " (catMaybes [s.address, Just ("active " <> s.lastSeen)]))
+            toHtml (txt_intercalate " · " (catMaybes [s.address, Just s.lastSeen]))
         unless s.current do
           button_ [ class_ "btn btn-danger btn-sm"
                   , term "hx-post" (endSessionUrl s.key)
                   , term "hx-target" ("#" <> sessionsListId)
                   , term "hx-swap" "outerHTML"
-                  , term "hx-confirm" ("Sign out " <> s.browser <> "?")
-                  ] "Sign out"
+                  , term "hx-confirm" (filled "Sign out {browser}?" [("browser", s.browser)])
+                  ] (say_ "Sign out")
   where
     deviceIcon = \case
       "mobile" -> "bx-mobile"

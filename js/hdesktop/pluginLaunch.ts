@@ -13,6 +13,7 @@
  *     click focuses the tool's open window if there is one.
  */
 
+import { tr } from '../i18n.js';
 import * as Client from '../client.js';
 import * as Workspace from './workspace.js';
 import { createPluginUI } from './pluginUI.js';
@@ -116,7 +117,7 @@ async function openWithShare(template: string, params: FileParams): Promise<void
   } else {
     if (!confirm(`"${params.fileName}" is not shared. Create a public share link to open it in this app?`)) return;
     const createRes = await Client.noodleosFetch(`/share/auto?file=${enc}`, { method: 'POST' });
-    if (!createRes.ok) { alert('Failed to create share link.'); return; }
+    if (!createRes.ok) { alert(tr('Failed to create share link.')); return; }
     hash = await createRes.text();
   }
   const shareUrl = `${window.location.origin}/s/${hash}/file?file=${enc}`;

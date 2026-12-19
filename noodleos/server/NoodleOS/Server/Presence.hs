@@ -22,6 +22,8 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Server.Profile (browserOf, displayNameOf)
+import NoodleOS.Server.Util (inDefaultLanguage)
+import NoodleOS.Template.Say (tr)
 import NoodleOS.Session (SessionId, Session(..), withSession)
 import Servant (err400, errBody)
 
@@ -52,8 +54,10 @@ putPresence sessionId _ body = do
       -- Who sees whom goes by the document: a room's, for everyone in it.
       document <- documentFor aid
       avatars  <- readTVarIO env.avatars
+      -- (Others read it: in the language sessions start in.)
+      browser <- inDefaultLanguage (maybe (tr "A browser") browserOf s.userAgent)
       let here = object
-            [ "tab" .= form.tab, "user" .= authIdKey aid, "name" .= name, "browser" .= maybe "A browser" browserOf s.userAgent
+            [ "tab" .= form.tab, "user" .= authIdKey aid, "name" .= name, "browser" .= (browser :: Text)
             , "avatar" .= Avatar.urlOf avatars aid
             , "workspace" .= form.workspace, "window" .= form.window ]
       peers <- atomically do

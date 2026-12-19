@@ -6,6 +6,7 @@
  * own disk have no mark: there's nothing to be out of reach.
  */
 
+import { tr } from '../i18n.js';
 import * as Client from '../client.js';
 
 const EVERY_MS = 15_000;
@@ -38,6 +39,6 @@ function draw(): void {
       tab.querySelector('.target-tab-icon')?.append(mark);
     }
     mark.dataset.up = String(up);
-    mark.title = up ? 'Reachable' : "Can't be reached right now";
+    mark.title = up ? tr('Reachable') : tr("Can't be reached right now");
   }
 }

@@ -26,7 +26,7 @@
 declare var htmx: any;
 
 import { createWindow, WindowBadge, WindowHandle, WindowOptions } from '../widget.js';
-import { i18n } from '../i18n.js';
+import { i18n, tr } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as Presence from './presence.js';
 import * as Theme from '../theme.js';
@@ -225,10 +225,10 @@ function roomChip(): HTMLElement {
   chip.className = 'noodleos-taskbar-room tooltip' + (room === null ? '' : ' is-shared');
   chip.setAttribute('data-action', 'people-window');
   chip.setAttribute('data-at', 'rooms');
-  chip.setAttribute('data-tooltip', room === null ? 'You are in your own room' : `You are in the room "${room}", shared with others`);
+  chip.setAttribute('data-tooltip', room === null ? tr('You are in your own room') : tr('You are in the room "{room}", shared with others', { room }));
   const icon = document.createElement('i');
   icon.className = `bx ${room === null ? 'bx-home-alt' : 'bx-door-open'}`;
-  chip.append(icon, room ?? 'My room');
+  chip.append(icon, room ?? tr('My room'));
   return chip;
 }
 
@@ -544,16 +544,16 @@ export type SyncLevel = 'local' | 'synced' | 'live';
 /** The badge for a sync level: windows show it in their titlebar, Settings → Plugins on each plugin. */
 export function syncLevelBadge(level: SyncLevel): WindowBadge {
   switch (level) {
-    case 'local':  return { icon: 'bx-desktop',   label: 'Local to this tab: not synced' };
-    case 'synced': return { icon: 'bx-cloud',     label: 'Synced: position and size follow you across tabs and devices' };
-    case 'live':   return { icon: 'bx-git-merge', tone: 'live', label: 'Live: shared plugin state (CRDT), follows you across tabs and devices' };
+    case 'local':  return { icon: 'bx-desktop',   label: tr('Local to this tab: not synced') };
+    case 'synced': return { icon: 'bx-cloud',     label: tr('Synced: position and size follow you across tabs and devices') };
+    case 'live':   return { icon: 'bx-git-merge', tone: 'live', label: tr('Live: shared plugin state (CRDT), follows you across tabs and devices') };
   }
 }
 
 function syncBadge(mw: ManagedWindow): WindowBadge {
   if (mw.synced && store?.isOffline()) {
     return { icon: 'bx-wifi-off', tone: 'warning',
-             label: 'Synced, but offline: changes are kept and sent when the server is back' };
+             label: tr('Synced, but offline: changes are kept and sent when the server is back') };
   }
   return syncLevelBadge(!mw.synced ? 'local' : mw.usesState ? 'live' : 'synced');
 }
@@ -703,7 +703,7 @@ function applyVisibility(): void {
 function addWorkspace(): void {
   if (!store) return;
   const id = uid();
-  const name = 'Workspace ' + (Doc.live(store.doc(), 'workspaces').length + 1);
+  const name = tr('Workspace {n}', { n: Doc.live(store.doc(), 'workspaces').length + 1 });
   store.edit((doc, stamp) => Doc.create(doc, 'workspaces', id, { name }, stamp));
   switchWorkspace(id);
 }
@@ -796,8 +796,8 @@ function renderPresence(): void {
     const people = document.createElement('button');
     people.className = 'noodleos-taskbar-panel-btn tooltip';
     people.setAttribute('data-action', 'people-window');
-    people.setAttribute('data-tooltip', 'People and rooms');
-    people.setAttribute('aria-label', 'People and rooms');
+    people.setAttribute('data-tooltip', tr('People and rooms'));
+    people.setAttribute('aria-label', tr('People and rooms'));
     people.innerHTML = '<i class="bx bx-group"></i>';
     presenceEl.appendChild(people);
   }
@@ -1015,25 +1015,25 @@ function makeTaskbarPanel(): HTMLElement {
   // Search everywhere (palette.ts): files, tools, Settings.
   const searchBtn = document.createElement('button');
   searchBtn.className = 'noodleos-taskbar-panel-btn tooltip';
-  searchBtn.setAttribute('data-tooltip', 'Search everywhere (Ctrl+K)');
+  searchBtn.setAttribute('data-tooltip', tr('Search everywhere (Ctrl+K)'));
   searchBtn.setAttribute('data-action', 'search-everywhere');
   searchBtn.innerHTML = '<i class="bx bx-search"></i>';
   panel.appendChild(searchBtn);
 
   const minAllBtn = document.createElement('button');
   minAllBtn.className = 'noodleos-taskbar-panel-btn tooltip';
-  minAllBtn.setAttribute('data-tooltip', 'Minimize all windows');
+  minAllBtn.setAttribute('data-tooltip', tr('Minimize all windows'));
   minAllBtn.innerHTML = '<i class="bx bx-windows"></i>';
   minAllBtn.addEventListener('click', () => toggleMinimizeAllWindows());
   panel.appendChild(minAllBtn);
 
   const lockBtn = document.createElement('button');
   lockBtn.className = 'noodleos-taskbar-panel-btn tooltip';
-  lockBtn.setAttribute('data-tooltip', 'Lock workspace');
+  lockBtn.setAttribute('data-tooltip', tr('Lock workspace'));
   lockBtn.innerHTML = '<i class="bx bx-lock-open-alt"></i>';
   lockBtn.addEventListener('click', () => {
     const locked = document.body.classList.toggle('workspace-locked');
-    lockBtn.setAttribute('data-tooltip', locked ? 'Unlock workspace' : 'Lock workspace');
+    lockBtn.setAttribute('data-tooltip', locked ? tr('Unlock workspace') : tr('Lock workspace'));
     lockBtn.innerHTML = locked
       ? '<i class="bx bx-lock-alt"></i>'
       : '<i class="bx bx-lock-open-alt"></i>';
@@ -1053,7 +1053,7 @@ function makeTaskbarPanel(): HTMLElement {
 
   const settingsBtn = document.createElement('button');
   settingsBtn.className = 'noodleos-taskbar-panel-btn tooltip';
-  settingsBtn.setAttribute('data-tooltip', 'Settings');
+  settingsBtn.setAttribute('data-tooltip', tr('Settings'));
   settingsBtn.setAttribute('data-action', 'settings-window');
   settingsBtn.innerHTML = '<i class="bx bx-cog"></i>';
   panel.appendChild(settingsBtn);
@@ -1062,7 +1062,7 @@ function makeTaskbarPanel(): HTMLElement {
   if (!i18n().noLogin) {
     const logoutBtn = document.createElement('button');
     logoutBtn.className = 'noodleos-taskbar-panel-btn noodleos-taskbar-logout tooltip';
-    logoutBtn.setAttribute('data-tooltip', 'Log out');
+    logoutBtn.setAttribute('data-tooltip', tr('Log out'));
     logoutBtn.setAttribute('hx-post', '/logout');
     inLanguage(() => logoutBtn.setAttribute('hx-confirm', i18n().confirm_logout));
     logoutBtn.innerHTML = '<i class="bx bx-log-out"></i>';
@@ -1104,7 +1104,7 @@ function toggleWsPopup(): void {
     if (all.length > 1) {
       const del = document.createElement('button');
       del.className = 'noodleos-ws-popup-delete';
-      del.title = `Delete "${ws.name}"`;
+      del.title = tr('Delete "{name}"', { name: ws.name });
       del.setAttribute('aria-label', del.title);
       del.innerHTML = '<i class="bx bx-trash"></i>';
       del.addEventListener('click', (e) => { e.stopPropagation(); deleteWorkspace(ws.id); });
@@ -1159,7 +1159,7 @@ function createChip(mw: ManagedWindow, id: string): void {
 
   const closeBtn = document.createElement('button');
   closeBtn.className = 'noodleos-taskbar-chip-close';
-  closeBtn.setAttribute('aria-label', 'Close');
+  closeBtn.setAttribute('aria-label', tr('Close'));
   closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();

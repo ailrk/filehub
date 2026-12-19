@@ -18,6 +18,8 @@ export interface I18n {
   noLogin: boolean;
   /** This person is an admin: they have the tabs of Settings only an admin has. */
   admin: boolean;
+  /** The language the page is in ("en", "zh_cn", …). */
+  locale: string;
   confirm_logout: string;
   /** Which workspace document this page is on (see workspace/browser.ts); '' without a login. */
   workspaceDoc: string;
@@ -59,7 +61,7 @@ export interface I18n {
 }
 
 declare global {
-  interface Window { noodleosI18n?: Partial<I18n>; }
+  interface Window { noodleosI18n?: Partial<I18n>; noodleosMessages?: Record<string, string>; }
 }
 
 export const defaultI18n: I18n = {
@@ -70,6 +72,7 @@ export const defaultI18n: I18n = {
   readOnly: false,
   noLogin: false,
   admin: false,
+  locale: 'en',
   confirm_logout: 'Log out?',
   workspaceDoc: '',
   room: null,
@@ -110,4 +113,17 @@ export const defaultI18n: I18n = {
 
 export function i18n(): I18n {
   return { ...defaultI18n, ...(window.noodleosI18n ?? {}) } as I18n;
+}
+
+/**
+ * A piece of the interface's text, in the person's language. The text is
+ * written in English where it's used, and looked up by what it says (the
+ * server sends the page its language's translations: data/messages); a
+ * language that doesn't have it shows the English. What's in braces is
+ * filled in: tr('Delete {name}?', { name }).
+ */
+export function tr(english: string, fill?: Record<string, string | number>): string {
+  let said = window.noodleosMessages?.[english] ?? english;
+  for (const [name, value] of Object.entries(fill ?? {})) said = said.split(`{${name}}`).join(String(value));
+  return said;
 }

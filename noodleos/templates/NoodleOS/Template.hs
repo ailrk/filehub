@@ -1,3 +1,4 @@
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE NamedFieldPuns #-}
 module NoodleOS.Template
   ( TemplateContext(..)
@@ -14,6 +15,7 @@ import NoodleOS.Auth.Types (OIDCAuthProviders)
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env qualified as Env
 import NoodleOS.Locale (Locale)
+import NoodleOS.Template.Say (Saying, saying)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile)
 import NoodleOS.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
@@ -50,8 +52,9 @@ data TemplateContext = TemplateContext
   }
 
 
-runTemplate :: TemplateContext -> Template a -> a
-runTemplate ctx = flip runReader ctx
+-- | Draw a template for a session: in the session's language (NoodleOS.Template.Say).
+runTemplate :: TemplateContext -> (Saying => Template a) -> a
+runTemplate ctx template = saying ctx.locale (runReader template ctx)
 
 
 type Template = ReaderT TemplateContext Identity

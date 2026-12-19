@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as Client from './client.js';
 const NAMESPACE = 'viewer';
 const TEMPLATE = (`<div class="${NAMESPACE}-container" tabindex="-1" touch-action="none">`
@@ -103,7 +104,7 @@ class Viewer {
         const { mime } = this.location;
         const url = serveUrl(this.location);
         let content = document.createElement('div');
-        content.innerHTML = 'No content';
+        content.innerHTML = tr('No content');
         this.info.textContent = '';
         if (mime.startsWith('image')) {
             const img = document.createElement('img');
@@ -404,7 +405,7 @@ class Viewer {
     _openInWindow() {
         if (!_windowProvider || this._winHandle)
             return;
-        const title = this.title.textContent || 'Viewer';
+        const title = this.title.textContent || tr('Viewer');
         const wh = _windowProvider(title, this._pendingWinOpts);
         this._pendingWinOpts = undefined;
         this._updateState = wh.updateState.bind(wh);

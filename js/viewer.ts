@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import * as Client from './client.js';
 const NAMESPACE = 'viewer';
 
@@ -163,7 +164,7 @@ class Viewer {
     const url = serveUrl(this.location);
 
     let content: HTMLElement = document.createElement('div');
-    content.innerHTML = 'No content';
+    content.innerHTML = tr('No content');
 
     this.info.textContent = '';
 
@@ -458,7 +459,7 @@ class Viewer {
 
   private _openInWindow() {
     if (!_windowProvider || this._winHandle) return;
-    const title = this.title.textContent || 'Viewer';
+    const title = this.title.textContent || tr('Viewer');
     const wh = _windowProvider(title, this._pendingWinOpts);
     this._pendingWinOpts = undefined;
     this._updateState = wh.updateState.bind(wh);

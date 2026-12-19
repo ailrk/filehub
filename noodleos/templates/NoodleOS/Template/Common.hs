@@ -35,6 +35,7 @@ module NoodleOS.Template.Common
   where
 
 import NoodleOS.Prelude
+import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import Control.Monad.Reader (asks)
 import Data.ClientPath (ClientPath(..), AbsPath (..), newAbsPath, Root(..))
 import Data.ClientPath qualified as ClientPath
@@ -502,7 +503,7 @@ emptyDir = do
       span_ (toHtml folder_empty)
 
 
-sideBar :: Bool -> [(AnyTarget, Int)] -> TargetView -> Template (Html ())
+sideBar :: Saying => Bool -> [(AnyTarget, Int)] -> TargetView -> Template (Html ())
 sideBar admin targets (TargetView currentTarget _) = do
   pure do
     div_ [ id_ sideBarId ] do
@@ -516,7 +517,7 @@ sideBar admin targets (TargetView currentTarget _) = do
           button_ [ class_ "sidebar-add-target", type_ "button"
                   , data_ "action" "settings-window", data_ "at" "targets" ] do
             span_ [ class_ "target-tab-icon" ] (i_ [ class_ "bx bx-plus" ] mempty)
-            span_ "Add storage"
+            span_ (say_ "Add storage")
   where
     targetTab :: (AnyTarget, Int) -> Html ()
     targetTab (target, selectedCount) = do
@@ -540,7 +541,7 @@ sideBar admin targets (TargetView currentTarget _) = do
               , term "data-target-id" (Target.toText (Target.getTargetId target)) ] )
           -- Not a backend: Home. Its summary is filled in by the client from the workspace.
           _ ->
-            ( "bxs-home", "Home"
+            ( "bxs-home", tr "Home"
             , div_ [ class_ "sidebar-usage sidebar-home-summary" ] (span_ [ class_ "sidebar-usage-label" ] nbsp)
             , [ term "data-target-type" "home" ] )
         -- Disk usage can be slow (an S3 bucket is sized by listing it), so it

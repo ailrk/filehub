@@ -6,6 +6,7 @@ maintainer:               jimmy@ailrk.com
 build-type:               Simple
 -- Compiled in (NoodleOS.UsersPlugin): listed so that a change rebuilds.
 extra-source-files:       data/users.js
+                          data/messages/*.json
 data-files:               data/**/*.css
                           data/**/*.js
                           data/**/*.png
@@ -424,6 +425,7 @@ library noodleos-templates
                           NoodleOS.Template.Htmx
                           NoodleOS.Template.Login
                           NoodleOS.Template.Mobile
+                          NoodleOS.Template.Say
                           NoodleOS.Template.Settings
                           NoodleOS.Template.Profile
                           NoodleOS.Template.Common

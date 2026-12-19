@@ -2,6 +2,7 @@
 module NoodleOS.Template.Login (login, login', loginFailed) where
 
 import NoodleOS.Prelude
+import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import Control.Monad.Reader (asks)
 import NoodleOS.Auth.Types (OIDCAuthProviders(..), Provider(..))
 import NoodleOS.Locale (Phrase(..), phrase)
@@ -13,7 +14,7 @@ import Lucid.Htmx (HxPost(..), hxTarget, HxSwap (..), Swap (..))
 import Servant.Extended (linkToText)
 
 
-login :: Template (Html ())
+login :: Saying => Template (Html ())
 login = do
   html <- login'
   pure do
@@ -29,7 +30,7 @@ login = do
 
 
 -- | The login form; or, while there's no admin, the form that makes one.
-login' :: Template (Html ())
+login' :: Saying => Template (Html ())
 login' = do
   needsSetup <- asks (.needsSetup)
   if needsSetup then setup' else signIn'
@@ -39,7 +40,7 @@ login' = do
 -- proves who may, then a name and a password. Where OIDC is configured, an
 -- email instead of a password makes an admin who signs in through it.
 -- (In English only: it's seen once, by whoever installs noodleOS.)
-setup' :: Template (Html ())
+setup' :: Saying => Template (Html ())
 setup' = do
   OIDCAuthProviders providers <- asks (.oidcAuthProviders)
   themeBtn' <- themeBtn
@@ -49,25 +50,25 @@ setup' = do
       div_ [ id_ "login-form" ] do
         div_ [ class_ "login-brand" ] do
           img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "login-brand-logo" ]
-          span_ "Set up noodleOS"
+          span_ (say_ "Set up noodleOS")
         form_ [ hxPost @Text "/setup"
               , hxTarget "#login-error"
               , hxSwap OuterHTML
               , class_ "panel "
               , autocomplete_ "off"
               ] do
-          p_ [ class_ "login-hint" ] "Make the admin account. The setup secret is the one in noodleOS's config (setup_secret)."
-          div_ $ input_ [ type_ "password", name_ "secret", placeholder_ "Setup secret", autocomplete_ "off", required_ "" ]
-          div_ $ input_ [ type_ "text", name_ "name", placeholder_ "Your name", autocomplete_ "username", required_ "" ]
-          div_ $ input_ [ type_ "password", name_ "password", placeholder_ "A password", autocomplete_ "new-password" ]
+          p_ [ class_ "login-hint" ] (say_ "Make the admin account. The setup secret is the one in noodleOS's config (setup_secret).")
+          div_ $ input_ [ type_ "password", name_ "secret", placeholder_ (tr "Setup secret"), autocomplete_ "off", required_ "" ]
+          div_ $ input_ [ type_ "text", name_ "name", placeholder_ (tr "Your name"), autocomplete_ "username", required_ "" ]
+          div_ $ input_ [ type_ "password", name_ "password", placeholder_ (tr "A password"), autocomplete_ "new-password" ]
           unless (null providers) do
-            div_ $ input_ [ type_ "email", name_ "email", placeholder_ "Or your email, to sign in with SSO instead" ]
+            div_ $ input_ [ type_ "email", name_ "email", placeholder_ (tr "Or your email, to sign in with SSO instead") ]
           div_ [ id_ "login-error", hxTarget "this", hxSwap OuterHTML ] mempty
           div_ do
-            button_ [ class_ "login-submit" ] "Create admin"
+            button_ [ class_ "login-submit" ] (say_ "Create admin")
 
 
-signIn' :: Template (Html ())
+signIn' :: Saying => Template (Html ())
 signIn' = do
   OIDCAuthProviders providers <- asks (.oidcAuthProviders)
   Phrase
@@ -127,7 +128,7 @@ themeBtn = pure do
   button_ [ class_ "btn btn-control", type_ "button", term "data-action" "toggle-theme" ] (themeToggleFace Nothing)
 
 
-loginFailed :: Maybe Text -> Template (Html ())
+loginFailed :: Saying => Maybe Text -> Template (Html ())
 loginFailed mMsg = do
   Phrase
     { login_error } <- phrase <$> asks (.locale)

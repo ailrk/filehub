@@ -36,7 +36,8 @@ import NoodleOS.Template.Profile (ProfileView(..), SessionView(..))
 import NoodleOS.Template.Profile qualified as Template
 import NoodleOS.Types (Env(..))
 import Lucid (Html)
-import NoodleOS.Server.Util (badRequest)
+import NoodleOS.Server.Util (badRequest, inLanguageOf, inDefaultLanguage)
+import NoodleOS.Template.Say (Saying, saying, tr, filled)
 import Servant (Header, Headers, addHeader, err404, errBody)
 import Network.URI (parseURI, uriAuthority, uriRegName)
 
@@ -58,10 +59,12 @@ profileView sessionId = do
   known <- Method.methods
   let through = me.authId >>= (`map_lookup` users) >>= \u ->
         listToMaybe [ m.label | m <- known, m.name == Method.methodOf u, m.name /= Method.builtInName ]
-      (name, detail, method, theirs) = who (Env.hasNoLogin env) through mUser
   avatars <- readTVarIO env.avatars
   let uploaded = me.authId >>= Avatar.urlOf avatars
-  pure ProfileView
+  -- (What it says in words is in the language of whose profile it is.)
+  pure $ saying me.locale $
+    let (name, detail, method, theirs) = who (Env.hasNoLogin env) through mUser
+    in ProfileView
     { displayName = name
     , detail      = detail
     , method      = method
@@ -78,14 +81,14 @@ putAvatar :: SessionId -> ConfirmLogin -> ByteString -> NoodleOS (Html ())
 putAvatar sessionId _ jpeg = do
   me <- requireUser sessionId
   Avatar.set me jpeg >>= either (badRequest . txt_unpack) pure
-  Template.picture <$> profileView sessionId
+  profileView sessionId >>= \view -> inLanguageOf sessionId (Template.picture view)
 
 
 deleteAvatar :: SessionId -> ConfirmLogin -> NoodleOS (Html ())
 deleteAvatar sessionId _ = do
   me <- requireUser sessionId
   Avatar.remove me
-  Template.picture <$> profileView sessionId
+  profileView sessionId >>= \view -> inLanguageOf sessionId (Template.picture view)
 
 
 -- | Someone's picture. Its URL names the version (Avatar.urlOf), so a browser keeps it.
@@ -107,7 +110,7 @@ sessionsOf viewer aid = do
   now  <- liftIO time_now
   all' <- map_elems <$> readTVarIO env.sessionPool.pool
   let theirs = filter (\s -> s.authId == Just aid && s.expireDate > now) all'
-  pure (map (sessionView now viewer) (sortOn (Down . (.lastSeen)) theirs))
+  inLanguageOf viewer (map (sessionView now viewer) (sortOn (Down . (.lastSeen)) theirs))
 
 
 -- | What someone logged in is called.
@@ -115,33 +118,32 @@ displayNameOf :: AuthId -> NoodleOS Text
 displayNameOf aid = do
   env   <- ask
   mUser <- ActiveUser.lookupUser aid
-  let (name, _, _, _) = who (Env.hasNoLogin env) Nothing mUser
-  pure name
+  inDefaultLanguage (let (name, _, _, _) = who (Env.hasNoLogin env) Nothing mUser in name)
 
 
 -- | Name, detail, sign-in method and picture, from what the login knows.
 -- `through`: the auth plugin that checks their password, if one does.
-who :: Bool -> Maybe Text -> Maybe ActiveUser -> (Text, Maybe Text, Text, Maybe Text)
+who :: Saying => Bool -> Maybe Text -> Maybe ActiveUser -> (Text, Maybe Text, Text, Maybe Text)
 who noLogin through = \case
-  Just ActiveUser { auth = Simple (Username u) } -> (u, Nothing, maybe "Password login" ("Password, checked by " <>) through, Nothing)
+  Just ActiveUser { auth = Simple (Username u) } -> (u, Nothing, maybe (tr "Password login") (\by -> filled "Password, checked by {who}" [("who", by)]) through, Nothing)
   Just ActiveUser { auth = OIDC user } ->
-    let name = fromMaybe "Signed-in user" (user.name <|> user.preferredUsername <|> user.email <|> user.sub)
+    let name = fromMaybe (tr "Signed-in user") (user.name <|> user.preferredUsername <|> user.email <|> user.sub)
         issuer = user.iss >>= \i -> maybe (Just i) (Just . txt_pack . uriRegName) (parseURI (txt_unpack i) >>= uriAuthority)
     in ( name
        , mfilter (/= name) user.email
-       , "Single sign-on" <> maybe "" (\i -> " (" <> i <> ")") issuer
+       , tr "Single sign-on" <> maybe "" (\i -> " (" <> i <> ")") issuer
        , user.picture
        )
   Nothing
-    | noLogin   -> ("Guest", Nothing, "No login required", Nothing)
-    | otherwise -> ("Signed-in user", Nothing, "Password login", Nothing)
+    | noLogin   -> (tr "Guest", Nothing, tr "No login required", Nothing)
+    | otherwise -> (tr "Signed-in user", Nothing, tr "Password login", Nothing)
 
 
-sessionView :: UTCTime -> SessionId -> Session -> SessionView
+sessionView :: Saying => UTCTime -> SessionId -> Session -> SessionView
 sessionView now me s = SessionView
   { key      = case s.sessionId of SessionId u -> UUID.toText u
   , current  = s.sessionId == me
-  , browser  = maybe "Unknown browser" browserOf s.userAgent
+  , browser  = maybe (tr "Unknown browser") browserOf s.userAgent
   , device   = case s.deviceType of
                  DeviceMobile -> "mobile"
                  DeviceTablet -> "tablet"
@@ -153,8 +155,8 @@ sessionView now me s = SessionView
 
 -- | "Firefox on Linux", from a User-Agent. Order matters: Edge and Opera say
 -- Chrome too, Chrome says Safari too.
-browserOf :: Text -> Text
-browserOf ua = app <> maybe "" (" on " <>) os
+browserOf :: Saying => Text -> Text
+browserOf ua = maybe app (\system -> filled "{browser} on {system}" [("browser", app), ("system", system)]) os
   where
     has k = k `txt_isInfixOf` ua
     app | has "Firefox/"            = "Firefox"
@@ -163,7 +165,7 @@ browserOf ua = app <> maybe "" (" on " <>) os
         | has "Chrome/"             = "Chrome"
         | has "Safari/"             = "Safari"
         | has "curl/"               = "curl"
-        | otherwise                 = "A browser"
+        | otherwise                 = tr "A browser"
     os | has "Android"              = Just "Android"
        | has "iPhone" || has "iPad" = Just "iOS"
        | has "Windows"              = Just "Windows"
@@ -173,12 +175,13 @@ browserOf ua = app <> maybe "" (" on " <>) os
        | otherwise                  = Nothing
 
 
-ago :: NominalDiffTime -> Text
+-- | When a session was last used, in words: "active 3 min ago".
+ago :: Saying => NominalDiffTime -> Text
 ago d
-  | s < 60         = "just now"
-  | s < 3600       = txt_show (s `div` 60) <> " min ago"
-  | s < 86400      = txt_show (s `div` 3600) <> " h ago"
-  | otherwise      = txt_show (s `div` 86400) <> " d ago"
+  | s < 60         = tr "active just now"
+  | s < 3600       = filled "active {n} min ago" [("n", txt_show (s `div` 60))]
+  | s < 86400      = filled "active {n} h ago" [("n", txt_show (s `div` 3600))]
+  | otherwise      = filled "active {n} d ago" [("n", txt_show (s `div` 86400))]
   where s = floor d :: Int
 
 
@@ -200,4 +203,4 @@ endSession sessionId _ mKey = do
       when ended (ActiveUser.removeSession aid other)
     _ -> pure ()
   p <- profileView sessionId
-  pure (Template.sessionsList p.sessions)
+  inLanguageOf sessionId (Template.sessionsList p.sessions)
