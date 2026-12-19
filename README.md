@@ -729,11 +729,18 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
             enable      = true;
             port        = 8080;
             fs          = [ "/srv/files" ];
-            s3          = [ "backups" ];
             theme       = "dark";
             readonly    = false;
             environment = "/run/secrets/noodleos.env";   # AWS keys, AWS_ENDPOINT_URL, ...
-            configFile  = ./noodleos.toml;               # optional
+            configFile  = ./noodleos.toml;               # optional: its [[target]]s, a bucket's among them
+            # Storage that isn't a folder on this machine: its plugin, and the
+            # variables of `environment` it's given.
+            backendPlugins = [
+              { type    = "s3";
+                command = [ "${noodleos.packages.x86_64-linux.noodleos-s3}/bin/noodleos-s3" ];
+                env     = [ "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_ENDPOINT_URL" "AWS_REGION" ];
+              }
+            ];
           };
         }
       ];
@@ -743,9 +750,10 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 `extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
-`backendPlugins` declares [backend plugins](#backend-plugins), and `gdrive.enable` with
-`gdrive.targets` adds [Google Drive](#google-drive). `nix build .#noodleos-gdrive` builds the
-Drive plugin on its own.
+`backendPlugins` declares [backend plugins](#backend-plugins): S3 and WebDAV are two
+(`noodleos-s3`, `noodleos-webdav`), with their targets in the config file. `gdrive.enable`
+with `gdrive.targets` adds [Google Drive](#google-drive). Each plugin builds on its own
+(`nix build .#noodleos-s3`, `.#noodleos-webdav`, `.#noodleos-gdrive`, `.#noodleos-sftp`).
 
 ## Development
 
