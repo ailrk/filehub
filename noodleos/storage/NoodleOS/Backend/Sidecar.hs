@@ -58,7 +58,9 @@ backendFor plugin = Backend
     changesSince t cursor = do
       connected <- liftIO (Target.isConnected t)
       unless connected (throwIO (NoodleOSError TargetError "the target isn't open"))
-      v <- liftIO (request plugin "changes/since" (object [ "target" .= toText t.targetId, "cursor" .= cursor ]))
+      -- (A plugin saying it can't, for this target, isn't trouble to note in its log: the target is walked.)
+      v <- liftIO (requestEither plugin "changes/since" (object [ "target" .= toText t.targetId, "cursor" .= cursor ]))
+             >>= either (\e -> throwIO (NoodleOSError TargetError (txt_unpack (txt_take 500 e.message)))) pure
       let change = withObject "change" \c -> do
             path  <- AbsPath <$> c .: "path"
             whole <- fromMaybe False <$> c .:? "below"

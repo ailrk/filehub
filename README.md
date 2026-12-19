@@ -54,8 +54,9 @@ and pass noodleOS's options after the image name.
 noodleos --port 8080 --fs ~/Documents --fs ~/Pictures
 ```
 
-Then open <http://localhost:8080>. Each `--fs` adds a folder, each `--s3 <bucket>` a
-bucket and each `--webdav <url>` a WebDAV folder. `--port` is the only required option.
+Then open <http://localhost:8080>. Each `--fs` adds a folder; `--port` is the only
+required option. Buckets, WebDAV servers and drives are added in a config file (below),
+each through its backend plugin.
 
 Other useful flags:
 
@@ -89,6 +90,18 @@ plugin_js = ["/etc/noodleos/plugins/word-count.js"]
 type = "fs"
 root = "$HOME/Documents"   # environment variables are expanded
 
+# Storage that isn't a folder on this machine comes from a backend plugin: a
+# program noodleOS starts. `env` names the environment variables it's given.
+[[backend_plugin]]
+type    = "s3"
+command = ["noodleos-s3"]
+env     = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL", "AWS_REGION", "AWS_DEFAULT_REGION"]
+
+[[backend_plugin]]
+type    = "webdav"
+command = ["noodleos-webdav"]
+env     = ["NOODLEOS_DAV_PASS"]
+
 [[target]]
 type   = "s3"
 bucket = "photos"
@@ -112,16 +125,14 @@ lists (targets, logins, plugins). Command line flags override the files.
 
 ### S3
 
-noodleOS finds AWS credentials the standard way (`AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, or your AWS config files). For other
-S3-compatible services such as Cloudflare R2, MinIO or SeaweedFS, also set
-`AWS_ENDPOINT_URL`:
+Buckets are served by the `noodleos-s3` plugin (`nix build .#noodleos-s3`; declare it as
+above). It finds AWS credentials the standard way (`AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, or your AWS config files): name the
+variables it needs in the plugin's `env`. For other S3-compatible services such as
+Cloudflare R2, MinIO or SeaweedFS, also set `AWS_ENDPOINT_URL`
+(`https://<account>.r2.cloudflarestorage.com`).
 
-```sh
-AWS_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com noodleos --port 8080 --s3 backups
-```
-
-S3 has no real folders. noodleOS treats `/` in object keys as folder separators, so a
+S3 has no real folders. A `/` in an object's key is taken as a folder separator, so a
 bucket looks and behaves like a disk: open folders, move files between them, download a
 folder as a zip, and so on. The one thing you can't make is an empty folder. Listing a
 folder only asks S3 for that folder's contents, so large buckets stay fast.
@@ -140,34 +151,37 @@ events_queue = "https://sqs.eu-west-1.amazonaws.com/123456789012/photos-events"
 
 The queue is read with the same AWS credentials (they need `sqs:ReceiveMessage` and
 `sqs:DeleteMessage` on it), in the region its URL names. Events sent through an SNS topic
-work too. If the queue can't be read, noodleOS says so in its log and goes back to walking.
+work too. If the queue can't be read, the plugin says so in its log (Settings → Debug) and
+keeps trying; the six-hourly walk goes on meanwhile.
 
 ### WebDAV
 
-A WebDAV target is a folder on a WebDAV server: Nextcloud and ownCloud, most NAS boxes,
-Fastmail, and anything [rclone](https://rclone.org) can reach, through
-`rclone serve webdav` (Google Drive, Dropbox, OneDrive, B2, …):
+A WebDAV target is a folder on a WebDAV server, served by the `noodleos-webdav` plugin
+(`nix build .#noodleos-webdav`; declare it as above): Nextcloud and ownCloud, most NAS
+boxes, Fastmail, and anything [rclone](https://rclone.org) can reach, through
+`rclone serve webdav` (Dropbox, OneDrive, B2, …):
 
 ```sh
-rclone serve webdav gdrive: --addr 127.0.0.1:8090 --user me --pass "$PASS"
+rclone serve webdav remote: --addr 127.0.0.1:8090 --user me --pass "$PASS"
 NOODLEOS_DAV_PASS="$PASS" noodleos --config noodleos.toml   # with a [[target]] like the one above
 ```
 
 The password never goes in the config file: `password_env` names the environment
-variable that holds it (`NOODLEOS_WEBDAV_PASSWORD` if you don't name one). On the command
-line, put the username in the URL:
-
-```sh
-NOODLEOS_WEBDAV_PASSWORD=... noodleos --port 8080 --webdav https://alice@cloud.example.com/remote.php/dav/files/alice
-```
+variable that holds it (`NOODLEOS_WEBDAV_PASSWORD` if you don't name one), and that
+variable must be among the plugin's `env`. The username can also go in the URL
+(`https://alice@cloud.example.com/…`).
 
 Settings → Storage asks for the URL, the username and the name of the password
-variable. A target is checked when you add it, so a wrong login, URL or bucket name is
-reported right away. Usage shows in the sidebar if the server reports a quota.
+variable. A target is checked when you add it, so a wrong login or URL is reported right
+away. Usage shows in the sidebar if the server reports a quota.
+
+On Nextcloud and ownCloud, what others change on the server shows up within a minute or
+so: a folder there says when anything under it changed, so looking costs one request
+when nothing did. Other WebDAV servers can't say, and are walked every six hours.
 
 ### Backend plugins
 
-For storage noodleOS doesn't support natively, a **backend plugin** (a *sidecar*, in the
+Only folders on this machine are built in. Every other kind of storage is a **backend plugin** (a *sidecar*, in the
 code: `NoodleOS.Sidecar.*`) adds a target type: a program noodleOS starts and talks to over
 its stdin and stdout. It can be written in any
 language. [`examples/backend-plugin/folder.py`](examples/backend-plugin/folder.py) is a
