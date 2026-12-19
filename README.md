@@ -154,6 +154,19 @@ The queue is read with the same AWS credentials (they need `sqs:ReceiveMessage` 
 work too. If the queue can't be read, the plugin says so in its log (Settings → Debug) and
 keeps trying; the six-hourly walk goes on meanwhile.
 
+Who runs the bucket decides where its events can go, so there's a setting for each:
+
+| The bucket is on | Its events go to | Settings on the target |
+|---|---|---|
+| AWS | an SQS queue | `events_queue`: the queue's URL |
+| Cloudflare R2 | a Cloudflare Queue with an HTTP pull consumer | `cloudflare_queue = "<account id>/<queue id>"`, and `cloudflare_token_env`: the variable with an API token that may pull from the queue and acknowledge (default `CLOUDFLARE_API_TOKEN`) |
+| MinIO, Ceph (anything that sends S3's events to an address) | noodleOS's webhook for the target | `webhook_token_env`: the variable with the token the events come with |
+
+A variable named there must be among the plugin's `env`. The webhook of a target is
+`POST /targets/<the target's id>/webhook` on noodleOS, which the store must be able to
+reach; it takes S3's event JSON, with the token as `Authorization: Bearer <token>` (MinIO:
+the webhook target's `auth_token`). A target's id is in its address in the browser.
+
 ### WebDAV
 
 A WebDAV target is a folder on a WebDAV server, served by the `noodleos-webdav` plugin
@@ -264,6 +277,12 @@ minute: it answers the folders that aren't what they were since `cursor` (`below
 nor is anything under it), and the cursor for next time. Asked with no cursor, it answers
 the cursor for now and no changes. A plugin that can't go on from a cursor (too old) says
 everything changed: `{path: "/", below: true}`. noodleOS keeps the cursor across restarts.
+What a service sends to an address when something happens can come through noodleOS: a
+plugin that says `"webhook": true` in `supports` is handed, as `webhook {target,
+authorization, body}`, the JSON posted to `/targets/<id>/webhook` and the `Authorization`
+header it came with. It's the plugin that knows whether that's really from its service:
+an error refuses it (noodleOS answers 403). That address isn't behind a login.
+
 A plugin that knows the moment something changes (it's told by its service) needn't wait
 to be asked: it sends the notification `changed {target}`, and noodleOS asks
 `changes/since` at once. A plugin that doesn't say `changes` is walked whole every six

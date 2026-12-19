@@ -189,6 +189,16 @@ data Api mode = Api
                           :> Header "Host" Text
                           :> Get '[HTML] NoContent
 
+  -- What a target's service sends when something happens there (a bucket's
+  -- events, say): handed to the target's plugin, which knows whether it's
+  -- really from the service (NoodleOS.Server.TargetSignIn.targetWebhook).
+  -- Not behind a login: it's the service that calls, not a person.
+  , targetWebhook         :: mode
+                          :- "targets" :> Capture "id" TargetId :> "webhook"
+                          :> Header "Authorization" Text
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] NoContent
+
   , targetSignedIn        :: mode
                           :- "targets" :> Capture "id" TargetId :> "signed-in"
                           :> AuthProtect "session"

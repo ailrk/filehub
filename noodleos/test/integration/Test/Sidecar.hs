@@ -329,6 +329,34 @@ spec = describe "Backend plugins" do
       case targetChanges t :: ChangeSource NoodleOS of
         NoSignal -> pure ()
         _        -> expectationFailure "a plugin that doesn't say it can was asked for changes"
+
+  it "what a target's service sends to its webhook goes to its plugin, which says whether it's taken" do
+    env <- defaultEnv
+    cmd <- patched $ unlines
+      [ "plain_init = folder.METHODS['initialize']"
+      , "def init(p):"
+      , "    m = plain_init(p); m['supports']['webhook'] = True; return m"
+      , "def webhook(p):"
+      , "    if p.get('authorization') != 'Bearer right' or p['body'] != {'hello': 1}:"
+      , "        raise folder.Fail('denied', 'not from the service')"
+      , "folder.METHODS.update({'initialize': init, 'webhook': webhook})"
+      ]
+    let status = \case
+          Left (HTTPError e) -> errHTTPCode e
+          Left _             -> 0
+          Right _            -> 200
+        hook tid auth = status <$> runNoodleOS env (TargetSignIn.targetWebhook tid auth (Aeson.object [ ("hello", Aeson.Number 1) ]))
+    withPlugin cmd [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      atomically (writeTVar env.targets [(getTargetId t, t)])
+      hook (getTargetId t) (Just "Bearer right") `shouldReturn` 200
+      hook (getTargetId t) (Just "Bearer wrong") `shouldReturn` 403
+      hook (getTargetId t) Nothing               `shouldReturn` 403
+    -- A plugin that takes none, and a target that isn't a plugin's: no such webhook.
+    withPlugin examplePlugin [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      atomically (writeTVar env.targets [(getTargetId t, t)])
+      hook (getTargetId t) (Just "Bearer right") `shouldReturn` 404
   where
     both' (a, b) = [a, b]
     xs ^.. f = f xs

@@ -4,12 +4,14 @@
 -- A folder's listing is kept for a few seconds, and forgotten when noodleOS
 -- changes the folder.
 --
--- What others do to the bucket is known where the bucket tells: a target
--- with an `events_queue` has the queue read for as long as it's open
--- (NoodleOS.S3.Events), noodleOS is nudged whenever something arrives, and
--- `changes/since` hands on the folders it was about. A bucket with no queue
--- can't be asked (`changes/since` is unsupported there), and noodleOS walks
--- it instead.
+-- What others do to the bucket is known where the bucket tells
+-- (NoodleOS.S3.Events): a target with a queue (`events_queue` on AWS,
+-- `cloudflare_queue` on R2) has it read for as long as the target is open;
+-- one with a `webhook_token_env` takes the events sent to its webhook
+-- (MinIO, Ceph). Either way noodleOS is nudged when something arrives, and
+-- `changes/since` hands on the folders it was about. A bucket that tells
+-- nowhere can't be asked (`changes/since` is unsupported there), and
+-- noodleOS walks it instead.
 module NoodleOS.S3.Plugin
   ( Env(..)
   , newEnv
@@ -21,14 +23,18 @@ import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.Async (forConcurrently_)
 import Control.Concurrent.STM
 import Control.Exception (SomeException, finally, try)
-import Control.Monad (forM_, forever, unless, when)
+import Control.Monad (forM, forM_, forever, unless, when)
 import Data.Aeson (FromJSON, Value(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.ByteString.Lazy qualified as LBS
+import Data.Maybe (fromMaybe, isJust, isNothing)
+import Network.HTTP.Client (Manager)
+import Network.HTTP.Client.TLS (newTlsManager)
+import System.Environment (lookupEnv)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -44,6 +50,8 @@ import Text.Read (readMaybe)
 
 data Env = Env
   { discover :: IO AWS.Env        -- ^ credentials, and where S3 is (tests have their own)
+  , manager  :: Manager
+  , cloudflareApi :: Text         -- ^ Cloudflare's API (tests have their own)
   , cacheFor :: NominalDiffTime
   , targets  :: TVar (Map Text Target)
   }
@@ -52,17 +60,19 @@ data Target = Target
   { bucket   :: Bucket
   , listings :: TVar (Map Text (UTCTime, [Entry]))   -- ^ by folder, for `cacheFor`
   , size     :: TVar (Maybe (UTCTime, Integer))      -- ^ the bytes in the bucket, for a minute
-    -- | What the events queue said, not yet handed on: the folders it was
-    -- about, and what to give the queue back once they are.
+    -- | What the bucket's events said, not yet handed on: the folders they
+    -- were about, and what to give their source back once they are.
   , told     :: TVar (Set Text, [Text])
-  , queue    :: Maybe (Text, AWS.Env, ThreadId)      -- ^ the events queue, and who's reading it
+  , queue    :: Maybe (Events.Source, ThreadId)      -- ^ where its events are taken from, and who's taking them
+  , webhook  :: Maybe Text                           -- ^ the token its events must come with, if they're sent to its webhook
   }
 
 
 newEnv :: IO Env
 newEnv = do
   targets <- newTVarIO Map.empty
-  pure Env { discover = discoverEnv, cacheFor = 10, targets }
+  manager <- newTlsManager
+  pure Env { discover = discoverEnv, manager, cloudflareApi = "https://api.cloudflare.com/client/v4", cacheFor = 10, targets }
 
 
 manifest :: Value
@@ -72,10 +82,13 @@ manifest = object
   , "icon"     .= ("bxs-cloud" :: Text)
   , "fields"   .=
       [ field "bucket"       "Bucket"       "bucket-name" True
-      , field "events_queue" "Events queue" "an SQS queue's URL the bucket's events go to (optional)" False
+      , field "events_queue"         "Events queue (AWS)"       "an SQS queue's URL the bucket's events go to (optional)" False
+      , field "cloudflare_queue"     "Events queue (R2)"        "a Cloudflare Queue the bucket's events go to: <account id>/<queue id> (optional)" False
+      , field "cloudflare_token_env" "Cloudflare token variable" "the environment variable with the API token for that queue (default: CLOUDFLARE_API_TOKEN)" False
+      , field "webhook_token_env"    "Webhook token variable"   "the environment variable with the token events sent to the webhook come with (MinIO, Ceph; optional)" False
       ]
   -- Listings are flat with folders implied by keys: no empty folders, no links.
-  , "supports" .= object [ "folders" .= False, "symlinks" .= False, "usage" .= True, "zip" .= False, "concurrent" .= True, "changes" .= True ]
+  , "supports" .= object [ "folders" .= False, "symlinks" .= False, "usage" .= True, "zip" .= False, "concurrent" .= True, "changes" .= True, "webhook" .= True ]
   ]
   where
     field :: Text -> Text -> Text -> Bool -> Value
@@ -92,8 +105,21 @@ handle env host c = case c.method of
   "target/close" -> do
     tid    <- param "target"
     closed <- atomically (stateTVar env.targets (\m -> (Map.lookup tid m, Map.delete tid m)))
-    forM_ (closed >>= (.queue)) \(_, _, reader) -> killThread reader
+    forM_ (closed >>= (.queue)) \(_, reader) -> killThread reader
     pure Null
+  -- The bucket's events, sent to noodleOS's webhook for the target and handed
+  -- on here: `authorization` as they came with it, `body` S3's own JSON.
+  "webhook" -> do
+    tid <- param "target"
+    within \t -> do
+      given <- optional "authorization"
+      case t.webhook of
+        Nothing -> failWith "denied" "this bucket takes no events by webhook"
+        Just token | given `notElem` map Just [ token, "Bearer " <> token ] -> failWith "denied" "that's not the token this bucket's events come with"
+        Just _ -> do
+          body <- param "body" :: IO Value
+          heard host tid t.listings t.told (Events.Batch { keys = Events.eventKeys t.bucket.name (LBS.toStrict (Aeson.encode body)), receipts = [] })
+          pure Null
   "stat" -> within \t -> do
     path <- param "path"
     info <$> (stat t.bucket path >>= maybe (failWith "not_found" "no such file") pure)
@@ -207,14 +233,14 @@ info e = object $
 -- | The answer to `changes/since`: the folders the events queue told of
 -- since it was last asked. Handed on, they're the queue's to forget.
 changesSince :: Target -> Maybe Text -> IO Value
-changesSince t cursor = case t.queue of
-  Nothing -> failWith "unsupported" "this bucket has no events queue to tell what changes in it"
-  Just (queue, env, _) -> case cursor of
-    Nothing -> pure (answer 0 [])
-    Just at' -> do
-      (folders, receipts) <- atomically (stateTVar t.told (, (Set.empty, [])))
-      Events.done env queue receipts
-      pure (answer (maybe 0 (+ 1) (readMaybe (T.unpack at'))) (Set.toList folders))
+changesSince t cursor
+  | isNothing t.queue && isNothing t.webhook = failWith "unsupported" "this bucket tells nowhere what changes in it (no events queue, no webhook)"
+  | otherwise = case cursor of
+      Nothing -> pure (answer 0 [])
+      Just at' -> do
+        (folders, receipts) <- atomically (stateTVar t.told (, (Set.empty, [])))
+        forM_ t.queue \(source, _) -> source.done receipts
+        pure (answer (maybe 0 (+ 1) (readMaybe (T.unpack at'))) (Set.toList folders))
   where
     answer :: Int -> [Text] -> Value
     answer n found = object [ "cursor" .= T.pack (show n), "changes" .= [ object [ "path" .= p ] | p <- found ] ]
@@ -231,43 +257,58 @@ openTarget env host params = do
   listings <- newTVarIO Map.empty
   size     <- newTVarIO Nothing
   told     <- newTVarIO (Set.empty, [])
-  queue    <- case settings.eventsQueue of
-    Nothing -> pure Nothing
-    Just q  -> do
-      queueEnv <- Events.queueEnv q
-      reader   <- forkIO (readQueue host tid bucket queueEnv q listings told)
-      pure (Just (q, queueEnv, reader))
+  source   <- case (settings.eventsQueue, settings.cloudflareQueue) of
+    (Just _, Just _)  -> failWith "invalid_path" "a bucket's events come from one queue: events_queue (AWS) or cloudflare_queue (R2), not both"
+    (Just q, Nothing) -> Just <$> Events.sqs q settings.bucket
+    (Nothing, Just q) -> do
+      let variable = fromMaybe "CLOUDFLARE_API_TOKEN" settings.cloudflareTokenEnv
+      token <- lookupEnv (T.unpack variable) >>= maybe (failWith "invalid_path" ("the Cloudflare token isn't set: " <> variable <> " (and is it among the plugin's `env`?)")) pure
+      pure (Just (Events.cloudflare env.manager env.cloudflareApi q (T.pack token) settings.bucket))
+    (Nothing, Nothing) -> pure Nothing
+  webhook  <- forM settings.webhookTokenEnv \variable ->
+    lookupEnv (T.unpack variable) >>= maybe (failWith "invalid_path" ("the webhook token isn't set: " <> variable <> " (and is it among the plugin's `env`?)")) (pure . T.pack)
+  queue    <- forM source \s -> (s,) <$> forkIO (readQueue host tid bucket.name s listings told)
   -- Opened again (its settings changed): the queue it had is no longer read.
-  old <- atomically (stateTVar env.targets (\m -> (Map.lookup tid m, Map.insert tid Target { bucket, listings, size, told, queue } m)))
-  forM_ (old >>= (.queue)) \(_, _, reader) -> killThread reader
+  old <- atomically (stateTVar env.targets (\m -> (Map.lookup tid m, Map.insert tid Target { bucket, listings, size, told, queue, webhook } m)))
+  forM_ (old >>= (.queue)) \(_, reader) -> killThread reader
   pure (object [ "name" .= settings.bucket, "location" .= settings.bucket ])
 
 
--- | Take what the queue has, for as long as the target is open: the folders
--- each key is in are no longer what's kept of them, and noodleOS is nudged
--- to ask. A queue that can't be read is said so (in the plugin's log), and
--- tried again in a while.
-readQueue :: Host -> Text -> Bucket -> AWS.Env -> Text -> TVar (Map Text (UTCTime, [Entry])) -> TVar (Set Text, [Text]) -> IO ()
-readQueue host tid bucket env queue listings told = forever do
-  try (Events.receive env queue bucket.name) >>= \case
+-- | Take what the bucket's events source has, for as long as the target is
+-- open. One that can't be read is said so (in the plugin's log), and tried
+-- again in a while.
+readQueue :: Host -> Text -> Text -> Events.Source -> TVar (Map Text (UTCTime, [Entry])) -> TVar (Set Text, [Text]) -> IO ()
+readQueue host tid bucket source listings told = forever do
+  try source.receive >>= \case
     Left (e :: SomeException) -> do
-      hPutStrLn stderr ("the events queue of the bucket " <> T.unpack bucket.name <> " can't be read (trying again in a minute): " <> take 300 (show e))
+      hPutStrLn stderr ("the events of the bucket " <> T.unpack bucket <> " can't be read (trying again in a minute): " <> take 300 (show e))
       threadDelay (60 * 1000000)
     Right batch
-      -- About nothing here (S3's test event, another bucket's): the queue's to forget.
-      | null batch.keys -> Events.done env queue batch.receipts
-      | otherwise -> do
-          let folders = concatMap Events.foldersAbove batch.keys
-          atomically do
-            modifyTVar' listings (\m -> foldr Map.delete m folders)
-            modifyTVar' told (\(fs, rs) -> (Set.union fs (Set.fromList folders), rs <> batch.receipts))
-          host.changed tid
+      -- About nothing here (S3's test event, another bucket's): the source's to forget.
+      | null batch.keys -> source.done batch.receipts
+      | otherwise       -> heard host tid listings told batch
+
+
+-- | Some of the bucket's events: the folders each key is in are no longer
+-- what's kept of them, and noodleOS is nudged to ask what changed.
+heard :: Host -> Text -> TVar (Map Text (UTCTime, [Entry])) -> TVar (Set Text, [Text]) -> Events.Batch -> IO ()
+heard host tid listings told batch = unless (null batch.keys) do
+  let folders = concatMap Events.foldersAbove batch.keys
+  atomically do
+    modifyTVar' listings (\m -> foldr Map.delete m folders)
+    modifyTVar' told (\(fs, rs) -> (Set.union fs (Set.fromList folders), rs <> batch.receipts))
+  host.changed tid
 
 
 data Settings = Settings
-  { bucket      :: Text
-  , eventsQueue :: Maybe Text
+  { bucket             :: Text
+  , eventsQueue        :: Maybe Text   -- ^ an SQS queue's URL
+  , cloudflareQueue    :: Maybe Text   -- ^ "<account id>/<queue id>"
+  , cloudflareTokenEnv :: Maybe Text
+  , webhookTokenEnv    :: Maybe Text
   }
 
 settingsOf :: Value -> Parser Settings
-settingsOf = withObject "config" \o -> Settings <$> o .: "bucket" <*> ((>>= \t -> if T.null t then Nothing else Just t) <$> o .:? "events_queue")
+settingsOf = withObject "config" \o -> Settings
+  <$> o .: "bucket" <*> given o "events_queue" <*> given o "cloudflare_queue" <*> given o "cloudflare_token_env" <*> given o "webhook_token_env"
+  where given o k = (>>= \t -> if T.null t then Nothing else Just t) <$> o .:? k

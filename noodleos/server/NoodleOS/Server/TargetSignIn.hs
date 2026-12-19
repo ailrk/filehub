@@ -18,6 +18,7 @@ module NoodleOS.Server.TargetSignIn
   , targetSignedIn
   , signInPath
   , targetsHealth
+  , targetWebhook
   ) where
 
 import NoodleOS.Prelude
@@ -29,12 +30,13 @@ import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Server.Handler (ConfirmLogin, RequestScheme(..))
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Session (requireAdmin)
-import NoodleOS.Sidecar.Client (Manifest(..), Plugin(..), Supports(..), request)
+import NoodleOS.Sidecar.Client (Manifest(..), Plugin(..), Supports(..), request, requestEither)
 import NoodleOS.Sidecar.Shapes (tomlToJSON)
 import NoodleOS.Targets qualified as Targets
 import NoodleOS.Types (Env(..), SessionId)
-import Servant (NoContent, err303, err404, errBody, errHeaders)
-import NoodleOS.Target.Sidecar (Sidecar, Target(..))
+import Servant (NoContent(..), err303, err403, err404, errBody, errHeaders)
+import NoodleOS.Target.Sidecar (Sidecar, Target(..), ensureOpen)
+import UnliftIO.Exception (tryAny)
 import NoodleOS.Target.Types (TargetId, handleTarget, targetHandler, toText)
 
 
@@ -45,6 +47,25 @@ targetsHealth _ _ = do
   env    <- ask
   health <- readTVarIO env.targetHealth
   pure (object [ fromText (toText tid) .= up | (tid, up) <- map_toList health ])
+
+
+-- | What a target's service sent to the target's webhook: handed to its
+-- plugin as it came (the JSON, and the Authorization it came with), for the
+-- plugin to check and make what it will of. Whoever sent it is told only
+-- whether it was taken: 404 where there's no such webhook, 403 where the
+-- plugin won't have it.
+targetWebhook :: TargetId -> Maybe Text -> Value -> NoodleOS NoContent
+targetWebhook tid authorization body = do
+  env     <- ask
+  targets <- readTVarIO env.targets
+  t <- case lookup tid targets >>= \t -> handleTarget t [ targetHandler @Sidecar id ] of
+    Just t | t.plugin.manifest.supports.webhook -> pure t
+    _ -> throwIO (HTTPError err404 { errBody = "No webhook here" })
+  -- (Open, if it isn't yet: the plugin knows the target's token only then.)
+  taken <- liftIO $ tryAny (ensureOpen t) >> (requestEither t.plugin "webhook" (object [ "target" .= toText tid, "authorization" .= authorization, "body" .= body ]))
+  case taken of
+    Right _ -> pure NoContent
+    Left _  -> throwIO (HTTPError err403 { errBody = "Not taken" })
 
 
 -- | Where signing in to a target starts.

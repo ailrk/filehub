@@ -172,6 +172,7 @@ server env = Api
   , settingsHistory           = NoodleOS.Server.History.settingsHistory
   , targetSignIn              = NoodleOS.Server.TargetSignIn.targetSignIn
   , targetsHealth             = NoodleOS.Server.TargetSignIn.targetsHealth
+  , targetWebhook             = NoodleOS.Server.TargetSignIn.targetWebhook
   , searchEverywhere          = NoodleOS.Server.Search.searchEverywhere
   , targetSignedIn            = NoodleOS.Server.TargetSignIn.targetSignedIn
   , settingsJsPluginVersions  = NoodleOS.Server.Settings.settingsJsPluginVersions

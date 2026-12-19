@@ -6,7 +6,18 @@ import Amazonka qualified as AWS
 import Amazonka.Auth qualified as Auth
 import Control.Concurrent.STM
 import Control.Exception (try)
-import Data.Aeson (Value(..), object, (.=))
+import Control.Concurrent (threadDelay)
+import Data.Aeson (Value(..), object, withObject, (.:), (.=))
+import Data.Aeson qualified as Aeson
+import Data.Aeson.Types (parseMaybe)
+import Data.ByteString.Base64 qualified as Base64
+import Data.ByteString.Lazy qualified as LBS
+import Data.Maybe (fromMaybe)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Network.HTTP.Types (status200, status403, status404)
+import Network.Wai (pathInfo, requestHeaders, responseLBS, strictRequestBody)
+import System.Environment (setEnv)
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types (Pair)
@@ -26,7 +37,7 @@ import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
 import Test.Hspec
 
 
-data World = World { fake :: Fake, env :: Env }
+data World = World { fake :: Fake, env :: Env, nudges :: IORef [Text] }
 
 
 withWorld :: (World -> IO a) -> IO a
@@ -35,7 +46,8 @@ withWorld k = do
   testWithApplication (pure (app fake)) \port -> do
     env <- newEnv
     let discover = at (parseURI ("http://127.0.0.1:" <> show port)) <$> AWS.newEnv (pure . Auth.fromKeys (AWS.AccessKey "ak") (AWS.SecretKey "sk"))
-    k World { fake, env = env { discover, cacheFor = 0 } }
+    nudges <- newIORef []
+    k World { fake, env = env { discover, cacheFor = 0 }, nudges }
 
 
 -- | A request, as noodleOS would send it; what was sent back as bytes, and its answer.
@@ -51,7 +63,7 @@ request w method params upload = do
             (c : cs) -> (cs, Just c)
             []       -> ([], Nothing)
         }
-  r <- try ((plugin w.env Host { changed = \_ -> pure () }).handle call)
+  r <- try ((plugin w.env Host { changed = \t -> modifyIORef' w.nudges (t :) }).handle call)
   (r,) <$> readIORef sent
 
 ok :: World -> Text -> [Pair] -> IO Value
@@ -144,7 +156,77 @@ main = hspec do
         failsWith w "delete" (path "/") `shouldReturn` "denied"
         failsWith w "newFolder" (path "/empty") `shouldReturn` "unsupported"
 
-    it "can't be asked what changed in a bucket with no events queue" do
+    it "can't be asked what changed in a bucket that tells nowhere" do
       withWorld \w -> do
         _ <- open w "photos"
         failsWith w "changes/since" [] `shouldReturn` "unsupported"
+
+  describe "what the bucket tells of" do
+    let since w cursor = ok w "changes/since" [ "cursor" .= (cursor :: Maybe Text) ]
+        changes v = maybe [] paths (field "changes" v)
+        openWith w settings = fst <$> request w "target/open" [ "config" .= object (("bucket" .= ("photos" :: Text)) : settings) ] []
+        -- An S3 event as MinIO sends it to a webhook.
+        minio :: Text -> Value
+        minio key = object [ "EventName" .= ("s3:ObjectCreated:Put" :: Text), "Key" .= ("photos/" <> key)
+                           , "Records" .= [ object [ "eventSource" .= ("minio:s3" :: Text), "s3" .= object
+                               [ "bucket" .= object [ "name" .= ("photos" :: Text) ], "object" .= object [ "key" .= key ] ] ] ] ]
+
+    it "comes in by webhook, with the token it must have (MinIO, Ceph)" do
+      withWorld \w -> do
+        setEnv "NOODLEOS_TEST_HOOK" "s3cret"
+        Right _ <- openWith w [ "webhook_token_env" .= ("NOODLEOS_TEST_HOOK" :: Text) ]
+        failsWith w "webhook" [ "body" .= minio "2026/trip/new.jpg" ] `shouldReturn` "denied"
+        failsWith w "webhook" [ "authorization" .= ("Bearer wrong" :: Text), "body" .= minio "2026/trip/new.jpg" ] `shouldReturn` "denied"
+        readIORef w.nudges `shouldReturn` []
+        _ <- ok w "webhook" [ "authorization" .= ("Bearer s3cret" :: Text), "body" .= minio "2026/trip/new%20one.jpg" ]
+        readIORef w.nudges `shouldReturn` ["t1"]
+        since w (Just "0") >>= (`shouldBe` ["/", "/2026", "/2026/trip"]) . changes
+        since w (Just "1") >>= (`shouldBe` []) . changes
+
+    it "takes no webhook where none was set up" do
+      withWorld \w -> do
+        _ <- open w "photos"
+        failsWith w "webhook" [ "authorization" .= ("Bearer s3cret" :: Text), "body" .= minio "x.txt" ] `shouldReturn` "denied"
+
+    it "is taken from a Cloudflare Queue (R2), however the queue hands the message on, and acknowledged once handed on" do
+      withWorld \w -> do
+        queued <- newTVarIO []
+        acked  <- newTVarIO ([] :: [Text])
+        let event key = object [ "account" .= ("acc" :: Text), "bucket" .= ("photos" :: Text), "action" .= ("PutObject" :: Text)
+                               , "object" .= object [ "key" .= (key :: Text), "size" .= (3 :: Int) ] ]
+            asText = String . TE.decodeUtf8 . LBS.toStrict . Aeson.encode
+            cloudflare req respond = do
+              body <- strictRequestBody req
+              let authorized = lookup "Authorization" (requestHeaders req) == Just "Bearer cf-token"
+                  json s = respond . responseLBS s [("Content-Type", "application/json")] . Aeson.encode
+              case pathInfo req of
+                _ | not authorized -> json status403 (object [ "success" .= False ])
+                ["accounts", "acc", "queues", "q1", "messages", "pull"] -> do
+                  messages <- atomically (stateTVar queued (, []))
+                  json status200 (object [ "success" .= True, "result" .= object [ "messages" .=
+                    [ object [ "id" .= n, "lease_id" .= ("lease-" <> T.pack (show n)), "attempts" .= (1 :: Int), "body" .= m ] | (n, m) <- zip [1 :: Int ..] messages ] ] ])
+                ["accounts", "acc", "queues", "q1", "messages", "ack"] -> do
+                  let leases = fromMaybe [] (Aeson.decode body >>= parseMaybe (withObject "ack" \o -> o .: "acks" >>= mapM (withObject "a" (.: "lease_id"))))
+                  atomically (modifyTVar' acked (<> leases))
+                  json status200 (object [ "success" .= True ])
+                _ -> json status404 (object [ "success" .= False ])
+        testWithApplication (pure cloudflare) \port -> do
+          setEnv "NOODLEOS_TEST_CF" "cf-token"
+          let w' = w { env = w.env { cloudflareApi = "http://127.0.0.1:" <> T.pack (show port) } }
+          Right _ <- openWith w' [ "cloudflare_queue" .= ("acc/q1" :: Text), "cloudflare_token_env" .= ("NOODLEOS_TEST_CF" :: Text) ]
+          -- As JSON, as text, as text in base64; and one of another bucket's.
+          atomically $ writeTVar queued
+            [ event "a/one.txt", asText (event "b/two.txt"), String (TE.decodeUtf8 (Base64.encode (LBS.toStrict (Aeson.encode (event "three.txt")))))
+            , object [ "bucket" .= ("other" :: Text), "object" .= object [ "key" .= ("c/no.txt" :: Text) ] ] ]
+          threadDelay 6500000   -- it had just looked, and found nothing: it looks again in five seconds
+          readIORef w.nudges `shouldReturn` ["t1"]
+          readTVarIO acked `shouldReturn` []
+          since w' (Just "0") >>= (`shouldBe` ["/", "/a", "/b"]) . changes
+          sort <$> readTVarIO acked `shouldReturn` ["lease-1", "lease-2", "lease-3", "lease-4"]
+          _ <- ok w' "target/close" []
+          pure ()
+
+    it "comes from one queue, not two" do
+      withWorld \w -> do
+        Left e <- openWith w [ "events_queue" .= ("https://sqs.eu-west-1.amazonaws.com/1/q" :: Text), "cloudflare_queue" .= ("acc/q1" :: Text) ]
+        e.kind `shouldBe` "invalid_path"
