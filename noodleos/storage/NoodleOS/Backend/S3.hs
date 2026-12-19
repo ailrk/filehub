@@ -24,9 +24,13 @@ backend :: Backend S3
 backend = Backend
   { name         = "s3"
   , label        = "S3 Bucket"
-  , fields       = [ Field { key = "bucket", label = "Bucket", placeholder = "bucket-name", required = True } ]
-  , decode       = \tbl -> Config <$> Toml.getString "bucket" tbl
-  , encode       = \S3Backend { bucket } -> Map.fromList [("bucket", TString bucket)]
+  , fields       =
+      [ Field { key = "bucket",       label = "Bucket",       placeholder = "bucket-name", required = True }
+      , Field { key = "events_queue", label = "Events queue", placeholder = "an SQS queue's URL the bucket's events go to (optional)", required = False }
+      ]
+  , decode       = \tbl -> Config <$> Toml.getString "bucket" tbl <*> Toml.getOptText "events_queue" tbl
+  , encode       = \S3Backend { bucket, eventsQueue } -> Map.fromList $
+      [("bucket", TString bucket)] <> [ ("events_queue", TString q) | Just q <- [eventsQueue] ]
   , initialize   = Target.initialize
   -- Keys are paths from "/" (see NoodleOS.Storage.S3), so the root is "/".
   , root         = \_ -> Root (AbsPath "/")
@@ -36,8 +40,9 @@ backend = Backend
   , usage        = \s3 -> either (const Nothing) (\used -> Just DiskUsage { total = 0, used })
                             <$> tryAny (S3.getBucketSize s3)
   , reachable    = fmap Just . S3.reachable
-  -- (A bucket can tell of its events, but only to a queue its owner sets up: not asked for yet.)
-  , changes      = \_ -> NoSignal
+  -- A bucket tells of what happens in it only to a queue its owner sets up:
+  -- with one, noodleOS is told as it happens; without, the bucket is walked.
+  , changes      = \s3 -> maybe NoSignal (Pushed . S3.watch s3) s3.eventsQueue
   -- Listings are flat with folders implied by keys: no empty folders, no links.
   , capabilities = Capabilities { symlinks = False, folders = False }
   }

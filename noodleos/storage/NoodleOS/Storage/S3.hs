@@ -47,6 +47,13 @@ import NoodleOS.Storage.CacheKey (CacheKind, storageKey)
 import Network.HTTP.Types.Status (statusCode)
 import Network.URI.Encode qualified as URI.Encode
 import Amazonka qualified as AWS
+import Amazonka.SQS qualified as SQS
+import Amazonka.SQS.Lens qualified as SQS
+import Data.Aeson qualified as Aeson
+import Data.Aeson.Types qualified as Aeson
+import NoodleOS.Storage.Changes (Change(..))
+import Control.Monad (forever)
+import UnliftIO.Exception (catchAny, displayException)
 import Log (logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, readFile, writeFile)
@@ -497,6 +504,67 @@ download s3 path = do
 -- | Amazonka's send, with S3 refusing (no such bucket, wrong keys, no
 -- access) said in words instead of a dump of the response. Other errors,
 -- a missing key among them (see isNotFound), go on as they are.
+-- | Told of what happens in the bucket, for as long as this runs: the
+-- bucket's owner has its event notifications (objects created and removed)
+-- sent to an SQS queue, straight or through an SNS topic, and this takes
+-- them from it. Every folder on the way down to a changed key is dirty: a
+-- key makes the folders above it, and its going can unmake them. What was
+-- kept of the key is forgotten first.
+--
+-- The queue is in AWS whatever the bucket's endpoint is, in the region its
+-- URL says, and read with the same credentials.
+watch :: MonadStorage m => Target S3 -> Text -> (Change -> m ()) -> m ()
+watch s3 queue tell = do
+  env <- queueEnv
+  let ask :: (MonadIO m, AWS.AWSRequest a) => a -> m (AWS.AWSResponse a)
+      ask = liftIO . runResourceT . AWS.send env
+      receive = SQS.newReceiveMessage queue & SQS.receiveMessage_waitTimeSeconds ?~ 20 & SQS.receiveMessage_maxNumberOfMessages ?~ 10
+  forever do
+    messages <- fromMaybe [] . (^. SQS.receiveMessageResponse_messages) <$> ask receive
+      `catchAny` \e -> do
+        logAttention_ [i|[s3evq1] the events queue of the bucket #{named} can't be read (the bucket is walked instead): #{displayException e}|]
+        throwIO e
+    for_ messages \message -> do
+      for_ (maybe [] (eventKeys s3.bucket . txt_encode) (message ^. SQS.message_body)) \key -> do
+        let path = "/" <> txt_unpack key
+        cacheDelete (SomeCacheKey (createCacheKey @"file"        @FileInfo   s3.targetId (Builder.string8 path)))
+        cacheDelete (SomeCacheKey (createCacheKey @"bucket-size" @Integer    s3.targetId ""))
+        for_ (foldersAbove path) \dir -> do
+          cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] s3.targetId (Builder.string8 dir)))
+          tell (Dirty (AbsPath dir))
+      for_ (message ^. SQS.message_receiptHandle) (ask . SQS.newDeleteMessage queue)
+  where
+    named = s3.bucket
+    -- "https://sqs.<region>.amazonaws.com/<account>/<name>"
+    queueEnv = do
+      env <- liftIO (AWS.newEnv AWS.discover)
+      pure case txt_splitOn "." (snd (txt_breakOn "://" queue)) of
+        (_ : region : _) | "sqs" `txt_isInfixOf` queue -> env { AWS.region = AWS.Region' region }
+        _                                              -> env
+    -- "/a/b/c.txt": "/a/b", "/a", "/"
+    foldersAbove path = takeWhile (/= path) (iterate takeDirectory (takeDirectory path)) & \dirs ->
+      case span (/= "/") dirs of (above, _) -> above <> ["/"]
+
+
+-- | The keys an S3 event notification is about, in this bucket. The message
+-- is S3's own JSON, or that as the `Message` of an SNS notification; keys
+-- come URL-encoded, a space as "+". Anything else (the test event S3 sends
+-- when notifications are set up, another bucket's) is about none.
+eventKeys :: Text -> ByteString -> [Text]
+eventKeys bucket body = fromMaybe [] do
+  message <- Aeson.decodeStrict body
+  Aeson.parseMaybe keys message <|> (Aeson.parseMaybe wrapped message >>= Aeson.decodeStrict . txt_encode >>= Aeson.parseMaybe keys)
+  where
+    wrapped = Aeson.withObject "notification" (Aeson..: "Message") :: Aeson.Value -> Aeson.Parser Text
+    keys = Aeson.withObject "event" \o -> do
+      records <- o Aeson..: "Records"
+      fmap catMaybes $ for records $ Aeson.withObject "record" \r -> do
+        s3'  <- r Aeson..: "s3"
+        name <- s3' Aeson..: "bucket" >>= (Aeson..: "name")
+        key  <- s3' Aeson..: "object" >>= (Aeson..: "key")
+        pure if name == bucket then Just (txt_pack (URI.Encode.decode (txt_unpack (txt_replace "+" " " key)))) else Nothing
+
+
 -- | Does the bucket answer? One request, nothing cached.
 reachable :: MonadStorage m => Target S3 -> m Bool
 reachable s3 = either (const False) (const True) <$> tryAny (send s3.env (Amazonka.newHeadBucket (BucketName s3.bucket)))

@@ -126,6 +126,22 @@ bucket looks and behaves like a disk: open folders, move files between them, dow
 folder as a zip, and so on. The one thing you can't make is an empty folder. Listing a
 folder only asks S3 for that folder's contents, so large buckets stay fast.
 
+Others write to a bucket too. noodleOS walks a bucket every six hours to keep up, and
+sees a folder afresh whenever someone opens it. To be told as it happens instead, have the
+bucket send its event notifications (objects created and removed) to an SQS queue, and
+give the queue's URL as `events_queue`:
+
+```toml
+[[target]]
+type         = "s3"
+bucket       = "photos"
+events_queue = "https://sqs.eu-west-1.amazonaws.com/123456789012/photos-events"
+```
+
+The queue is read with the same AWS credentials (they need `sqs:ReceiveMessage` and
+`sqs:DeleteMessage` on it), in the region its URL names. Events sent through an SNS topic
+work too. If the queue can't be read, noodleOS says so in its log and goes back to walking.
+
 ### WebDAV
 
 A WebDAV target is a folder on a WebDAV server: Nextcloud and ownCloud, most NAS boxes,

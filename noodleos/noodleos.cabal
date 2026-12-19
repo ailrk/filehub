@@ -196,6 +196,7 @@ library noodleos-storage
                           amazonka,
                           amazonka-core,
                           amazonka-s3,
+                          amazonka-sqs,
                           http-client,
                           stm,
                           resourcet,
@@ -517,6 +518,7 @@ test-suite noodleos_test_unit
                           OidcSignInSpec
                           BackendSpec
                           WebDAVSpec
+                          S3EventsSpec
   build-depends:          QuickCheck
                         , jwt
                         , network-uri

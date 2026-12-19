@@ -1,4 +1,5 @@
-{ mkDerivation, aeson, amazonka, amazonka-core, amazonka-s3, base
+{ mkDerivation, aeson, amazonka, amazonka-core, amazonka-s3
+, amazonka-sqs, base
 , base64-bytestring, bcrypt, binary, breakpoint, bytestring
 , case-insensitive, conduit, conduit-extra, containers, cookie
 , criterion, cryptohash-sha256, cryptonite, deepseq, directory
@@ -21,7 +22,8 @@ mkDerivation {
   isExecutable = true;
   enableSeparateDataOutput = true;
   libraryHaskellDepends = [
-    aeson amazonka amazonka-core amazonka-s3 base base64-bytestring
+    aeson amazonka amazonka-core amazonka-s3 amazonka-sqs base
+    base64-bytestring
     bcrypt binary breakpoint bytestring case-insensitive conduit
     conduit-extra containers cookie cryptohash-sha256 cryptonite
     directory file-embed filepath fsnotify hashable http-api-data http-client

@@ -45,13 +45,15 @@ instance HasTargetId (Target S3) where
 
 instance IsTarget S3 where
   data instance Target S3 = S3Backend
-    { targetId :: TargetId
-    , bucket   :: Text
-    , env      :: Amazonka.Env
+    { targetId    :: TargetId
+    , bucket      :: Text
+    , env         :: Amazonka.Env
+    , eventsQueue :: Maybe Text   -- ^ an SQS queue the bucket's events are sent to (its URL): see NoodleOS.Storage.S3.watch
     }
 
   data instance Config S3 = Config
-    { bucket :: String
+    { bucket      :: String
+    , eventsQueue :: Maybe Text
     }
     deriving (Show, Eq, Generic)
 
@@ -73,9 +75,9 @@ initialize opt = do
   logInfo_ [i|[ive9d4] Initialized: #{targetId} - S3 #{bucket}|]
 #ifdef DEBUG
   logger <- Amazonka.newLogger Amazonka.Info stdout
-  pure $ S3Backend targetId bucket $ env { logger = logger }
+  pure S3Backend { targetId, bucket, env = env { logger = logger }, eventsQueue = opt.eventsQueue }
 #else
-  pure $ S3Backend targetId bucket env
+  pure S3Backend { targetId, bucket, env, eventsQueue = opt.eventsQueue }
 #endif
   where
     makeS3Service :: IO Amazonka.Service
